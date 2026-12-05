@@ -19,20 +19,44 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const syncAuthState = (nextSession: Session | null) => {
+      setSession((prev) =>
+        prev?.access_token === nextSession?.access_token &&
+        prev?.refresh_token === nextSession?.refresh_token
+          ? prev
+          : nextSession
+      );
+
+      const nextUser = nextSession?.user ?? null;
+      setUser((prev) => {
+        if (!prev && !nextUser) return prev;
+        if (
+          prev &&
+          nextUser &&
+          prev.id === nextUser.id &&
+          prev.email === nextUser.email &&
+          prev.updated_at === nextUser.updated_at &&
+          prev.role === nextUser.role
+        ) {
+          // Keep the existing user reference across TOKEN_REFRESHED / window focus
+          // so layout guards and forms do not flicker or reset.
+          return prev;
+        }
+        return nextUser;
+      });
+      setLoading(false);
+    };
+
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
+      (_event, nextSession) => {
+        syncAuthState(nextSession);
       }
     );
 
     // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
+    supabase.auth.getSession().then(({ data: { session: existingSession } }) => {
+      syncAuthState(existingSession);
     });
 
     return () => subscription.unsubscribe();

@@ -1,11 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Declare environment variables for TypeScript
 declare const process: {
-  env: {
-    NEXT_PUBLIC_SUPABASE_URL: string;
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: string;
-  };
+  env: Record<string, string | undefined>;
 };
 
 const BASE_URL = "https://kailashmahadev.in";
@@ -34,12 +30,28 @@ function escapeXml(unsafe: string): string {
 
 function formatRssDate(date: string | Date): string {
   const d = typeof date === "string" ? new Date(date) : date;
-  return d.toUTCString();
+  return Number.isNaN(d.getTime()) ? new Date().toUTCString() : d.toUTCString();
+}
+
+function buildKnowledgeSlug(article: { id: string; slug?: string | null; question?: string | null }): string {
+  if (article.slug && article.slug.trim()) return article.slug.trim();
+  const raw = (article.question || "").toLowerCase().trim();
+  const ascii = raw
+    .replace(/[^a-z0-9\s_-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (ascii) return ascii;
+  const unicode = raw
+    .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return unicode || article.id;
 }
 
 export default async function handler(req: any, res: any) {
-  // Only allow GET requests
-  if (req.method !== "GET") {
+  if (req.method !== "GET" && req.method !== "HEAD") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
@@ -58,13 +70,12 @@ export default async function handler(req: any, res: any) {
 
     const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-    // Fetch all published blogs with category info
     const { data: blogs, error: blogsError } = await supabase
       .from("blogs")
       .select("id, title, slug, excerpt, content, featured_image_url, category_id, published_at, updated_at, created_at")
       .eq("status", "published")
       .order("published_at", { ascending: false })
-      .limit(50);
+      .limit(100);
 
     if (blogsError) {
       console.error("Error fetching blogs for RSS:", blogsError);
@@ -73,9 +84,9 @@ export default async function handler(req: any, res: any) {
 
     const { data: knowledge, error: knowledgeError } = await supabase
       .from("knowledge_articles")
-      .select("id, question, answer, slug, updated_at, created_at")
+      .select("id, question, answer, slug, category, updated_at, created_at")
       .order("updated_at", { ascending: false })
-      .limit(20);
+      .limit(100);
 
     if (knowledgeError) {
       console.error("Error fetching knowledge articles for RSS:", knowledgeError);
@@ -83,9 +94,9 @@ export default async function handler(req: any, res: any) {
 
     const rssItems = (blogs || [])
       .map((blog) => {
-        const link = `${BASE_URL}/blog/${blog.slug}`;
+        const link = `${BASE_URL}/blog/${encodeURIComponent(blog.slug)}`;
         const pubDate = blog.published_at || blog.created_at;
-        const description = blog.excerpt || blog.content?.substring(0, 200) || "";
+        const description = blog.excerpt || blog.content?.substring(0, 220) || "";
 
         return `
     <item>
@@ -113,7 +124,7 @@ export default async function handler(req: any, res: any) {
 
     const knowledgeRssItems = (knowledge || [])
       .map((article) => {
-        const link = `${BASE_URL}/knowledge/${article.slug || article.question?.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-") || article.id}`;
+        const link = `${BASE_URL}/knowledge/${encodeURIComponent(buildKnowledgeSlug(article))}`;
         return `
     <item>
       <title>${escapeXml(article.question || "Knowledge article")}</title>
@@ -121,8 +132,9 @@ export default async function handler(req: any, res: any) {
       <guid isPermaLink="true">${escapeXml(link)}</guid>
       <pubDate>${formatRssDate(article.created_at || article.updated_at || new Date())}</pubDate>
       <lastBuildDate>${formatRssDate(article.updated_at || article.created_at || new Date())}</lastBuildDate>
-      <description>${escapeXml(article.answer?.replace(/<[^>]*>/g, "").slice(0, 220) || "Temple knowledge article")}</description>
-      <category>Knowledge</category>
+      <description>${escapeXml(article.answer?.replace(/<[^>]*>/g, "").slice(0, 260) || "Temple knowledge article")}</description>
+      <content:encoded><![CDATA[${article.answer || ""}]]></content:encoded>
+      <category>${escapeXml(article.category || "Knowledge")}</category>
     </item>`;
       })
       .join("");
@@ -148,7 +160,7 @@ export default async function handler(req: any, res: any) {
 </rss>`;
 
     res.setHeader("Content-Type", "application/rss+xml; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("Cache-Control", "public, max-age=1800, s-maxage=1800");
     res.status(200).send(rss);
   } catch (error) {
     console.error("Error generating RSS feed:", error);

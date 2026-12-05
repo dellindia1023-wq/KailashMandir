@@ -10,6 +10,91 @@
       "destination": "/api/feed"
     },
     {
+      "source": "/llms.txt",
+      "destination": "/api/llms"
+    },
+    {
+      "source": "/ai.txt",
+      "destination": "/api/llms"
+    },
+    {
+      "source": "/blogs",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=blogs"
+    },
+    {
+      "source": "/blog/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=blog&slug=:slug"
+    },
+    {
+      "source": "/knowledge",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=knowledge-hub"
+    },
+    {
+      "source": "/knowledge-hub",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=knowledge-hub"
+    },
+    {
+      "source": "/knowledge/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=knowledge&slug=:slug"
+    },
+    {
+      "source": "/puja/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=puja&slug=:slug"
+    },
+    {
+      "source": "/pujas/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=puja&slug=:slug"
+    },
+    {
       "source": "/((?!.*\\..*).*)",
       "destination": "/index.html"
     }
@@ -43,28 +128,28 @@
       "source": "/llms.txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=86400" }
+        { "key": "Cache-Control", "value": "public, max-age=1800" }
       ]
     },
     {
       "source": "/ai.txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=86400" }
+        { "key": "Cache-Control", "value": "public, max-age=1800" }
       ]
     },
     {
       "source": "/sitemap.xml",
       "headers": [
         { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" }
+        { "key": "Cache-Control", "value": "public, max-age=1800" }
       ]
     },
     {
       "source": "/feed.xml",
       "headers": [
         { "key": "Content-Type", "value": "application/rss+xml; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" }
+        { "key": "Cache-Control", "value": "public, max-age=1800" }
       ]
     },
     {

@@ -5,17 +5,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Clock, Camera, Video, Heart, BookOpen, Megaphone,
-  CalendarDays, MessageCircle, Phone, History, Flame,
-  ArrowRight, MapPin, Sparkles, ImageIcon, Star, BookMarked,
+  CalendarDays, Phone, History, Flame,
+  ArrowRight, MapPin, Sparkles, ImageIcon, BookMarked,
 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/integrations/supabase/client";
+import { useFeaturedPujas } from "@/hooks/usePujas";
+import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage } from "@/lib/pujaCms";
 import useEmblaCarousel from "embla-carousel-react";
 
-import rudrabhishek from "@/assets/pujas/rudrabhishek.jpg";
-import mahaShivaratri from "@/assets/pujas/maha-shivaratri.jpg";
-import mrityunjayaJaap from "@/assets/pujas/mrityunjaya-jaap.jpg";
-import shivChalisa from "@/assets/pujas/shiv-chalisa.jpg";
 import festival from "@/assets/gallery/shivling-flowers-3.jpg";
 import aartiCeremony from "@/assets/gallery/shivling-shringar-1.jpg";
 import templeHero from "@/assets/gallery/devotees-prayer.jpg";
@@ -38,13 +36,6 @@ const moreCards = [
   { title: "Contact", icon: Phone, href: "/contact", color: "text-maroon", bg: "bg-maroon/10" },
 ];
 
-const featuredPujas = [
-  { name: "Rudrabhishek", price: "₹2,100", image: rudrabhishek, desc: "Sacred abhishekam with milk, honey & holy water" },
-  { name: "Maha Shivaratri Special", price: "₹5,100", image: mahaShivaratri, desc: "Grand puja on the holiest night of Shiva" },
-  { name: "Mrityunjaya Jaap", price: "₹3,100", image: mrityunjayaJaap, desc: "Powerful mantra jaap for health & protection" },
-  { name: "Shiv Chalisa Path", price: "₹1,100", image: shivChalisa, desc: "Recitation of 40 verses praising Lord Shiva" },
-];
-
 const fallbackEvents = [
   { id: "1", event_name: "Maha Shivaratri", start_date: "2026-02-26", image_url: null, location: "Temple Premises", fallbackImg: festival },
   { id: "2", event_name: "Shravan Somvar", start_date: "2026-07-15", image_url: null, location: "Temple Premises", fallbackImg: aartiCeremony },
@@ -58,7 +49,6 @@ const fallbackGallery = [
   { id: "4", title: "Floral Offerings", image: festival, category: "Festivals" },
 ];
 
-/* ─── Dot Indicators ─── */
 const CarouselDots = ({ count, selected }: { count: number; selected: number }) => (
   <div className="flex justify-center gap-1.5 mt-3">
     {Array.from({ length: count }).map((_, i) => (
@@ -72,7 +62,6 @@ const CarouselDots = ({ count, selected }: { count: number; selected: number }) 
   </div>
 );
 
-/* ─── Auto-play hook ─── */
 const useAutoplay = (api: any, delay = 4000) => {
   const intervalRef = useRef<ReturnType<typeof setInterval>>();
 
@@ -96,6 +85,7 @@ const useAutoplay = (api: any, delay = 4000) => {
 
 const MobileHomeCards = () => {
   const { t } = useLanguage();
+  const { data: featuredPujas = [], isLoading: pujasLoading } = useFeaturedPujas(6);
   const [events, setEvents] = useState<any[]>([]);
   const [galleryPhotos, setGalleryPhotos] = useState<any[]>([]);
   const [pujaIndex, setPujaIndex] = useState(0);
@@ -121,7 +111,6 @@ const MobileHomeCards = () => {
     loop: true,
   });
 
-  // Auto-play all carousels
   useAutoplay(pujaApi, 4000);
   useAutoplay(eventApi, 5000);
   useAutoplay(galleryApi, 3500);
@@ -218,7 +207,7 @@ const MobileHomeCards = () => {
         </div>
       </div>
 
-      {/* ═══ Featured Pujas Carousel ═══ */}
+      {/* ═══ Featured Pujas Carousel (Dynamic from Supabase) ═══ */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
@@ -231,36 +220,65 @@ const MobileHomeCards = () => {
         </div>
         <div className="overflow-hidden" ref={pujaRef}>
           <div className="flex gap-3">
-            {featuredPujas.map((puja) => (
-              <div key={puja.name} className="flex-[0_0_75%] min-w-0">
-                <Link to="/pujas">
-                  <Card className="overflow-hidden border-saffron/15 active:scale-[0.98] transition-transform h-full">
-                    <div className="relative h-36 overflow-hidden">
-                      <img
-                        src={puja.image}
-                        alt={puja.name}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
-                      <Badge className="absolute top-2 right-2 bg-gold text-accent-foreground text-xs font-semibold">
-                        {puja.price}
-                      </Badge>
-                    </div>
-                    <CardContent className="p-3">
-                      <h3 className="font-heading font-semibold text-sm text-foreground mb-0.5">{puja.name}</h3>
-                      <p className="text-xs text-muted-foreground line-clamp-2">{puja.desc}</p>
-                      <Button size="sm" className="w-full mt-2 bg-gradient-saffron text-primary-foreground text-xs h-8">
-                        {t("common.bookNow")} <ArrowRight className="ml-1 h-3 w-3" />
-                      </Button>
-                    </CardContent>
-                  </Card>
-                </Link>
+            {pujasLoading ? (
+              Array.from({ length: 3 }).map((_, i) => (
+                <div key={`puja-skeleton-${i}`} className="flex-[0_0_75%] min-w-0">
+                  <Card className="overflow-hidden border-saffron/15 h-60 animate-pulse bg-muted/40" />
+                </div>
+              ))
+            ) : featuredPujas.length > 0 ? (
+              featuredPujas.map((puja) => {
+                const pujaImage = getPujaImage(puja, "");
+                const displayName = cleanPujaDisplayText(puja.name);
+                return (
+                  <div key={puja.id} className="flex-[0_0_75%] min-w-0">
+                    <Link to={`/puja/${puja.slug}`}>
+                      <Card className="overflow-hidden border-saffron/15 active:scale-[0.98] transition-transform h-full flex flex-col justify-between">
+                        <div>
+                          <div className="relative h-36 overflow-hidden bg-muted">
+                            {pujaImage ? (
+                              <img
+                                src={pujaImage}
+                                alt={displayName}
+                                className="w-full h-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : null}
+                            <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
+                            <Badge className="absolute top-2 left-2 bg-black/65 text-gold-light border-gold/30 text-[10px]">
+                              {getPujaCategoryLabel(puja.category)}
+                            </Badge>
+                            <Badge className="absolute top-2 right-2 bg-gold text-accent-foreground text-xs font-semibold">
+                              ₹{Number(puja.price || 0).toLocaleString("en-IN")}
+                            </Badge>
+                          </div>
+                          <CardContent className="p-3 pb-2">
+                            <h3 className="font-heading font-semibold text-sm text-foreground mb-0.5 line-clamp-1">
+                              {displayName}
+                            </h3>
+                            <p className="text-xs text-muted-foreground line-clamp-2">
+                              {puja.shortDescription || puja.description}
+                            </p>
+                          </CardContent>
+                        </div>
+                        <div className="px-3 pb-3">
+                          <Button size="sm" className="w-full bg-gradient-saffron text-primary-foreground text-xs h-8">
+                            {t("common.bookNow")} <ArrowRight className="ml-1 h-3 w-3" />
+                          </Button>
+                        </div>
+                      </Card>
+                    </Link>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="w-full rounded-xl border border-border p-4 text-center text-xs text-muted-foreground">
+                No active pujas available right now. <Link to="/pujas" className="text-primary underline">Browse Pujas</Link>
               </div>
-            ))}
+            )}
           </div>
         </div>
-        <CarouselDots count={featuredPujas.length} selected={pujaIndex} />
+        {featuredPujas.length > 0 && <CarouselDots count={featuredPujas.length} selected={pujaIndex} />}
       </div>
 
       {/* ═══ Temple Gallery Carousel ═══ */}

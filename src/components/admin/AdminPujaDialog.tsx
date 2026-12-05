@@ -280,10 +280,11 @@ export const AdminPujaDialog = ({ open, onOpenChange, puja, onSuccess }: AdminPu
         throw new Error("Failed to identify puja ID after save");
       }
 
+      const resolvedSlug = formData.slug?.trim() || normalizeSlug(formData.name) || `puja-${String(pujaId).slice(0, 8)}`;
       const detailsPayload = {
         puja_id: pujaId,
         subtitle: formData.subtitle || null,
-        slug: formData.slug?.trim() || normalizeSlug(formData.name),
+        slug: resolvedSlug,
         short_description: formData.short_description || null,
         description: formData.description || null,
         long_description: formData.long_description || null,
@@ -291,45 +292,66 @@ export const AdminPujaDialog = ({ open, onOpenChange, puja, onSuccess }: AdminPu
         updated_at: new Date().toISOString(),
       };
 
-      await supabaseAny
+      const { error: detailsError } = await supabaseAny
         .from("puja_details")
         .upsert(detailsPayload, { onConflict: "puja_id" });
+      if (detailsError) throw detailsError;
 
-      await supabaseAny
+      const cleanedAdditionalCharges = formData.additional_charges
+        .filter((item) => item.label.trim().length > 0)
+        .map((item) => ({
+          label: item.label.trim(),
+          amount: Math.max(0, Number(item.amount || 0)),
+          description: item.description?.trim() || undefined,
+          included: Boolean(item.included),
+        }));
+
+      const baseBookingSettings = {
+        puja_id: pujaId,
+        price: formData.price,
+        discount_price: formData.discount_price || formData.price,
+        duration_minutes: formData.duration_minutes,
+        estimated_completion: formData.estimated_completion || null,
+        booking_enabled: formData.booking_enabled,
+        donation_enabled: formData.donation_enabled,
+        online_puja: formData.online_puja,
+        offline_puja: formData.offline_puja,
+        home_puja: formData.home_puja,
+        temple_puja: formData.temple_puja,
+        featured: formData.featured,
+        popular: formData.popular,
+        trending: formData.trending,
+        recommended: formData.recommended,
+        priority: formData.priority,
+        sort_order: formData.sort_order,
+        updated_at: new Date().toISOString(),
+      };
+
+      let samagriSchemaMissing = false;
+      const { error: settingsError } = await supabaseAny
         .from("puja_booking_settings")
         .upsert(
           {
-            puja_id: pujaId,
-            price: formData.price,
-            discount_price: formData.discount_price || formData.price,
-            duration_minutes: formData.duration_minutes,
-            estimated_completion: formData.estimated_completion || null,
-            booking_enabled: formData.booking_enabled,
-            donation_enabled: formData.donation_enabled,
-            online_puja: formData.online_puja,
-            offline_puja: formData.offline_puja,
-            home_puja: formData.home_puja,
-            temple_puja: formData.temple_puja,
-            featured: formData.featured,
-            popular: formData.popular,
-            trending: formData.trending,
-            recommended: formData.recommended,
-            priority: formData.priority,
-            sort_order: formData.sort_order,
-            additional_charges: formData.additional_charges
-              .filter((item) => item.label.trim().length > 0)
-              .map((item) => ({
-                label: item.label.trim(),
-                amount: Math.max(0, Number(item.amount || 0)),
-                description: item.description?.trim() || undefined,
-                included: Boolean(item.included),
-              })),
-            updated_at: new Date().toISOString(),
+            ...baseBookingSettings,
+            additional_charges: cleanedAdditionalCharges,
           },
           { onConflict: "puja_id" }
         );
 
-      await supabaseAny
+      if (settingsError) {
+        const errText = `${settingsError.code || ""} ${settingsError.message || ""}`.toLowerCase();
+        if (errText.includes("additional_charges") || settingsError.code === "42703" || settingsError.code === "PGRST204") {
+          samagriSchemaMissing = true;
+          const { error: fallbackSettingsError } = await supabaseAny
+            .from("puja_booking_settings")
+            .upsert(baseBookingSettings, { onConflict: "puja_id" });
+          if (fallbackSettingsError) throw fallbackSettingsError;
+        } else {
+          throw settingsError;
+        }
+      }
+
+      const { error: seoError } = await supabaseAny
         .from("puja_seo")
         .upsert(
           {
@@ -341,17 +363,18 @@ export const AdminPujaDialog = ({ open, onOpenChange, puja, onSuccess }: AdminPu
           },
           { onConflict: "puja_id" }
         );
+      if (seoError) throw seoError;
 
+      const { error: deleteBenefitsError } = await supabaseAny.from("puja_benefits").delete().eq("puja_id", pujaId);
+      if (deleteBenefitsError) throw deleteBenefitsError;
       if (Array.isArray(formData.benefits) && formData.benefits.length > 0) {
-        await supabaseAny.from("puja_benefits").delete().eq("puja_id", pujaId);
         const benefitsPayload = formData.benefits
           .map((benefit, index) => ({ puja_id: pujaId, benefit: benefit.trim(), sort_order: index }))
           .filter((item) => item.benefit);
         if (benefitsPayload.length > 0) {
-          await supabaseAny.from("puja_benefits").insert(benefitsPayload);
+          const { error: insertBenefitsError } = await supabaseAny.from("puja_benefits").insert(benefitsPayload);
+          if (insertBenefitsError) throw insertBenefitsError;
         }
-      } else {
-        await supabaseAny.from("puja_benefits").delete().eq("puja_id", pujaId);
       }
 
       const normalizedMedia = [...formData.media];
@@ -367,7 +390,8 @@ export const AdminPujaDialog = ({ open, onOpenChange, puja, onSuccess }: AdminPu
         });
       }
 
-      await supabaseAny.from("puja_media").delete().eq("puja_id", pujaId);
+      const { error: deleteMediaError } = await supabaseAny.from("puja_media").delete().eq("puja_id", pujaId);
+      if (deleteMediaError) throw deleteMediaError;
       const mediaPayload = normalizedMedia
         .map((item, index) => ({
           puja_id: pujaId,
@@ -381,9 +405,13 @@ export const AdminPujaDialog = ({ open, onOpenChange, puja, onSuccess }: AdminPu
         .filter((item) => item.role && item.url);
 
       if (mediaPayload.length > 0) {
-        await supabaseAny.from("puja_media").insert(mediaPayload);
+        const { error: insertMediaError } = await supabaseAny.from("puja_media").insert(mediaPayload);
+        if (insertMediaError) throw insertMediaError;
       }
 
+      if (samagriSchemaMissing && cleanedAdditionalCharges.length > 0) {
+        toast.warning("Puja settings saved, but Samagri add-ons column is missing in Supabase. Run migration 20260808000000_add_booking_additional_charges.sql.");
+      }
       toast.success(`Puja ${puja ? "updated" : "created"} successfully`);
       onSuccess();
       onOpenChange(false);

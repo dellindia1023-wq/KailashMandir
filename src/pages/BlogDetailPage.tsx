@@ -8,7 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import SEOHead from "@/components/SEOHead";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { BASE_URL } from "@/constants/seo";
+import { BASE_URL, TEMPLE_ADDRESS, TEMPLE_GEO } from "@/constants/seo";
 import { buildBlogContentMetadata, buildContentAutomationMetadata } from "@/lib/contentSeo";
 import { MarkdownContent } from "@/components/MarkdownContent";
 import ImageShimmer from "@/components/ImageShimmer";
@@ -181,25 +181,54 @@ export default function BlogDetailPage() {
   };
 
   // Local Business Schema
+  const hasDevanagari = /[\u0900-\u097F]/.test(`${blog.title} ${blog.content}`);
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: blog.title,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: (blog.seo_description || blog.excerpt || blog.content.replace(/<[^>]*>/g, "")).slice(0, 500),
+        },
+      },
+      ...((questionEngine?.people_also_ask || []).slice(0, 3).map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer,
+        },
+      }))),
+    ],
+  };
+  const speakableSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: seoTitle,
+    url: `${BASE_URL}/blog/${blog.slug}`,
+    inLanguage: hasDevanagari ? "hi" : "en",
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: ["h1", "article"],
+    },
+  };
   const localBusinessSchema = {
     "@context": "https://schema.org",
-    "@type": "LocalBusiness",
+    "@type": "HinduTemple",
     name: "Kailash Mahadev Temple Agra",
-    description: "Ancient Shiva Temple in Agra with rich spiritual heritage",
+    description: "Ancient Shiva Temple in Sikandra, Agra with rich spiritual heritage",
     url: BASE_URL,
-    telephone: "+91-9XXXXXXXXX",
     address: {
       "@type": "PostalAddress",
-      streetAddress: "Sikandra",
-      addressLocality: "Agra",
-      addressRegion: "UP",
-      postalCode: "282007",
-      addressCountry: "IN",
+      ...TEMPLE_ADDRESS,
     },
     geo: {
       "@type": "GeoCoordinates",
-      latitude: 27.1767,
-      longitude: 77.9568,
+      latitude: Number(TEMPLE_GEO.latitude),
+      longitude: Number(TEMPLE_GEO.longitude),
     },
     areaServed: {
       "@type": "City",
@@ -236,7 +265,8 @@ export default function BlogDetailPage() {
         articleModifiedTime={blog.updated_at}
         section={blog.category?.name || "Temple Wisdom"}
         tags={blog.tags?.map((tag) => tag.name) || []}
-        jsonLd={[articleSchema, breadcrumbSchema, personSchema, localBusinessSchema, imageObjectSchema, searchActionSchema]}
+        ogLocale={hasDevanagari ? "hi_IN" : "en_US"}
+        jsonLd={[articleSchema, breadcrumbSchema, personSchema, localBusinessSchema, imageObjectSchema, searchActionSchema, faqSchema, speakableSchema]}
       />
       <div className="min-h-screen bg-background text-foreground">
         <Header />
@@ -335,7 +365,7 @@ export default function BlogDetailPage() {
                     <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-primary">On this page</h2>
                     <ul className="space-y-2 text-sm text-muted-foreground">
                       {articleMetadata.table_of_contents.map((item) => {
-                        const headingId = item.text.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-");
+                        const headingId = item.text.toLowerCase().trim().replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "") || "section";
                         return (
                           <li key={item.text} className="ml-2">
                             <a href={`#${headingId}`} className="transition hover:text-primary">
@@ -483,7 +513,7 @@ export default function BlogDetailPage() {
                   <h2 className="text-xl font-semibold">Related Knowledge Hub</h2>
                   <div className="mt-5 space-y-3">
                     {relatedKnowledge.length > 0 ? relatedKnowledge.map((article) => {
-                      const slug = article.slug?.trim() || article.question?.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-") || article.id;
+                      const slug = article.slug?.trim() || article.id;
                       return (
                         <Link key={article.id} to={`/knowledge/${slug}`} className="block rounded-xl border border-border/60 bg-background/70 p-3 transition hover:border-primary hover:text-primary">
                           <p className="font-medium">{article.question}</p>

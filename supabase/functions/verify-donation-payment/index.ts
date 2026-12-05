@@ -101,7 +101,7 @@ serve(async (req: Request) => {
       });
     }
 
-    const { donationId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = body as any;
+    const { donationId, razorpayOrderId, razorpayPaymentId, razorpaySignature, couponCode } = body as any;
 
     console.log("[verify-donation-payment] request received", {
       donationId,
@@ -237,7 +237,25 @@ serve(async (req: Request) => {
       status: "completed",
     });
 
-      // Send donation receipt email (if donor email exists)
+    // Send donation receipt email (if donor email exists)
+    if (typeof couponCode === "string" && couponCode.trim().length > 0) {
+      try {
+        const cleanCode = couponCode.trim().toUpperCase();
+        const { data: couponRow } = await supabase.from("coupons").select("id, used_count").ilike("code", cleanCode).maybeSingle();
+        if (!couponRow?.id) {
+          const { data: campRow } = await supabase.from("campaigns").select("id, analytics").eq("type", "coupon_code").ilike("name", cleanCode).maybeSingle();
+          if (campRow?.id) {
+            const analytics = (campRow.analytics || {}) as Record<string, any>;
+            await supabase.from("campaigns").update({ analytics: { ...analytics, conversions: Number(analytics.conversions || 0) + 1 } }).eq("id", campRow.id);
+          }
+        }
+        if (couponRow?.id) {
+          await supabase.from("coupons").update({ used_count: Number(couponRow.used_count || 0) + 1 }).eq("id", couponRow.id);
+        }
+      } catch (couponErr) {
+        console.warn("[verify-donation-payment] coupon usage increment skipped:", couponErr);
+      }
+    }
       try {
         const { data: profile } = await supabase.from("profiles").select("full_name, email").eq("user_id", user.id).maybeSingle();
         const recipientEmail = profile?.email;

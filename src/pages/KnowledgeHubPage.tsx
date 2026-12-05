@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useKnowledgeArticles } from "@/hooks/useBlog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,14 +13,24 @@ import SEOHead from "@/components/SEOHead";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import { Loader2, Search, ChevronDown, ChevronUp, HelpCircle, Sparkles, Compass, BookOpen } from "lucide-react";
 import shivlingShringar2 from "@/assets/gallery/shivling-shringar-2.jpg";
-import { BASE_URL } from "@/constants/seo";
+import { BASE_URL, TEMPLE_ADDRESS, TEMPLE_GEO } from "@/constants/seo";
 import { buildContentAutomationMetadata, buildKnowledgeContentMetadata, buildKnowledgeArticleSlug } from "@/lib/contentSeo";
 import { MarkdownContent } from "@/components/MarkdownContent";
 import ImageShimmer from "@/components/ImageShimmer";
 
+const stripMarkdown = (value?: string) =>
+  (value || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[#*_`>~-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 export default function KnowledgeHubPage() {
+  const [searchParams] = useSearchParams();
   const [expandedArticles, setExpandedArticles] = useState<Set<string>>(new Set());
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("query") || "");
   const revealArticles = useScrollReveal();
   const { data: articles, isLoading, error } = useKnowledgeArticles();
 
@@ -37,11 +47,21 @@ export default function KnowledgeHubPage() {
   };
 
   const filteredArticles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return articles || [];
     return (articles || []).filter((article) => {
-      const matchesSearch = article.question?.toLowerCase?.().includes(searchQuery.toLowerCase()) ||
-        article.answer?.toLowerCase?.().includes(searchQuery.toLowerCase()) ||
-        (article.category || "")?.toLowerCase?.().includes(searchQuery.toLowerCase());
-      return matchesSearch;
+      const haystack = [
+        article.question,
+        article.answer,
+        article.category,
+        article.search_keywords,
+        article.seo_keywords_field,
+        article.seo_description,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
     });
   }, [articles, searchQuery]);
 
@@ -59,7 +79,7 @@ export default function KnowledgeHubPage() {
 
 
   const knowledgeMetadata = (articles || []).map((article) => {
-    const resolvedSlug = buildKnowledgeArticleSlug(article.slug?.trim() || article.question || article.id);
+    const resolvedSlug = article.slug?.trim() || buildKnowledgeArticleSlug(article.question || article.id);
     return buildKnowledgeContentMetadata({
       question: article.question,
       answer: article.answer,
@@ -70,7 +90,7 @@ export default function KnowledgeHubPage() {
   });
   const metadataById = new Map(knowledgeMetadata.map((metadata) => [metadata.canonical_url, metadata]));
   const automationMetadataById = new Map((articles || []).map((article) => {
-    const resolvedSlug = buildKnowledgeArticleSlug(article.slug?.trim() || article.question || article.id);
+    const resolvedSlug = article.slug?.trim() || buildKnowledgeArticleSlug(article.question || article.id);
     return [article.id, buildContentAutomationMetadata({
       question: article.question,
       answer: article.answer,
@@ -86,14 +106,35 @@ export default function KnowledgeHubPage() {
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: (articles || []).map((article) => ({
-      "@type": "Question",
-      name: article.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: article.answer.substring(0, 500), // Limit to 500 chars for schema
-      },
-    })),
+    name: "Kailash Mahadev Temple Agra — Official Knowledge Hub & FAQs",
+    url: `${BASE_URL}/knowledge`,
+    mainEntity: (articles || []).map((article) => {
+      const slug = article.slug?.trim() || buildKnowledgeArticleSlug(article.question || article.id);
+      return {
+        "@type": "Question",
+        name: article.question,
+        url: `${BASE_URL}/knowledge/${slug}`,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: stripMarkdown(article.answer).slice(0, 1500),
+          url: `${BASE_URL}/knowledge/${slug}`,
+        },
+      };
+    }),
+  };
+
+  const templeGeoSchema = {
+    "@context": "https://schema.org",
+    "@type": "HinduTemple",
+    name: "Kailash Mahadev Temple Agra",
+    url: BASE_URL,
+    address: { "@type": "PostalAddress", ...TEMPLE_ADDRESS },
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: Number(TEMPLE_GEO.latitude),
+      longitude: Number(TEMPLE_GEO.longitude),
+    },
+    areaServed: { "@type": "City", name: "Agra" },
   };
 
   // Breadcrumb Schema
@@ -133,7 +174,7 @@ export default function KnowledgeHubPage() {
         keywords="FAQ, knowledge hub, temple questions, kailash mahadev, frequently asked questions"
         canonical="/knowledge"
         breadcrumbLabel="Knowledge Hub"
-        jsonLd={[faqSchema, breadcrumbSchema, searchActionSchema]}
+        jsonLd={[faqSchema, breadcrumbSchema, searchActionSchema, templeGeoSchema]}
       />
       <Header />
       <PageHeroBanner
@@ -204,7 +245,7 @@ export default function KnowledgeHubPage() {
                 {featuredArticles.length > 0 && (
                   <section className="grid gap-4 lg:grid-cols-3">
                     {featuredArticles.map((article) => {
-                      const resolvedSlug = buildKnowledgeArticleSlug(article.slug?.trim() || article.question || article.id);
+                      const resolvedSlug = article.slug?.trim() || buildKnowledgeArticleSlug(article.question || article.id);
                       return (
                         <Link key={article.id} to={`/knowledge/${resolvedSlug}`} className="group block">
                           <Card className="h-full border border-primary/20 bg-gradient-to-br from-background to-saffron/10 transition hover:-translate-y-1 hover:shadow-lg">
@@ -227,7 +268,7 @@ export default function KnowledgeHubPage() {
                         <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-primary"><BookOpen className="h-4 w-4" /> {category}</div>
                         <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
                           {entries.slice(0, 4).map((entry) => {
-                            const resolvedSlug = buildKnowledgeArticleSlug(entry.slug?.trim() || entry.question || entry.id);
+                            const resolvedSlug = entry.slug?.trim() || buildKnowledgeArticleSlug(entry.question || entry.id);
                             return (
                               <li key={entry.id}><Link to={`/knowledge/${resolvedSlug}`} className="transition hover:text-primary">• {entry.question}</Link></li>
                             );
@@ -242,7 +283,7 @@ export default function KnowledgeHubPage() {
                 {filteredArticles.map((article) => {
                   const isExpanded = expandedArticles.has(article.id);
                   const automationMetadata = automationMetadataById.get(article.id);
-                  const resolvedSlug = buildKnowledgeArticleSlug(article.slug?.trim() || article.question || article.id);
+                  const resolvedSlug = article.slug?.trim() || buildKnowledgeArticleSlug(article.question || article.id);
                   return (
                     <Card
                       key={article.id}

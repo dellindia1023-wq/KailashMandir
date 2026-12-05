@@ -104,27 +104,25 @@ export const useCampaignBySlug = (slug: string | null | undefined, enabled = tru
 };
 
 export const incrementCampaignImpression = async (campaignId: string) => {
-  const { data, error } = await supabase
-    .from("campaigns")
-    .select("analytics")
-    .eq("id", campaignId)
-    .maybeSingle();
-
-  if (error) return;
-  const analytics = (data as any)?.analytics || { impressions: 0, clicks: 0, conversions: 0, donation_amount: 0, booking_count: 0 };
-  await supabase.from("campaigns").update({ analytics: { ...analytics, impressions: (analytics.impressions || 0) + 1 } }).eq("id", campaignId);
+  try {
+    await (supabase.rpc as any)("track_campaign_event", {
+      p_campaign_id: campaignId,
+      p_event_type: "impressions",
+    });
+  } catch {
+    // No-op if migration hasn't been applied yet
+  }
 };
 
 export const incrementCampaignClick = async (campaignId: string) => {
-  const { data, error } = await supabase
-    .from("campaigns")
-    .select("analytics")
-    .eq("id", campaignId)
-    .maybeSingle();
-
-  if (error) return;
-  const analytics = (data as any)?.analytics || { impressions: 0, clicks: 0, conversions: 0, donation_amount: 0, booking_count: 0 };
-  await supabase.from("campaigns").update({ analytics: { ...analytics, clicks: (analytics.clicks || 0) + 1 } }).eq("id", campaignId);
+  try {
+    await (supabase.rpc as any)("track_campaign_event", {
+      p_campaign_id: campaignId,
+      p_event_type: "clicks",
+    });
+  } catch {
+    // No-op if migration hasn't been applied yet
+  }
 };
 
 export const useCampaignContext = (override: Partial<CampaignContext> = {}): CampaignContext => {

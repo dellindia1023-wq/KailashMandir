@@ -45,7 +45,7 @@ serve(async (req: Request) => {
       });
     }
 
-    const { amount, tier } = body as any;
+    const { amount, tier, couponCode, originalAmount } = body as any;
 
     console.log("[create-donation-order] request received", {
       userId: user.id,
@@ -68,6 +68,51 @@ serve(async (req: Request) => {
 
     // Validate tier
     const safeTier = typeof tier === "string" && VALID_TIERS.includes(tier.toLowerCase()) ? tier.toLowerCase() : "seva";
+    const supabaseServiceKey = (globalThis as any).Deno?.env?.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const supabaseAdmin = supabaseServiceKey ? createClient(supabaseUrl, supabaseServiceKey) : supabase;
+    let appliedCouponCode: string | null = null;
+    let couponDiscount = 0;
+    if (typeof couponCode === "string" && couponCode.trim().length > 0) {
+      const baseAmt = typeof originalAmount === "number" && Number.isFinite(originalAmount) && originalAmount > 0 ? originalAmount : parsedAmount;
+      let { data: couponRow, error: couponErr } = await supabaseAdmin.from("coupons").select("*").ilike("code", couponCode.trim().toUpperCase()).maybeSingle();
+      if (couponErr || !couponRow) {
+        const { data: campRow } = await supabaseAdmin.from("campaigns").select("*").eq("type", "coupon_code").ilike("name", couponCode.trim().toUpperCase()).maybeSingle();
+        if (campRow) {
+          const c = (campRow.content || {}) as Record<string, any>;
+          const a = (campRow.analytics || {}) as Record<string, any>;
+          couponRow = {
+            id: campRow.id,
+            code: String(c.coupon_code || campRow.name || "").toUpperCase(),
+            discount_type: c.discount_type === "fixed" ? "fixed" : "percentage",
+            discount_value: Number(c.discount_value ?? 0),
+            max_discount_amount: c.max_discount_amount ?? null,
+            min_order_amount: c.min_order_amount ?? 0,
+            applies_to: c.applies_to ?? "all",
+            usage_limit: c.usage_limit ?? null,
+            used_count: Number(a.conversions ?? 0),
+            valid_from: campRow.start_date,
+            valid_until: campRow.end_date,
+            is_active: Boolean(campRow.is_active) && campRow.status !== "paused" && campRow.status !== "archived",
+          };
+        }
+      }
+      if (couponRow && couponRow.is_active && (couponRow.applies_to === "all" || couponRow.applies_to === "donation")) {
+        const now = new Date();
+        const withinDates = (!couponRow.valid_from || now >= new Date(couponRow.valid_from)) && (!couponRow.valid_until || now <= new Date(couponRow.valid_until));
+        const withinUsage = couponRow.usage_limit == null || couponRow.used_count < couponRow.usage_limit;
+        if (withinDates && withinUsage && baseAmt >= Number(couponRow.min_order_amount || 0)) {
+          couponDiscount = couponRow.discount_type === "percentage"
+            ? Math.round((baseAmt * Math.min(100, Number(couponRow.discount_value || 0))) / 100)
+            : Math.round(Number(couponRow.discount_value || 0));
+          if (couponRow.discount_type === "percentage" && couponRow.max_discount_amount && Number(couponRow.max_discount_amount) > 0) {
+            couponDiscount = Math.min(couponDiscount, Math.round(Number(couponRow.max_discount_amount)));
+          }
+          couponDiscount = Math.min(couponDiscount, Math.max(0, baseAmt - 1));
+          parsedAmount = Math.max(1, Math.round(baseAmt - couponDiscount));
+          appliedCouponCode = couponRow.code;
+        }
+      }
+    }
 
     const razorpayKeyId = (globalThis as any).Deno?.env?.get("RAZORPAY_KEY_ID");
     const razorpayKeySecret = (globalThis as any).Deno?.env?.get("RAZORPAY_KEY_SECRET");
@@ -132,13 +177,32 @@ serve(async (req: Request) => {
         tier: safeTier,
         status: "pending",
         payment_method: "razorpay",
-        transaction_id: razorpayOrder.id,
+        transaction_id: razorpayOrder.id, ...(appliedCouponCode ? { coupon_code: appliedCouponCode, discount_amount: couponDiscount } : {}),
       })
       .select()
       .single();
 
-    if (donationError) {
-      console.error("Donation creation error:", donationError);
+    let finalDonation = donation;
+    let finalDonationError = donationError;
+    if (finalDonationError && (`${finalDonationError.code || ""} ${finalDonationError.message || ""}`.toLowerCase().includes("coupon_code") || finalDonationError.code === "42703" || finalDonationError.code === "PGRST204")) {
+      const retry = await supabase
+        .from("donations")
+        .insert({
+          user_id: user.id,
+          amount: parsedAmount,
+          tier: safeTier,
+          status: "pending",
+          payment_method: "razorpay",
+          transaction_id: razorpayOrder.id,
+        })
+        .select()
+        .single();
+      finalDonation = retry.data;
+      finalDonationError = retry.error;
+    }
+
+    if (finalDonationError || !finalDonation) {
+      console.error("Donation creation error:", finalDonationError);
       return new Response(JSON.stringify({ error: "Failed to create donation record" }), {
         status: 500, headers: { "Content-Type": "application/json", ...corsHeaders },
       });
@@ -146,13 +210,13 @@ serve(async (req: Request) => {
 
     console.log("[create-donation-order] donation record created", {
       userId: user.id,
-      donationId: donation.id,
-      status: donation.status,
+      donationId: finalDonation.id,
+      status: finalDonation.status,
     });
 
     console.log("[create-donation-order] response sent", {
       orderId: razorpayOrder.id,
-      donationId: donation.id,
+      donationId: finalDonation.id,
       amount: razorpayOrder.amount,
       currency: razorpayOrder.currency,
     });
@@ -160,7 +224,7 @@ serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         orderId: razorpayOrder.id,
-        donationId: donation.id,
+        donationId: finalDonation.id,
         amount: razorpayOrder.amount,
         currency: razorpayOrder.currency,
         keyId: razorpayKeyId,

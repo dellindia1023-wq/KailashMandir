@@ -16,20 +16,27 @@ const VALID_ROLES: AppRole[] = ["super_admin", "admin", "priest", "user"];
 
 export const useUserRole = (): UserRoleResult => {
   const { user, loading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
   const [role, setRole] = useState<AppRole>("user");
   const [loading, setLoading] = useState(true);
   const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
 
   // Stay in loading until the role for the CURRENT user is resolved
-  const effectiveLoading = authLoading || (!!user && checkedUserId !== user.id);
+  const effectiveLoading = authLoading || loading || (!!userId && checkedUserId !== userId);
 
   useEffect(() => {
     let cancelled = false;
     let retries = 0;
 
-    if (!user) {
+    if (!userId) {
       setRole("user");
       setCheckedUserId(null);
+      setLoading(false);
+      return;
+    }
+
+    // Already verified this userId; avoid resetting role on token refresh/window focus
+    if (checkedUserId === userId) {
       setLoading(false);
       return;
     }
@@ -40,7 +47,7 @@ export const useUserRole = (): UserRoleResult => {
     const checkUserRole = async () => {
       try {
         const { data, error } = await supabase.rpc("get_user_role", {
-          _user_id: user.id,
+          _user_id: userId,
         });
 
         if (cancelled) return;
@@ -58,7 +65,7 @@ export const useUserRole = (): UserRoleResult => {
           ? (data as AppRole)
           : "user";
         setRole(resolvedRole);
-        setCheckedUserId(user.id);
+        setCheckedUserId(userId);
         setLoading(false);
       } catch (error) {
         if (cancelled) return;
@@ -69,14 +76,14 @@ export const useUserRole = (): UserRoleResult => {
           return; // Don't resolve during retry
         }
         setRole("user");
-        setCheckedUserId(user.id);
+        setCheckedUserId(userId);
         setLoading(false);
       }
     };
 
     checkUserRole();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [userId, checkedUserId]);
 
   return {
     role,

@@ -56,6 +56,15 @@ export interface PujaMediaRecord {
   url?: string | null;
   alt_text?: string | null;
   is_primary?: boolean | null;
+  sort_order?: number | null;
+}
+
+export interface NormalizedPujaMediaItem {
+  url: string;
+  role: string;
+  mediaType: "image" | "video";
+  altText: string;
+  isPrimary: boolean;
 }
 
 export interface PujaBenefitRecord {
@@ -125,6 +134,7 @@ export interface NormalizedPuja {
   iconUrl: string;
   mobileBannerUrl: string;
   desktopBannerUrl: string;
+  media: NormalizedPujaMediaItem[];
   featured: boolean;
   popular: boolean;
   trending: boolean;
@@ -223,13 +233,57 @@ export const parseAdditionalCharges = (raw: unknown): PujaSamagriItem[] => {
     .filter((item) => item.label.length > 0);
 };
 
+const buildNormalizedMedia = (row: PujaCmsRecord, fallbackName: string): NormalizedPujaMediaItem[] => {
+  const rawMedia = Array.isArray(row.puja_media) ? [...row.puja_media] : [];
+  rawMedia.sort((a, b) => Number(a?.sort_order ?? 0) - Number(b?.sort_order ?? 0));
+
+  const seenUrls = new Set<string>();
+  const items: NormalizedPujaMediaItem[] = [];
+
+  for (const item of rawMedia) {
+    const url = item?.url?.trim();
+    if (!url || seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    items.push({
+      url,
+      role: item?.role || "image",
+      mediaType: item?.media_type === "video" ? "video" : "image",
+      altText: item?.alt_text?.trim() || `${fallbackName} - Kailash Mahadev Temple Agra`,
+      isPrimary: Boolean(item?.is_primary),
+    });
+  }
+
+  const extraUrls: Array<{ url?: string | null; role: string }> = [
+    { url: row.banner_url, role: "banner" },
+    { url: row.image_url, role: "image" },
+    { url: row.thumbnail_url, role: "thumbnail" },
+    { url: row.desktop_banner_url, role: "desktop_banner" },
+    { url: row.mobile_banner_url, role: "mobile_banner" },
+  ];
+
+  for (const extra of extraUrls) {
+    const url = extra.url?.trim();
+    if (!url || seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    items.push({
+      url,
+      role: extra.role,
+      mediaType: "image",
+      altText: `${fallbackName} - Kailash Mahadev Temple Agra`,
+      isPrimary: items.length === 0,
+    });
+  }
+
+  return items;
+};
+
 export const normalizePujaRecord = (row: PujaCmsRecord): NormalizedPuja => {
   const details = getDetailObject(row.puja_details);
   const settings = getDetailObject(row.puja_booking_settings);
   const seo = getDetailObject(row.puja_seo);
 
   const name = row.name || "Untitled Puja";
-  const slug = details?.slug || row.slug || normalizeSlug(name);
+  const slug = details?.slug || row.slug || normalizeSlug(name) || row.id;
   const categoryLabel = row.puja_categories?.name || row.category || "general";
 
   const imageUrl =
@@ -238,6 +292,7 @@ export const normalizePujaRecord = (row: PujaCmsRecord): NormalizedPuja => {
     getMediaUrlByRole(row, "thumbnail") || row.thumbnail_url || row.image_url || "";
   const bannerUrl =
     getMediaUrlByRole(row, "banner") || row.banner_url || row.image_url || row.thumbnail_url || "";
+  const media = buildNormalizedMedia(row, name);
 
   return {
     id: row.id,
@@ -245,7 +300,7 @@ export const normalizePujaRecord = (row: PujaCmsRecord): NormalizedPuja => {
     subtitle: details?.subtitle || row.subtitle || "",
     slug,
     description: details?.description || row.description || row.short_description || "",
-    longDescription: details?.long_description || row.long_description || row.description || "",
+    longDescription: details?.long_description || row.long_description || details?.description || row.description || "",
     category: categoryLabel,
     categoryId: row.category_id || null,
     shortDescription: details?.short_description || row.short_description || row.description || "",
@@ -260,6 +315,7 @@ export const normalizePujaRecord = (row: PujaCmsRecord): NormalizedPuja => {
     iconUrl: details?.icon_url || row.icon_url || "",
     mobileBannerUrl: getMediaUrlByRole(row, "mobile_banner") || row.mobile_banner_url || "",
     desktopBannerUrl: getMediaUrlByRole(row, "desktop_banner") || row.desktop_banner_url || "",
+    media,
     featured: Boolean(settings?.featured ?? row.featured),
     popular: Boolean(settings?.popular ?? row.popular),
     trending: Boolean(settings?.trending ?? row.trending),
@@ -299,5 +355,20 @@ export const getPujaCategoryLabel = (category: string | null | undefined) => {
 };
 
 export const getPujaImage = (puja: Partial<NormalizedPuja>, fallback = "") => {
-  return puja.bannerUrl || puja.imageUrl || puja.thumbnailUrl || fallback;
+  return puja.bannerUrl || puja.imageUrl || puja.thumbnailUrl || puja.media?.[0]?.url || fallback;
+};
+
+export const cleanPujaDisplayText = (value?: string | null): string => {
+  if (typeof value !== "string") return "";
+  return value.replace(/^[\s•·‣◦▪▫▸▹\-–—*]+/, "").trim();
+};
+
+export const formatDurationLabel = (minutes: number): string => {
+  const safeMins = Math.max(0, Math.round(Number(minutes) || 0));
+  if (safeMins === 0) return "Flexible";
+  const hrs = Math.floor(safeMins / 60);
+  const rem = safeMins % 60;
+  if (hrs === 0) return `${safeMins} mins`;
+  if (rem === 0) return hrs === 1 ? "1 hour (60 mins)" : `${hrs} hours (${safeMins} mins)`;
+  return `${hrs}h ${rem}m (${safeMins} mins)`;
 };

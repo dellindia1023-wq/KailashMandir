@@ -1,11 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Declare environment variables for TypeScript
 declare const process: {
-  env: {
-    NEXT_PUBLIC_SUPABASE_URL: string;
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: string;
-  };
+  env: Record<string, string | undefined>;
 };
 
 const STATIC_URLS = [
@@ -20,8 +16,6 @@ const STATIC_URLS = [
   { loc: "https://kailashmahadev.in/events", lastmod: "2026-05-24", changefreq: "weekly", priority: "0.85" },
   { loc: "https://kailashmahadev.in/social", lastmod: "2026-05-24", changefreq: "daily", priority: "0.80" },
   { loc: "https://kailashmahadev.in/notice-board", lastmod: "2026-05-24", changefreq: "daily", priority: "0.75" },
-  { loc: "https://kailashmahadev.in/horoscope", lastmod: "2026-05-24", changefreq: "daily", priority: "0.75" },
-  { loc: "https://kailashmahadev.in/panchang", lastmod: "2026-05-24", changefreq: "daily", priority: "0.80" },
   { loc: "https://kailashmahadev.in/terms-and-conditions", lastmod: "2026-05-24", changefreq: "yearly", priority: "0.30" },
   { loc: "https://kailashmahadev.in/privacy-policy", lastmod: "2026-05-24", changefreq: "yearly", priority: "0.30" },
   { loc: "https://kailashmahadev.in/refund-policy", lastmod: "2026-05-24", changefreq: "yearly", priority: "0.30" },
@@ -48,14 +42,44 @@ function escapeXml(unsafe: string): string {
   });
 }
 
-function formatDate(date: Date | string): string {
+function formatDate(date?: Date | string | null): string {
+  if (!date) return new Date().toISOString().split("T")[0];
   const d = typeof date === "string" ? new Date(date) : date;
-  return d.toISOString().split("T")[0];
+  return Number.isNaN(d.getTime()) ? new Date().toISOString().split("T")[0] : d.toISOString().split("T")[0];
+}
+
+function buildKnowledgeSlug(article: { id: string; slug?: string | null; question?: string | null }): string {
+  if (article.slug && article.slug.trim()) {
+    return article.slug.trim();
+  }
+  const raw = (article.question || "").toLowerCase().trim();
+  const ascii = raw
+    .replace(/[^a-z0-9\s_-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (ascii) return ascii;
+  const unicode = raw
+    .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return unicode || article.id;
+}
+
+function normalizePujaSlug(name?: string | null, details?: { slug?: string | null } | Array<{ slug?: string | null }> | null, id?: string): string {
+  const detailObj = Array.isArray(details) ? details[0] : details;
+  if (detailObj?.slug && detailObj.slug.trim()) return detailObj.slug.trim();
+  const ascii = (name || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  return ascii || id || "puja";
 }
 
 export default async function handler(req: any, res: any) {
-  // Only allow GET requests
-  if (req.method !== "GET") {
+  if (req.method !== "GET" && req.method !== "HEAD") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
@@ -74,48 +98,60 @@ export default async function handler(req: any, res: any) {
 
     const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-    // Fetch all published blogs
-    const { data: blogs, error: blogsError } = await supabase
-      .from("blogs")
-      .select("id, slug, updated_at")
-      .eq("status", "published")
-      .order("updated_at", { ascending: false });
+    const [blogsRes, knowledgeRes, categoriesRes, pujasRes] = await Promise.all([
+      supabase
+        .from("blogs")
+        .select("id, slug, updated_at, published_at")
+        .eq("status", "published")
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("knowledge_articles")
+        .select("id, slug, question, category, updated_at")
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("blog_categories")
+        .select("slug, updated_at")
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("pujas")
+        .select("id, name, created_at, puja_details(slug, updated_at)")
+        .eq("is_active", true),
+    ]);
 
-    if (blogsError) {
-      console.error("Error fetching blogs:", blogsError);
-      throw blogsError;
+    if (blogsRes.error) {
+      console.error("Error fetching blogs:", blogsRes.error);
+      throw blogsRes.error;
     }
 
-    // Fetch all knowledge articles
-    const { data: knowledge, error: knowledgeError } = await supabase
-      .from("knowledge_articles")
-      .select("id, question, updated_at")
-      .order("updated_at", { ascending: false });
+    const blogs = blogsRes.data || [];
+    const knowledge = knowledgeRes.data || [];
+    const categories = categoriesRes.data || [];
+    const pujas = pujasRes.data || [];
 
-    const { data: categories, error: categoriesError } = await supabase
-      .from("blog_categories")
-      .select("slug, updated_at")
-      .order("updated_at", { ascending: false });
-
-    if (knowledgeError) {
-      console.error("Error fetching knowledge articles:", knowledgeError);
-      // Don't fail - just skip knowledge articles if error
-    }
-
-    // Build URL entries for blogs
-    const blogEntries = (blogs || []).map((blog) => ({
-      loc: `${BASE_URL}/blog/${blog.slug}`,
-      lastmod: formatDate(blog.updated_at),
+    const blogEntries = blogs.map((blog) => ({
+      loc: `${BASE_URL}/blog/${encodeURIComponent(blog.slug)}`,
+      lastmod: formatDate(blog.updated_at || blog.published_at),
       changefreq: "weekly" as const,
-      priority: "0.80",
+      priority: "0.85",
     }));
 
-    const knowledgeArticleEntries = (knowledge || []).map((article) => ({
-      loc: `${BASE_URL}/knowledge/${encodeURIComponent((article.question || article.id).toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-"))}`,
+    const knowledgeArticleEntries = knowledge.map((article) => ({
+      loc: `${BASE_URL}/knowledge/${encodeURIComponent(buildKnowledgeSlug(article))}`,
       lastmod: formatDate(article.updated_at),
       changefreq: "weekly" as const,
-      priority: "0.75",
+      priority: "0.85",
     }));
+
+    const pujaEntries = pujas.map((puja: any) => {
+      const detailObj = Array.isArray(puja.puja_details) ? puja.puja_details[0] : puja.puja_details;
+      const slug = normalizePujaSlug(puja.name, puja.puja_details, puja.id);
+      return {
+        loc: `${BASE_URL}/puja/${encodeURIComponent(slug)}`,
+        lastmod: formatDate(detailObj?.updated_at || puja.created_at),
+        changefreq: "weekly" as const,
+        priority: "0.85",
+      };
+    });
 
     const blogListEntry = {
       loc: `${BASE_URL}/blogs`,
@@ -128,25 +164,25 @@ export default async function handler(req: any, res: any) {
       loc: `${BASE_URL}/knowledge`,
       lastmod: formatDate(new Date()),
       changefreq: "daily" as const,
-      priority: "0.85",
+      priority: "0.90",
     };
 
-    const categoryEntries = (categories || []).map((category) => ({
-      loc: `${BASE_URL}/blog/category/${category.slug}`,
-      lastmod: category.updated_at ? formatDate(category.updated_at) : formatDate(new Date()),
+    const categoryEntries = categories.map((category) => ({
+      loc: `${BASE_URL}/blog/category/${encodeURIComponent(category.slug)}`,
+      lastmod: formatDate(category.updated_at),
       changefreq: "weekly" as const,
       priority: "0.75",
     }));
 
-    const knowledgeCategoryEntries = (knowledge || [])
+    const knowledgeCategoryEntries = knowledge
       .map((article) => (article.category || "").trim())
       .filter(Boolean)
       .filter((value, index, arr) => arr.indexOf(value) === index)
       .map((category) => ({
-        loc: `${BASE_URL}/knowledge/category/${category.toLowerCase().replace(/\s+/g, "-")}`,
+        loc: `${BASE_URL}/knowledge/category/${encodeURIComponent(category.toLowerCase().replace(/\s+/g, "-"))}`,
         lastmod: formatDate(new Date()),
         changefreq: "weekly" as const,
-        priority: "0.70",
+        priority: "0.75",
       }));
 
     const allUrls = [
@@ -155,11 +191,11 @@ export default async function handler(req: any, res: any) {
       knowledgeHubEntry,
       ...categoryEntries,
       ...knowledgeCategoryEntries,
+      ...pujaEntries,
       ...blogEntries,
       ...knowledgeArticleEntries,
     ];
 
-    // Generate XML
     const xmlHeader = '<?xml version="1.0" encoding="UTF-8"?>';
     const xmlStart = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
     const xmlEnd = "</urlset>";
@@ -179,7 +215,7 @@ export default async function handler(req: any, res: any) {
     const xml = `${xmlHeader}\n${xmlStart}${urlEntries}\n${xmlEnd}`;
 
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("Cache-Control", "public, max-age=1800, s-maxage=1800");
     res.status(200).send(xml);
   } catch (error) {
     console.error("Error generating sitemap:", error);

@@ -113,7 +113,7 @@ serve(async (req: Request) => {
       devoteeName,
       devoteeGotra,
       specialInstructions,
-      additionalCharges,
+      additionalCharges, couponCode,
     } = body as any;
 
     // Evidence logging (DO NOT log secrets)
@@ -271,28 +271,39 @@ serve(async (req: Request) => {
           }))
         : null;
 
-      const { data: insertedBooking, error: insertError } = await supabase
+      const verifyInsertPayload = {
+        user_id: user.id,
+        puja_id: pujaId,
+        booking_date: bookingDate,
+        booking_time: bookingTime,
+        devotee_name: safeName,
+        devotee_gotra: safeGotra,
+        special_instructions: safeInstructions,
+        amount: amount,
+        payment_status: "paid",
+        booking_status: "confirmed",
+        payment_id: razorpayPaymentId,
+        razorpay_order_id: razorpayOrderId,
+        razorpay_signature: razorpaySignature,
+        additional_charges: safeCharges, ...(typeof couponCode === "string" && couponCode.trim() ? { coupon_code: couponCode.trim().toUpperCase() } : {}),
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      let { data: insertedBooking, error: insertError } = await supabase
         .from("puja_bookings")
-        .insert({
-          user_id: user.id,
-          puja_id: pujaId,
-          booking_date: bookingDate,
-          booking_time: bookingTime,
-          devotee_name: safeName,
-          devotee_gotra: safeGotra,
-          special_instructions: safeInstructions,
-          amount: amount,
-          payment_status: "paid",
-          booking_status: "confirmed",
-          payment_id: razorpayPaymentId,
-          razorpay_order_id: razorpayOrderId,
-          razorpay_signature: razorpaySignature,
-          additional_charges: safeCharges,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
+        .insert(verifyInsertPayload)
         .select("id")
         .single();
+      if (insertError && (`${insertError.code || ""} ${insertError.message || ""}`.toLowerCase().includes("additional_charges") || insertError.code === "42703" || insertError.code === "PGRST204")) {
+        const { additional_charges: droppedCharges, coupon_code: _droppedCoupon, ...fallbackPayload } = verifyInsertPayload as any;
+        if (Array.isArray(droppedCharges) && droppedCharges.length > 0) {
+          const samagriNote = `Samagri: ${droppedCharges.map((c: any) => `${c.label} (₹${c.amount})`).join(", ")}`;
+          fallbackPayload.special_instructions = fallbackPayload.special_instructions ? `${fallbackPayload.special_instructions} | ${samagriNote}` : samagriNote;
+        }
+        const retryRes = await supabase.from("puja_bookings").insert(fallbackPayload).select("id").single();
+        insertedBooking = retryRes.data;
+        insertError = retryRes.error;
+      }
 
       if (insertError || !insertedBooking) {
         console.error("[verify-razorpay-payment] booking insert error", { insertError });
@@ -311,6 +322,24 @@ serve(async (req: Request) => {
     });
 
     // Send confirmation email
+    if (typeof couponCode === "string" && couponCode.trim().length > 0) {
+      try {
+        const cleanCode = couponCode.trim().toUpperCase();
+        const { data: couponRow } = await supabase.from("coupons").select("id, used_count").ilike("code", cleanCode).maybeSingle();
+        if (!couponRow?.id) {
+          const { data: campRow } = await supabase.from("campaigns").select("id, analytics").eq("type", "coupon_code").ilike("name", cleanCode).maybeSingle();
+          if (campRow?.id) {
+            const analytics = (campRow.analytics || {}) as Record<string, any>;
+            await supabase.from("campaigns").update({ analytics: { ...analytics, conversions: Number(analytics.conversions || 0) + 1 } }).eq("id", campRow.id);
+          }
+        }
+        if (couponRow?.id) {
+          await supabase.from("coupons").update({ used_count: Number(couponRow.used_count || 0) + 1 }).eq("id", couponRow.id);
+        }
+      } catch (couponErr) {
+        console.warn("[verify-razorpay-payment] coupon usage increment skipped:", couponErr);
+      }
+    }
     let emailStatus: { ok: boolean; status?: number; errorText?: string } | null = null;
     try {
       const emailResponse = await fetch(`${supabaseUrl}/functions/v1/send-booking-email`, {
@@ -320,7 +349,7 @@ serve(async (req: Request) => {
           Authorization: `Bearer ${supabaseServiceKey}`,
         },
         body: JSON.stringify({
-          bookingId: bookingId,
+          bookingId: confirmedBookingId,
           type: "confirmation",
         }),
       });
@@ -341,7 +370,7 @@ serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         success: true,
-        bookingId,
+        bookingId: confirmedBookingId,
         message: "Payment verified successfully",
         email: emailStatus,
       }),

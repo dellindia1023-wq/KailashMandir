@@ -30,9 +30,10 @@ export const extractHeadingsFromContent = (content?: string) => {
     id: heading
       .trim()
       .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
       .replace(/\s+/g, "-")
-      .replace(/-+/g, "-"),
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "") || "section",
   }));
 };
 
@@ -107,20 +108,26 @@ const buildEntityContext = (value?: string) => {
 };
 
 export const buildKnowledgeArticleSlug = (value?: string) => {
-  return (value || "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
+  const raw = (value || "").toLowerCase().trim();
+  const asciiSlug = raw
+    .replace(/[^a-z0-9\s_-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "") || "knowledge-article";
+    .replace(/^-+|-+$/g, "");
+  if (asciiSlug) return asciiSlug;
+  const unicodeSlug = raw
+    .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return unicodeSlug || "knowledge-article";
 };
 
 const tokenizeKeywords = (value?: string) => {
   const words = (value || "")
     .toLowerCase()
     .replace(/<[^>]*>/g, " ")
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean);
 
@@ -500,7 +507,7 @@ export const buildContentAutomationMetadata = (content: {
 }) => {
   const contentText = content.content || content.answer || content.excerpt || "";
   const titleText = content.title || content.question || "Temple content";
-  const slug = content.slug || (titleText ? titleText.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-") : "content");
+  const slug = content.slug || buildKnowledgeArticleSlug(titleText);
   const seo = content.type === "knowledge"
     ? autoGenerateKnowledgeSEO({
         question: content.question,
@@ -756,7 +763,7 @@ export const buildKnowledgeContentMetadata = (content: {
       answer: answerFirstParagraph,
     },
   ];
-  const resolvedSlug = content.slug || (content.question || "knowledge-article").toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-");
+  const resolvedSlug = content.slug || buildKnowledgeArticleSlug(content.question || "knowledge-article");
   const canonicalUrl = `${content.baseUrl || "https://kailashmahadev.in"}/knowledge/${resolvedSlug}`;
   const entityContext = buildEntityContext((content.answer || "") + " " + (content.question || ""));
   const internalLinks = buildInternalLinkSuggestions({

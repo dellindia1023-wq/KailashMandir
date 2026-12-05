@@ -115,8 +115,8 @@ export const AdminBlogManagement = () => {
     setFormData((prev) => ({
       ...prev,
       title,
-      slug: generateSlug(title),
-      seo_title: title,
+      slug: editingBlog && prev.slug ? prev.slug : generateSlug(title),
+      seo_title: editingBlog && prev.seo_title ? prev.seo_title : title,
     }));
   };
 
@@ -194,9 +194,10 @@ export const AdminBlogManagement = () => {
 
     const effectiveStatus = statusOverride ?? formData.status;
 
-    const contentWithMedia = formData.featured_video_url
-      ? `${formData.content}\n\n[Featured video](${formData.featured_video_url})`
-      : formData.content;
+    const contentWithMedia =
+      formData.featured_video_url && !formData.content.includes(formData.featured_video_url)
+        ? `${formData.content}\n\n[Featured video](${formData.featured_video_url})`
+        : formData.content;
 
     const blogData = {
       ...formData,

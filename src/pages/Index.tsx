@@ -28,15 +28,15 @@ import shivlingGarland from "@/assets/gallery/shivling-garland.jpg";
 import shivlingMala from "@/assets/gallery/shivling-mala.jpg";
 import sanctumOverview from "@/assets/gallery/sanctum-overview.jpg";
 import shivlingShringar2 from "@/assets/gallery/shivling-shringar-2.jpg";
-import rudrabhishek from "@/assets/pujas/rudrabhishek.jpg";
-import mahaShivaratri from "@/assets/pujas/maha-shivaratri.jpg";
-import mrityunjayaJaap from "@/assets/pujas/mrityunjaya-jaap.jpg";
-import shivChalisa from "@/assets/pujas/shiv-chalisa.jpg";
 
+import CampaignSlot from "@/components/campaigns/CampaignSlot";
 import TempleDivider from "@/components/TempleDivider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { mergeKeywords, SAME_AS, SITE_ALTERNATE_NAMES } from "@/constants/seo";
 import { useBlogs } from "@/hooks/useBlog";
+import { useFeaturedPujas } from "@/hooks/usePujas";
+import { useVisitorCounter, getIstFormattedDate } from "@/hooks/useVisitorCounter";
+import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage } from "@/lib/pujaCms";
 
 const formatBlogDate = (publishedAt?: string | null, createdAt?: string | null) => {
   const date = publishedAt ? new Date(publishedAt) : createdAt ? new Date(createdAt) : null;
@@ -70,6 +70,12 @@ const useCountUp = (target: number, duration = 2000) => {
     observer.observe(el);
     return () => observer.disconnect();
   }, [target, duration]);
+
+  useEffect(() => {
+    if (started.current && target > count) {
+      setCount(target);
+    }
+  }, [target, count]);
 
   return { count, ref };
 };
@@ -173,14 +179,6 @@ const getIconForAarti = (name: string) => {
   return Sun;
 };
 
-/* ─── Featured Pujas ─── */
-const featuredPujas = [
-  { name: "Rudrabhishek", price: "₹2,100", image: rudrabhishek, desc: "Sacred abhishekam with milk, honey & holy water" },
-  { name: "Maha Shivaratri Special", price: "₹5,100", image: mahaShivaratri, desc: "Grand puja on the holiest night of Shiva" },
-  { name: "Mrityunjaya Jaap", price: "₹3,100", image: mrityunjayaJaap, desc: "Powerful mantra jaap for health & protection" },
-  { name: "Shiv Chalisa Path", price: "₹1,100", image: shivChalisa, desc: "Recitation of 40 verses praising Lord Shiva" },
-];
-
 /* ─── Testimonials ─── */
 const testimonials = [
   { name: "Priya Sharma", location: "Delhi", text: "The divine energy of Kailash Mahadev Temple is unparalleled. Every visit fills my soul with peace and devotion. The priests are very knowledgeable and helpful.", rating: 5 },
@@ -219,11 +217,13 @@ const Index = () => {
   const { t } = useLanguage();
   const { data: blogs = [] } = useBlogs("published");
   const { data: aartiSchedule = [], isLoading: isAartiLoading } = useAartiTimings(true);
+  const { data: featuredPujas = [], isLoading: isFeaturedPujasLoading } = useFeaturedPujas(4);
+  const { stats: visitorStats } = useVisitorCounter();
 
   const counter1 = useCountUp(500);
-  const counter2 = useCountUp(10000);
+  const counter2 = useCountUp(visitorStats.totalVisitors);
   const counter3 = useCountUp(365);
-  const counter4 = useCountUp(50);
+  const counter4 = useCountUp(Math.max(featuredPujas.length, 19));
 
   // Scroll reveal refs for each section
   const revealStats = useScrollReveal();
@@ -240,7 +240,7 @@ const Index = () => {
   // Staggered reveals
   const navStagger = useStaggerReveal(sections.length);
   const aartiStagger = useStaggerReveal(Math.max(aartiSchedule.length, 4));
-  const pujaStagger = useStaggerReveal(featuredPujas.length);
+  const pujaStagger = useStaggerReveal(Math.max(featuredPujas.length, 4));
   const galleryStagger = useStaggerReveal(galleryImages.length);
   const blogStagger = useStaggerReveal(Math.min(blogs.length, 3));
 
@@ -326,8 +326,25 @@ const Index = () => {
             name: "Kailash Mahadev Temple Agra",
             url: "https://kailashmahadev.in",
             description:
-              "A well-known Shiva temple in Agra favored by devotees for darshan, puja, and Mahashivratri celebrations.",
-            sameAs: [...SAME_AS],
+              "A well-known Shiva temple in Agra listed under Uttar Pradesh Tourism, favored by devotees for darshan, puja, and Mahashivratri celebrations.",
+            sameAs: [...SAME_AS, "https://uptourism.gov.in/"],
+            interactionStatistic: {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/VisitAction",
+              userInteractionCount: visitorStats.totalVisitors,
+            },
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            name: "Kailash Mandir Agra | Kailash Mahadev Temple Agra — Official Website",
+            url: "https://kailashmahadev.in/",
+            dateModified: visitorStats.lastVisitDate,
+            interactionStatistic: {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/VisitAction",
+              userInteractionCount: visitorStats.totalVisitors,
+            },
           },
           {
             "@context": "https://schema.org",
@@ -350,6 +367,9 @@ const Index = () => {
         {/* Homepage hero campaigns removed to avoid duplicate live-darshan static card */}
         <NoticeMarquee />
         <NextAartiCountdown />
+        <div className="container mx-auto px-4 py-3 empty:hidden">
+          <CampaignSlot locationKey="homepage.top" pageType="home" />
+        </div>
         {/* ═══ Sacred Mantra Ticker ═══ */}
         <div className="bg-gradient-to-r from-maroon via-maroon-dark to-maroon py-2.5 overflow-hidden relative border-y border-gold/30 shadow-sm">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent via-gold/10 to-transparent pointer-events-none" />
@@ -367,20 +387,28 @@ const Index = () => {
         <section ref={revealStats.ref} className={`relative py-8 md:py-10 bg-gradient-saffron overflow-hidden border-b border-gold/30 ${revealStats.className}`}>
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-amber-400/20 via-transparent to-transparent pointer-events-none" />
           <div className="container mx-auto px-4 relative z-10">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-6">
               {[
-                { ref: counter1.ref, count: `${counter1.count}+`, label: t("index.stats.yearsHeritage") },
-                { ref: counter2.ref, count: `${counter2.count.toLocaleString()}+`, label: t("index.stats.dailyDevotees") },
-                { ref: counter3.ref, count: `${counter3.count}`, label: t("index.stats.daysOpen") },
-                { ref: counter4.ref, count: `${counter4.count}+`, label: t("index.stats.sacredPujas") },
+                { ref: counter1.ref, count: `${counter1.count}+`, label: t("index.stats.yearsHeritage"), sub: null },
+                {
+                  ref: counter2.ref,
+                  count: `${Math.max(counter2.count, visitorStats.totalVisitors).toLocaleString("en-IN")}+`,
+                  label: "Total Devotee Visits",
+                  sub: visitorStats.todayVisits > 0 ? `+${visitorStats.todayVisits} today` : "Live website visits",
+                },
+                { ref: counter3.ref, count: `${counter3.count}`, label: t("index.stats.daysOpen"), sub: null },
+                { ref: counter4.ref, count: `${counter4.count}+`, label: t("index.stats.sacredPujas"), sub: null },
               ].map((stat, i) => (
                 <div
                   key={i}
                   ref={stat.ref}
-                  className="text-center p-4 md:p-5 rounded-2xl bg-black/20 dark:bg-black/35 backdrop-blur-md border border-white/20 dark:border-white/10 shadow-lg transition-transform duration-300 hover:scale-105"
+                  className="text-center p-3.5 md:p-5 rounded-2xl bg-black/20 dark:bg-black/35 backdrop-blur-md border border-white/20 dark:border-white/10 shadow-lg transition-transform duration-300 hover:scale-105"
                 >
-                  <p className="text-3xl md:text-5xl font-heading font-bold text-white drop-shadow">{stat.count}</p>
+                  <p className="text-2xl sm:text-3xl md:text-5xl font-heading font-bold text-white drop-shadow">{stat.count}</p>
                   <p className="text-xs md:text-sm text-white/90 font-medium mt-1">{stat.label}</p>
+                  {stat.sub && (
+                    <p className="text-[10px] md:text-xs text-gold-light font-medium mt-0.5">{stat.sub}</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -566,12 +594,16 @@ const Index = () => {
               </p>
             </div>
             
-            <div ref={aartiStagger.ref} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 md:gap-5 max-w-7xl mx-auto">
+            <div className="flex items-center justify-between sm:hidden mb-2 text-xs text-muted-foreground">
+              <span>Today&apos;s Timings</span>
+              <span className="text-primary font-medium flex items-center gap-1">Swipe <ArrowRight className="h-3 w-3" /></span>
+            </div>
+            <div ref={aartiStagger.ref} className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 md:gap-5 max-w-7xl mx-auto">
               {isAartiLoading
                 ? Array.from({ length: 6 }).map((_, i) => (
                     <Card
                       key={`skeleton-${i}`}
-                      className={`animate-pulse border-border/60 bg-muted/50 rounded-2xl ${
+                      className={`min-w-[72%] shrink-0 snap-start sm:min-w-0 animate-pulse border-border/60 bg-muted/50 rounded-2xl ${
                         aartiStagger.visibleItems[i] ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
                       }`}
                       style={{ transitionDelay: `${i * 80}ms` }}
@@ -589,7 +621,7 @@ const Index = () => {
                     return (
                       <Card
                         key={aarti.id}
-                        className={`group relative flex flex-col justify-between h-full rounded-2xl transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+                        className={`min-w-[74%] shrink-0 snap-start sm:min-w-0 group relative flex flex-col justify-between h-full rounded-2xl transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
                           isLive
                             ? "border-red-500/60 bg-gradient-to-b from-red-500/10 via-background to-card shadow-md shadow-red-500/10 dark:from-red-950/20"
                             : aarti.is_special
@@ -692,35 +724,67 @@ const Index = () => {
               </p>
             </div>
             <div ref={pujaStagger.ref} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-              {featuredPujas.map((puja, i) => (
-                <Link key={puja.name} to="/pujas" className="flex">
-                  <Card
-                    className={`group overflow-hidden w-full flex flex-col justify-between rounded-2xl transition-all duration-300 hover:shadow-2xl hover:-translate-y-1.5 border border-border/70 dark:border-border/40 hover:border-gold/50 bg-card ${
-                      pujaStagger.visibleItems[i]
-                        ? "opacity-100 translate-y-0"
-                        : "opacity-0 translate-y-10"
-                    }`}
-                    style={{ transitionDelay: `${i * 120}ms` }}
-                  >
-                    <div>
-                      <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                        <img src={puja.image} alt={puja.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                        <Badge className="absolute top-3 right-3 bg-gold text-accent-foreground font-semibold shadow-md">{puja.price}</Badge>
-                      </div>
-                      <CardContent className="p-4 sm:p-5 space-y-2">
-                        <h3 className="font-heading font-bold text-foreground text-base sm:text-lg min-h-[2.5rem] flex items-center leading-snug group-hover:text-primary transition-colors">{puja.name}</h3>
-                        <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2 leading-relaxed min-h-[2.5rem]">{puja.desc}</p>
-                      </CardContent>
-                    </div>
-                    <div className="p-4 sm:p-5 pt-0">
-                      <Button size="sm" className="w-full rounded-xl bg-gradient-saffron hover:opacity-90 text-primary-foreground group-hover:glow-saffron transition-shadow font-semibold">
-                        {t("common.bookNow")} <ArrowRight className="ml-1 h-3.5 w-3.5 group-hover:translate-x-1 transition-transform" />
-                      </Button>
-                    </div>
-                  </Card>
-                </Link>
-              ))}
+              {isFeaturedPujasLoading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <Card key={`puja-skeleton-${i}`} className="h-80 rounded-2xl animate-pulse bg-muted/50 border-border/50" />
+                ))
+              ) : featuredPujas.length > 0 ? (
+                featuredPujas.map((puja, i) => {
+                  const pujaImg = getPujaImage(puja, "");
+                  const displayName = cleanPujaDisplayText(puja.name);
+                  return (
+                    <Link key={puja.id} to={`/puja/${puja.slug}`} className="flex">
+                      <Card
+                        className={`group overflow-hidden w-full flex flex-col justify-between rounded-2xl transition-all duration-300 hover:shadow-2xl hover:-translate-y-1.5 border border-border/70 dark:border-border/40 hover:border-gold/50 bg-card ${
+                          pujaStagger.visibleItems[i] ?? true
+                            ? "opacity-100 translate-y-0"
+                            : "opacity-0 translate-y-10"
+                        }`}
+                        style={{ transitionDelay: `${i * 120}ms` }}
+                      >
+                        <div>
+                          <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+                            {pujaImg ? (
+                              <img src={pujaImg} alt={displayName} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
+                            ) : null}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                            <Badge className="absolute top-3 left-3 bg-black/65 text-gold-light border border-gold/30 text-[10px]">
+                              {getPujaCategoryLabel(puja.category)}
+                            </Badge>
+                            <Badge className="absolute top-3 right-3 bg-gold text-accent-foreground font-semibold shadow-md">
+                              ₹{Number(puja.price || 0).toLocaleString("en-IN")}
+                            </Badge>
+                          </div>
+                          <CardContent className="p-4 sm:p-5 space-y-2">
+                            <h3 className="font-heading font-bold text-foreground text-base sm:text-lg min-h-[2.5rem] flex items-center leading-snug group-hover:text-primary transition-colors line-clamp-2">
+                              {displayName}
+                            </h3>
+                            <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2 leading-relaxed min-h-[2.5rem]">
+                              {puja.shortDescription || puja.description}
+                            </p>
+                          </CardContent>
+                        </div>
+                        <div className="p-4 sm:p-5 pt-0">
+                          <Button size="sm" className="w-full rounded-xl bg-gradient-saffron hover:opacity-90 text-primary-foreground group-hover:glow-saffron transition-shadow font-semibold">
+                            {t("common.bookNow")} <ArrowRight className="ml-1 h-3.5 w-3.5 group-hover:translate-x-1 transition-transform" />
+                          </Button>
+                        </div>
+                      </Card>
+                    </Link>
+                  );
+                })
+              ) : (
+                <div className="col-span-full rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+                  Pujas are updating. <Link to="/pujas" className="text-primary underline">View all pujas</Link>
+                </div>
+              )}
+            </div>
+            <div className="text-center mt-8">
+              <Link to="/pujas">
+                <Button variant="outline" className="rounded-xl border-primary text-primary hover:bg-primary hover:text-primary-foreground group px-6 py-2.5 shadow-sm">
+                  View All Pujas <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                </Button>
+              </Link>
             </div>
           </div>
         </section>
@@ -972,7 +1036,7 @@ const Index = () => {
               <article className="rounded-2xl border border-gold/30 bg-background/70 p-4 shadow-md hover:shadow-lg transition-shadow">
                 <h3 className="font-heading text-sm md:text-base font-semibold text-foreground mb-2">Visitor Info</h3>
                 <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-                  Updated April 18, 2026. Arrive early, follow temple etiquette, respect worship areas.
+                  Updated {getIstFormattedDate(visitorStats.lastVisitDate)}. {visitorStats.totalVisitors.toLocaleString("en-IN")}+ devotee visits recorded. Arrive early, follow temple etiquette, and respect worship areas.
                 </p>
               </article>
 

@@ -464,6 +464,7 @@ export const useCreateKnowledgeArticle = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["knowledgeArticles"] });
+      queryClient.invalidateQueries({ queryKey: ["knowledge-articles"] });
       toast.success("Knowledge article created successfully");
     },
     onError: (error: any) => {
@@ -509,6 +510,7 @@ export const useUpdateKnowledgeArticle = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["knowledgeArticles"] });
+      queryClient.invalidateQueries({ queryKey: ["knowledge-articles"] });
       toast.success("Article updated successfully");
     },
     onError: (error: any) => {
@@ -531,6 +533,7 @@ export const useDeleteKnowledgeArticle = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["knowledgeArticles"] });
+      queryClient.invalidateQueries({ queryKey: ["knowledge-articles"] });
       toast.success("Article deleted successfully");
     },
     onError: (error: any) => {
@@ -541,10 +544,16 @@ export const useDeleteKnowledgeArticle = () => {
 
 // Utility function to generate slug
 export const generateSlug = (text: string): string => {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, "")
+  const raw = text.toLowerCase().trim();
+  const ascii = raw
+    .replace(/[^a-z0-9\s-]/g, "")
     .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (ascii) return ascii;
+  return raw
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "");
 };

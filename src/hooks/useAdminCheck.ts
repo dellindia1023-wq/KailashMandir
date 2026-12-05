@@ -4,19 +4,20 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const useAdminCheck = () => {
   const { user, loading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
 
   // Ensure loading stays true until the role for the CURRENT user is resolved
-  const effectiveLoading = authLoading || (!!user && checkedUserId !== user.id);
+  const effectiveLoading = authLoading || loading || (!!userId && checkedUserId !== userId);
 
   useEffect(() => {
     let cancelled = false;
     let retries = 0;
 
-    if (!user) {
+    if (!userId) {
       setIsAdmin(false);
       setIsSuperAdmin(false);
       setCheckedUserId(null);
@@ -24,7 +25,13 @@ export const useAdminCheck = () => {
       return;
     }
 
-    // Reset state for new user
+    // Already checked this userId; avoid resetting admin flags on token refresh/window focus
+    if (checkedUserId === userId) {
+      setLoading(false);
+      return;
+    }
+
+    // Reset state only when verifying a different user
     setLoading(true);
     setIsAdmin(false);
     setIsSuperAdmin(false);
@@ -32,7 +39,7 @@ export const useAdminCheck = () => {
     const checkAdminRole = async () => {
       try {
         const { data, error } = await supabase.rpc("get_user_role", {
-          _user_id: user.id,
+          _user_id: userId,
         });
 
         if (cancelled) return;
@@ -53,7 +60,7 @@ export const useAdminCheck = () => {
         }
 
         // Only mark as resolved after successful check or final failure
-        setCheckedUserId(user.id);
+        setCheckedUserId(userId);
         setLoading(false);
       } catch (error) {
         if (cancelled) return;
@@ -65,14 +72,14 @@ export const useAdminCheck = () => {
         }
         setIsAdmin(false);
         setIsSuperAdmin(false);
-        setCheckedUserId(user.id);
+        setCheckedUserId(userId);
         setLoading(false);
       }
     };
 
     checkAdminRole();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [userId, checkedUserId]);
 
   return { isAdmin, isSuperAdmin, loading: effectiveLoading };
 };

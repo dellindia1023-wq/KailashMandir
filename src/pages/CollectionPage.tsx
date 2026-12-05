@@ -27,7 +27,11 @@ export default function CollectionPage({ contentType }: CollectionPageProps) {
   const isKnowledge = contentType === "knowledge";
   const collectionItems = useMemo(() => {
     if (isKnowledge) {
-      return knowledgeArticles.filter((item) => (item.category || "").toLowerCase() === (slug || "").toLowerCase());
+      const target = (slug || "").toLowerCase();
+      return knowledgeArticles.filter((item) => {
+        const cat = (item.category || "").toLowerCase();
+        return cat === target || cat.replace(/\s+/g, "-") === target;
+      });
     }
     return blogs.filter((blog) => {
       const category = categories.find((entry) => entry.id === blog.category_id);

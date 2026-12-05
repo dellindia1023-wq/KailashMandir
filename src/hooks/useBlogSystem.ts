@@ -292,7 +292,7 @@ export const useCreateBlog = () => {
       const enrichedBlog = {
         ...blog,
         ...autoGenerateBlogSEO(blog),
-        slug: blog.slug?.trim() || automationMetadata.slug,
+        slug: blog.slug?.trim() || generateSlug(blog.title) || automationMetadata.slug || `blog-${Date.now().toString(36)}`,
         seo_title: blog.seo_title?.trim() || automationMetadata.seo_title,
         seo_description: blog.seo_description?.trim() || automationMetadata.seo_description,
         seo_keywords: blog.seo_keywords?.trim() || automationMetadata.seo_keywords,
@@ -314,6 +314,9 @@ export const useCreateBlog = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["blogs"] });
+      queryClient.invalidateQueries({ queryKey: ["featured-blogs"] });
+      queryClient.invalidateQueries({ queryKey: ["blog"] });
+      queryClient.invalidateQueries({ queryKey: ["related-blogs"] });
       toast.success("Blog created successfully");
     },
     onError: (error) => {
@@ -362,7 +365,9 @@ export const useUpdateBlog = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["blogs"] });
+      queryClient.invalidateQueries({ queryKey: ["featured-blogs"] });
       queryClient.invalidateQueries({ queryKey: ["blog"] });
+      queryClient.invalidateQueries({ queryKey: ["related-blogs"] });
       toast.success("Blog updated successfully");
     },
     onError: (error) => {
@@ -385,6 +390,9 @@ export const useDeleteBlog = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["blogs"] });
+      queryClient.invalidateQueries({ queryKey: ["featured-blogs"] });
+      queryClient.invalidateQueries({ queryKey: ["blog"] });
+      queryClient.invalidateQueries({ queryKey: ["related-blogs"] });
       toast.success("Blog deleted successfully");
     },
     onError: (error) => {

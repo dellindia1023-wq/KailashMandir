@@ -32,7 +32,7 @@ const CampaignSlot = ({ locationKey, pageType, category, tags, searchQuery }: Ca
   );
 
   const { data: campaigns = [] } = useCampaigns(context);
-  const campaign = campaigns[0];
+  const campaign = campaigns.find((c: any) => c.content?.display_mode !== "popup");
 
   if (!campaign) return null;
   return <CampaignRenderer campaign={campaign} />;

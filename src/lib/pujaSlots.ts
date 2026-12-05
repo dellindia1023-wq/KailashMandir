@@ -1,0 +1,526 @@
+import { supabase } from "@/integrations/supabase/client";
+import { isMissingRelationError } from "@/lib/coupons";
+
+export const DEFAULT_PUJA_SLOTS = [
+  "06:00",
+  "07:00",
+  "08:00",
+  "09:00",
+  "10:00",
+  "11:00",
+  "12:00",
+  "16:00",
+  "17:00",
+  "18:00",
+  "19:00",
+];
+
+export type PujaSlotStatus = "available" | "booked" | "offline_booked" | "blocked";
+
+export interface SlotAvailabilityItem {
+  slotTime: string;
+  label: string;
+  status: PujaSlotStatus;
+  bookedCount: number;
+  maxCapacity: number;
+  availableSeats: number;
+  isDayBlocked: boolean;
+  reason?: string | null;
+}
+
+export interface PujaSlotConfig {
+  id?: string;
+  puja_id: string | null;
+  available_slots: string[];
+  max_bookings_per_slot: number;
+  slot_duration_minutes?: number | null;
+  blocked_weekdays: number[];
+  is_active: boolean;
+  storage_source?: "puja_slot_configs" | "campaigns";
+}
+
+export interface PujaSlotReservation {
+  id: string;
+  puja_id: string | null;
+  booking_date: string;
+  slot_time: string | null;
+  reservation_type: "offline_booking" | "blocked";
+  slots_taken: number;
+  devotee_name?: string | null;
+  devotee_phone?: string | null;
+  devotee_gotra?: string | null;
+  amount_paid?: number | null;
+  payment_mode?: string | null;
+  notes?: string | null;
+  created_at?: string | null;
+  storage_source?: "puja_slot_reservations" | "campaigns";
+}
+
+export function normalizeSlotTime(value: string): string {
+  const trimmed = String(value || "").trim();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return trimmed;
+  return `${match[1].padStart(2, "0")}:${match[2]}`;
+}
+
+export function formatSlotTime12h(slot24: string): string {
+  const normalized = normalizeSlotTime(slot24);
+  const [hStr, mStr] = normalized.split(":");
+  const h = parseInt(hStr || "0", 10);
+  const m = parseInt(mStr || "0", 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return slot24;
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+export function slotToMinutes(slot24: string): number {
+  const normalized = normalizeSlotTime(slot24);
+  const [hStr, mStr] = normalized.split(":");
+  return (parseInt(hStr || "0", 10) * 60) + parseInt(mStr || "0", 10);
+}
+
+export function computeSlotAvailability(params: {
+  pujaId: string;
+  bookingDate: string;
+  pujaDurationMinutes?: number;
+  config?: Partial<PujaSlotConfig> | null;
+  paidBookings?: Array<{ puja_id?: string; booking_date: string; booking_time: string; payment_status?: string; booking_status?: string | null }>;
+  reservations?: Array<Pick<PujaSlotReservation, "puja_id" | "booking_date" | "slot_time" | "reservation_type" | "slots_taken" | "notes">>;
+}): SlotAvailabilityItem[] {
+  const { pujaId, bookingDate, pujaDurationMinutes = 60, config, paidBookings = [], reservations = [] } = params;
+
+  const slots = Array.isArray(config?.available_slots) && config.available_slots.length > 0
+    ? [...new Set(config.available_slots.map(normalizeSlotTime))].sort()
+    : DEFAULT_PUJA_SLOTS;
+
+  const maxCap = Math.max(1, Number(config?.max_bookings_per_slot ?? 1));
+  const duration = Math.max(15, Number(config?.slot_duration_minutes ?? pujaDurationMinutes ?? 60));
+  const blockedWeekdays = Array.isArray(config?.blocked_weekdays) ? config.blocked_weekdays : [];
+
+  const parsedDate = new Date(`${bookingDate}T00:00:00`);
+  const dow = Number.isNaN(parsedDate.getTime()) ? -1 : parsedDate.getDay();
+  const isWeekdayBlocked = dow >= 0 && blockedWeekdays.includes(dow);
+
+  const matchingReservations = reservations.filter(
+    (r) => r.booking_date === bookingDate && (r.puja_id === null || r.puja_id === pujaId)
+  );
+  const fullDayBlock = matchingReservations.find(
+    (r) => r.reservation_type === "blocked" && (!r.slot_time || r.slot_time.trim() === "")
+  );
+
+  const isDayBlocked = isWeekdayBlocked || Boolean(fullDayBlock);
+  const dayReason = fullDayBlock?.notes || (isWeekdayBlocked ? "Closed on this weekday" : null);
+
+  const activePaidBookings = paidBookings.filter(
+    (b) =>
+      b.booking_date === bookingDate &&
+      (!b.puja_id || b.puja_id === pujaId) &&
+      String(b.payment_status || "").toLowerCase() === "paid" &&
+      String(b.booking_status || "confirmed").toLowerCase() !== "cancelled"
+  );
+
+  return slots.map((slotTime) => {
+    const slotMin = slotToMinutes(slotTime);
+    const slotEnd = slotMin + duration;
+
+    const onlineCount = activePaidBookings.filter((b) => {
+      const bTime = normalizeSlotTime(b.booking_time);
+      if (bTime === slotTime) return true;
+      const bMin = slotToMinutes(bTime);
+      const bEnd = bMin + duration;
+      return bMin < slotEnd && slotMin < bEnd;
+    }).length;
+
+    const slotOfflineReservations = matchingReservations.filter((r) => {
+      if (r.reservation_type !== "offline_booking" || !r.slot_time) return false;
+      const rTime = normalizeSlotTime(r.slot_time);
+      if (rTime === slotTime) return true;
+      const rMin = slotToMinutes(rTime);
+      const rEnd = rMin + duration;
+      return rMin < slotEnd && slotMin < rEnd;
+    });
+    const offlineCount = slotOfflineReservations.reduce((sum, r) => sum + Math.max(1, Number(r.slots_taken || 1)), 0);
+
+    const slotBlock = matchingReservations.find(
+      (r) => r.reservation_type === "blocked" && r.slot_time && normalizeSlotTime(r.slot_time) === slotTime
+    );
+
+    const bookedCount = onlineCount + offlineCount;
+
+    if (isDayBlocked || slotBlock) {
+      return {
+        slotTime,
+        label: formatSlotTime12h(slotTime),
+        status: "blocked",
+        bookedCount,
+        maxCapacity: maxCap,
+        availableSeats: 0,
+        isDayBlocked,
+        reason: slotBlock?.notes || dayReason || "Blocked by temple administration",
+      };
+    }
+
+    if (bookedCount >= maxCap) {
+      const offlineOnly = offlineCount > 0 && onlineCount === 0;
+      return {
+        slotTime,
+        label: formatSlotTime12h(slotTime),
+        status: offlineOnly ? "offline_booked" : "booked",
+        bookedCount,
+        maxCapacity: maxCap,
+        availableSeats: 0,
+        isDayBlocked: false,
+        reason: offlineOnly ? "Reserved via offline booking" : "Slot already booked",
+      };
+    }
+
+    return {
+      slotTime,
+      label: formatSlotTime12h(slotTime),
+      status: "available",
+      bookedCount,
+      maxCapacity: maxCap,
+      availableSeats: Math.max(0, maxCap - bookedCount),
+      isDayBlocked: false,
+      reason: null,
+    };
+  });
+}
+
+function hydrateConfigFromCampaign(row: any): PujaSlotConfig {
+  const c = (row.content || {}) as Record<string, any>;
+  return {
+    id: row.id,
+    puja_id: c.puja_id ?? null,
+    available_slots: Array.isArray(c.available_slots) ? c.available_slots.map(normalizeSlotTime) : DEFAULT_PUJA_SLOTS,
+    max_bookings_per_slot: Math.max(1, Number(c.max_bookings_per_slot ?? 1)),
+    slot_duration_minutes: c.slot_duration_minutes ? Number(c.slot_duration_minutes) : null,
+    blocked_weekdays: Array.isArray(c.blocked_weekdays) ? c.blocked_weekdays.map(Number) : [],
+    is_active: Boolean(row.is_active),
+    storage_source: "campaigns",
+  };
+}
+
+function hydrateReservationFromCampaign(row: any): PujaSlotReservation {
+  const c = (row.content || {}) as Record<string, any>;
+  return {
+    id: row.id,
+    puja_id: c.puja_id ?? null,
+    booking_date: String(c.booking_date || ""),
+    slot_time: c.slot_time ? normalizeSlotTime(c.slot_time) : null,
+    reservation_type: c.reservation_type === "blocked" ? "blocked" : "offline_booking",
+    slots_taken: Math.max(1, Number(c.slots_taken ?? 1)),
+    devotee_name: c.devotee_name ?? null,
+    devotee_phone: c.devotee_phone ?? null,
+    devotee_gotra: c.devotee_gotra ?? null,
+    amount_paid: c.amount_paid != null ? Number(c.amount_paid) : null,
+    payment_mode: c.payment_mode ?? null,
+    notes: c.notes ?? row.description ?? null,
+    created_at: row.created_at ?? null,
+    storage_source: "campaigns",
+  };
+}
+
+export async function fetchPujaSlotAvailability(
+  pujaId: string,
+  bookingDate: string,
+  pujaDurationMinutes = 60
+): Promise<SlotAvailabilityItem[]> {
+  try {
+    // 1. Primary: Call PostgreSQL SECURITY DEFINER RPC when migration is applied
+    if (typeof (supabase as any).rpc === "function") {
+      const { data: rpcData, error: rpcError } = await (supabase.rpc as any)("get_puja_slot_availability", {
+        p_puja_id: pujaId,
+        p_date: bookingDate,
+      });
+
+      if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
+        return rpcData.map((row: any) => ({
+          slotTime: normalizeSlotTime(row.slot_time),
+          label: formatSlotTime12h(row.slot_time),
+          status: (row.status as PujaSlotStatus) || "available",
+          bookedCount: Number(row.booked_count ?? 0),
+          maxCapacity: Number(row.max_capacity ?? 1),
+          availableSeats: Number(row.available_seats ?? 0),
+          isDayBlocked: Boolean(row.is_day_blocked),
+          reason: row.reason || null,
+        }));
+      }
+    }
+
+    // 2. Fallback: Compute dynamically using existing tables (`campaigns` slot rules/locks + visible `puja_bookings`)
+    const [campRes, bookingsRes] = await Promise.all([
+      supabase.from("campaigns").select("*").in("type", ["puja_slot_config", "puja_slot_lock"]),
+      supabase
+        .from("puja_bookings")
+        .select("puja_id, booking_date, booking_time, payment_status, booking_status")
+        .eq("puja_id", pujaId)
+        .eq("booking_date", bookingDate),
+    ]);
+
+    const campRows = (campRes.data || []) as any[];
+    const configs = campRows
+      .filter((r) => r.type === "puja_slot_config" && r.is_active)
+      .map(hydrateConfigFromCampaign);
+
+    const activeConfig =
+      configs.find((c) => c.puja_id === pujaId) ||
+      configs.find((c) => c.puja_id === null) ||
+      null;
+
+    const locks = campRows
+      .filter((r) => r.type === "puja_slot_lock" && r.is_active)
+      .map(hydrateReservationFromCampaign);
+
+    return computeSlotAvailability({
+      pujaId,
+      bookingDate,
+      pujaDurationMinutes,
+      config: activeConfig,
+      paidBookings: (bookingsRes.data || []) as any[],
+      reservations: locks,
+    });
+  } catch (err) {
+    console.warn("Fallback slot availability computation used:", err);
+    return computeSlotAvailability({
+      pujaId,
+      bookingDate,
+      pujaDurationMinutes,
+    });
+  }
+}
+
+export async function fetchAllSlotConfigs(): Promise<{ configs: PujaSlotConfig[]; source: "puja_slot_configs" | "campaigns" }> {
+  const { data, error } = await (supabase.from("puja_slot_configs" as any) as any).select("*");
+  if (!error) {
+    return {
+      configs: ((data || []) as any[]).map((r) => ({
+        ...r,
+        available_slots: Array.isArray(r.available_slots) ? r.available_slots.map(normalizeSlotTime) : DEFAULT_PUJA_SLOTS,
+        blocked_weekdays: Array.isArray(r.blocked_weekdays) ? r.blocked_weekdays : [],
+        storage_source: "puja_slot_configs" as const,
+      })),
+      source: "puja_slot_configs",
+    };
+  }
+
+  if (!isMissingRelationError(error)) throw error;
+
+  const { data: campData, error: campErr } = await supabase
+    .from("campaigns")
+    .select("*")
+    .eq("type", "puja_slot_config");
+  if (campErr) throw campErr;
+
+  return {
+    configs: ((campData || []) as any[]).map(hydrateConfigFromCampaign),
+    source: "campaigns",
+  };
+}
+
+export async function saveSlotConfig(
+  config: PujaSlotConfig,
+  userId?: string | null
+): Promise<void> {
+  const cleanSlots = [...new Set(config.available_slots.map(normalizeSlotTime).filter(Boolean))].sort();
+
+  const { error: probeError } = await (supabase.from("puja_slot_configs" as any) as any)
+    .select("id")
+    .limit(1);
+
+  if (!probeError) {
+    const existingQuery = (supabase.from("puja_slot_configs" as any) as any).select("id");
+    const { data: existingRow } = config.puja_id
+      ? await existingQuery.eq("puja_id", config.puja_id).maybeSingle()
+      : await existingQuery.is("puja_id", null).maybeSingle();
+
+    const payload = {
+      puja_id: config.puja_id,
+      available_slots: cleanSlots,
+      max_bookings_per_slot: Math.max(1, Number(config.max_bookings_per_slot || 1)),
+      slot_duration_minutes: config.slot_duration_minutes || null,
+      blocked_weekdays: config.blocked_weekdays || [],
+      is_active: config.is_active ?? true,
+      updated_by: userId || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (existingRow?.id) {
+      const { error } = await (supabase.from("puja_slot_configs" as any) as any)
+        .update(payload)
+        .eq("id", existingRow.id);
+      if (error) throw error;
+    } else {
+      const { error } = await (supabase.from("puja_slot_configs" as any) as any).insert(payload);
+      if (error) throw error;
+    }
+    return;
+  }
+
+  if (!isMissingRelationError(probeError)) throw probeError;
+
+  const slug = config.puja_id ? `slot-config-${config.puja_id}` : "slot-config-global";
+  const campaignPayload = {
+    name: config.puja_id ? `Slot Config (${config.puja_id.slice(0, 8)})` : "Global Puja Slot Config",
+    slug,
+    type: "puja_slot_config",
+    status: "running",
+    priority: 999,
+    is_active: config.is_active ?? true,
+    locations: [],
+    targeting_rules: { internal_slot_store: true },
+    content: {
+      puja_id: config.puja_id,
+      available_slots: cleanSlots,
+      max_bookings_per_slot: Math.max(1, Number(config.max_bookings_per_slot || 1)),
+      slot_duration_minutes: config.slot_duration_minutes || null,
+      blocked_weekdays: config.blocked_weekdays || [],
+    },
+    ctas: [],
+    updated_by: userId || null,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data: existingCamp } = await supabase
+    .from("campaigns")
+    .select("id")
+    .eq("type", "puja_slot_config")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (existingCamp?.id) {
+    const { error } = await supabase.from("campaigns").update(campaignPayload as any).eq("id", existingCamp.id);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from("campaigns")
+      .insert({ ...campaignPayload, created_by: userId || null } as any);
+    if (error) throw error;
+  }
+}
+
+export async function fetchSlotReservations(): Promise<PujaSlotReservation[]> {
+  const { data, error } = await (supabase.from("puja_slot_reservations" as any) as any)
+    .select("*")
+    .order("booking_date", { ascending: true });
+
+  if (!error) {
+    return ((data || []) as any[]).map((r) => ({ ...r, storage_source: "puja_slot_reservations" as const }));
+  }
+
+  if (!isMissingRelationError(error)) throw error;
+
+  const { data: campData, error: campErr } = await supabase
+    .from("campaigns")
+    .select("*")
+    .eq("type", "puja_slot_lock")
+    .order("created_at", { ascending: false });
+
+  if (campErr) throw campErr;
+  return ((campData || []) as any[]).map(hydrateReservationFromCampaign);
+}
+
+export async function createOfflineBookingOrBlock(
+  input: Omit<PujaSlotReservation, "id" | "created_at" | "storage_source"> & { syncToBookingsTable?: boolean },
+  adminUserId?: string | null
+): Promise<void> {
+  const cleanSlotTime = input.slot_time ? normalizeSlotTime(input.slot_time) : null;
+
+  // 1. Always sync offline bookings with puja_bookings when requested & specific puja/slot given so it shows in Admin Bookings & Priest Assignment
+  if (
+    input.reservation_type === "offline_booking" &&
+    input.syncToBookingsTable !== false &&
+    input.puja_id &&
+    cleanSlotTime &&
+    adminUserId
+  ) {
+    const noteParts = [
+      "[OFFLINE DESK BOOKING]",
+      input.devotee_phone ? `Phone: ${input.devotee_phone}` : null,
+      input.payment_mode ? `Mode: ${input.payment_mode.toUpperCase()}` : null,
+      input.notes || null,
+    ].filter(Boolean);
+
+    const { error: bkErr } = await supabase.from("puja_bookings").insert({
+      user_id: adminUserId,
+      puja_id: input.puja_id,
+      booking_date: input.booking_date,
+      booking_time: cleanSlotTime,
+      devotee_name: input.devotee_name?.trim() || "Offline Temple Devotee",
+      devotee_gotra: input.devotee_gotra?.trim() || null,
+      special_instructions: noteParts.join(" · "),
+      amount: Math.max(0, Number(input.amount_paid || 0)),
+      payment_status: "paid",
+      booking_status: "confirmed",
+      payment_id: `OFFLINE-${Date.now()}`,
+    });
+
+    if (bkErr) {
+      console.warn("Could not mirror offline booking into puja_bookings:", bkErr);
+    }
+  }
+
+  // 2. Store slot reservation/block in dedicated `puja_slot_reservations` table if available
+  const { error: probeError } = await (supabase.from("puja_slot_reservations" as any) as any)
+    .select("id")
+    .limit(1);
+
+  if (!probeError) {
+    const { error } = await (supabase.from("puja_slot_reservations" as any) as any).insert({
+      puja_id: input.puja_id,
+      booking_date: input.booking_date,
+      slot_time: cleanSlotTime,
+      reservation_type: input.reservation_type,
+      slots_taken: Math.max(1, Number(input.slots_taken || 1)),
+      devotee_name: input.devotee_name || null,
+      devotee_phone: input.devotee_phone || null,
+      devotee_gotra: input.devotee_gotra || null,
+      amount_paid: input.amount_paid ?? 0,
+      payment_mode: input.payment_mode || "cash",
+      notes: input.notes || null,
+      created_by: adminUserId || null,
+    });
+    if (error) throw error;
+    return;
+  }
+
+  if (!isMissingRelationError(probeError)) throw probeError;
+
+  // 3. Fallback: Store anonymized slot lock in `campaigns` (`type = 'puja_slot_lock'`) without exposing public PII
+  const slug = `slot-lock-${input.booking_date}-${cleanSlotTime || "all-day"}-${Date.now()}`;
+  const { error: lockErr } = await supabase.from("campaigns").insert({
+    name: `${input.reservation_type === "blocked" ? "Blocked Slot" : "Offline Slot"} ${input.booking_date} ${cleanSlotTime || "Full Day"}`,
+    slug,
+    description: input.notes || null,
+    type: "puja_slot_lock",
+    status: "running",
+    priority: 999,
+    is_active: true,
+    locations: [],
+    targeting_rules: { internal_slot_store: true },
+    content: {
+      puja_id: input.puja_id,
+      booking_date: input.booking_date,
+      slot_time: cleanSlotTime,
+      reservation_type: input.reservation_type,
+      slots_taken: Math.max(1, Number(input.slots_taken || 1)),
+      notes: input.notes || null,
+    },
+    ctas: [],
+    created_by: adminUserId || null,
+  } as any);
+  if (lockErr) throw lockErr;
+}
+
+export async function deleteSlotReservation(reservation: PujaSlotReservation): Promise<void> {
+  if (reservation.storage_source === "campaigns") {
+    const { error } = await supabase.from("campaigns").delete().eq("id", reservation.id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await (supabase.from("puja_slot_reservations" as any) as any)
+    .delete()
+    .eq("id", reservation.id);
+  if (error) throw error;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Heart, Wallet, CreditCard, Smartphone, Loader2 } from "lucide-react";
+import { Heart, Wallet, CreditCard, Smartphone, Loader2, Ticket, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,10 +10,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import DonationQRCode from "./DonationQRCode";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { lookupAndValidateCoupon, type AppliedCouponResult } from "@/lib/coupons";
 import {
   DEFAULT_DONATION_AMOUNT,
-  DONATION_MAX_AMOUNT,
-  DONATION_MIN_AMOUNT,
   getDonationValidationError,
 } from "@/lib/donationValidation";
 import { DEFAULT_DONATION_SETTINGS, fetchDonationSettings, type DonationSettings } from "@/lib/donationSettings";
@@ -38,6 +37,10 @@ const Donation = () => {
   const [customAmountMode, setCustomAmountMode] = useState(false);
   const [settings, setSettings] = useState<DonationSettings>(DEFAULT_DONATION_SETTINGS);
   const [settingsLoading, setSettingsLoading] = useState(true);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponResult | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
   const { t } = useLanguage();
 
   const location = useLocation();
@@ -64,7 +67,6 @@ const Donation = () => {
     loadSettings();
   }, [routeDonationAmount]);
 
-  // Read optional `amount` query parameter to prefill donation amount (e.g. /donate?amount=2100)
   useEffect(() => {
     try {
       const params = new URLSearchParams(location.search || "");
@@ -77,17 +79,57 @@ const Donation = () => {
       } else {
         setRouteDonationAmount(null);
       }
-    } catch (e) {
+    } catch {
       // ignore
     }
   }, [location.search]);
 
   const parsedDonationAmount = useMemo(() => Number(donationAmount || settings.default_amount), [donationAmount, settings.default_amount]);
+  const donationDiscount = appliedCoupon?.valid ? Math.min(appliedCoupon.discountAmount, Math.max(0, parsedDonationAmount - 1)) : 0;
+  const finalDonationPayable = Math.max(parsedDonationAmount > 0 ? 1 : 0, parsedDonationAmount - donationDiscount);
   const donationValidationError = useMemo(
     () => getDonationValidationError(donationAmount, { minAmount: settings.minimum_amount, maxAmount: settings.maximum_amount }),
     [donationAmount, settings.maximum_amount, settings.minimum_amount]
   );
-  const selectedAmountLabel = useMemo(() => `₹${parsedDonationAmount.toLocaleString("en-IN")}`, [parsedDonationAmount]);
+  const selectedAmountLabel = useMemo(() => `₹${finalDonationPayable.toLocaleString("en-IN")}`, [finalDonationPayable]);
+
+  useEffect(() => {
+    if (!appliedCoupon?.code || parsedDonationAmount <= 0) return;
+    let active = true;
+    void lookupAndValidateCoupon(appliedCoupon.code, parsedDonationAmount, "donation").then((res) => {
+      if (!active) return;
+      if (res.valid) {
+        setAppliedCoupon(res);
+        setCouponError(null);
+      } else {
+        setAppliedCoupon(null);
+        setCouponError(res.error || null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parsedDonationAmount]);
+
+  const handleApplyDonationCoupon = async () => {
+    const code = couponInput.trim();
+    if (!code) {
+      setCouponError("Please enter a coupon code");
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError(null);
+    const res = await lookupAndValidateCoupon(code, parsedDonationAmount, "donation");
+    setCouponLoading(false);
+    if (res.valid) {
+      setAppliedCoupon(res);
+      toast.success(`Coupon ${res.code} applied! Saved ₹${res.discountAmount.toLocaleString("en-IN")}`);
+    } else {
+      setAppliedCoupon(null);
+      setCouponError(res.error || "Invalid coupon code");
+    }
+  };
 
   const loadRazorpayScript = (): Promise<boolean> => {
     return new Promise((resolve) => {
@@ -141,22 +183,18 @@ const Donation = () => {
         throw new Error("Failed to load payment gateway");
       }
 
-      console.log("[Donation] initiating donation order", {
-        amount,
-        tier: "custom",
-      });
+      const activeCouponCode = appliedCoupon?.valid ? appliedCoupon.code : undefined;
 
       const { data: orderData, error: orderError } = await supabase.functions.invoke(
         "create-donation-order",
         {
           body: {
-            amount,
+            amount: activeCouponCode ? finalDonationPayable : amount,
             tier: "custom",
+            ...(activeCouponCode ? { couponCode: activeCouponCode, originalAmount: amount } : {}),
           },
         }
       );
-
-      console.log("[Donation] create-donation-order response", orderData);
 
       if (orderError) {
         throw new Error(orderError.message || "Failed to create donation order");
@@ -175,8 +213,6 @@ const Donation = () => {
         order_id: orderData.orderId,
         handler: async (response: any) => {
           try {
-            console.log("[Donation] Razorpay success response", response);
-
             const { data: verifyData, error: verifyError } = await supabase.functions.invoke(
               "verify-donation-payment",
               {
@@ -185,11 +221,10 @@ const Donation = () => {
                   razorpayOrderId: response.razorpay_order_id,
                   razorpayPaymentId: response.razorpay_payment_id,
                   razorpaySignature: response.razorpay_signature,
+                  ...(activeCouponCode ? { couponCode: activeCouponCode } : {}),
                 },
               }
             );
-
-            console.log("[Donation] verify-donation-payment response", verifyData);
 
             if (verifyError || !verifyData?.success) {
               throw new Error(verifyData?.error || "Payment verification failed");
@@ -228,14 +263,6 @@ const Donation = () => {
   const handleQuickAmountSelect = (amount: number) => {
     setDonationAmount(String(amount));
     setCustomAmountMode(false);
-  };
-
-  const handleCustomAmountToggle = () => {
-    if (!settings.enable_custom_amount) {
-      return;
-    }
-    setCustomAmountMode(true);
-    setDonationAmount(donationAmount || String(settings.default_amount));
   };
 
   return (
@@ -329,11 +356,67 @@ const Donation = () => {
                 </div>
               )}
 
+              {/* Optional Coupon Code */}
+              <div className="rounded-lg border border-dashed border-primary/30 bg-muted/20 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                    <Ticket className="h-3.5 w-3.5 text-primary" />
+                    Have a Seva / Coupon Code?
+                  </span>
+                  {appliedCoupon?.valid && (
+                    <Badge className="bg-emerald-600 text-white text-xs gap-1">
+                      {appliedCoupon.code} (-₹{donationDiscount.toLocaleString("en-IN")})
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCoupon(null);
+                          setCouponInput("");
+                          setCouponError(null);
+                        }}
+                        aria-label="Remove coupon"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      if (couponError) setCouponError(null);
+                    }}
+                    placeholder="Enter code (optional)"
+                    className="uppercase h-9 text-sm"
+                    disabled={couponLoading}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleApplyDonationCoupon}
+                    disabled={couponLoading || !couponInput.trim()}
+                    className="h-9 px-3 shrink-0"
+                  >
+                    {couponLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Apply"}
+                  </Button>
+                </div>
+                {couponError && <p className="text-xs text-destructive">{couponError}</p>}
+              </div>
+
               <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm text-muted-foreground">You will donate</p>
-                    <p className="text-2xl font-heading font-semibold text-primary">{selectedAmountLabel}</p>
+                    <div className="flex items-baseline gap-2">
+                      <p className="text-2xl font-heading font-semibold text-primary">{selectedAmountLabel}</p>
+                      {donationDiscount > 0 && (
+                        <span className="text-xs text-emerald-600 font-medium">
+                          (Saved ₹{donationDiscount.toLocaleString("en-IN")})
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <Button
                     className="bg-gradient-saffron hover:opacity-90 text-primary-foreground"

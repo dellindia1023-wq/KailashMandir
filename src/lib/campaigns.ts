@@ -22,15 +22,18 @@ export interface CampaignContent {
   background_color?: string;
   badge?: string;
   countdown_target?: string;
-  // Donation-specific fields
-  gallery?: string[]; // list of image URLs
-  icon?: string; // small icon URL or name
-  target_amount?: number; // fundraising target
-  default_full_amount?: number; // default full donation amount
+  gallery?: string[];
+  icon?: string;
+  target_amount?: number;
+  default_full_amount?: number;
   min_custom_amount?: number;
   max_custom_amount?: number;
   button_color?: string;
   featured?: boolean;
+  display_mode?: "inline" | "popup";
+  popup_duration_seconds?: number;
+  popup_dismiss_after_seconds?: number;
+  popup_delay_seconds?: number;
 }
 
 export interface CampaignAnalytics {
@@ -316,35 +319,17 @@ export const getCampaignParentGroupId = (campaign: Campaign): string => {
 export const getLocationLabel = (location: string): string => {
   const normalized = normalizeCampaignLocation(location);
   const labels: Record<string, string> = {
+    "global.popup": "Website Pop-Up (Timed)",
     "homepage.hero": "Homepage Hero",
     "homepage.top": "Homepage Top",
     "homepage.cards": "Homepage Cards",
     "homepage.announcement": "Homepage Announcement",
-    "sticky.header": "Sticky Header",
-    "sticky.footer": "Sticky Footer",
-    "floating.widget": "Floating Widget",
-    sidebar: "Sidebar",
-    "knowledge.top": "Knowledge Hub",
-    "knowledge.article": "Knowledge Article",
-    "blog.top": "Blog Listing",
-    "blog.article": "Blog Article",
-    "donate.top": "Donation Banner",
-    "pujas.hero": "Booking Banner",
-    "events.top": "Events Banner",
-    contact: "Contact CTA",
-    about: "About CTA",
-    footer: "Footer Banner",
-    "exit-intent.popup": "Exit Intent Popup",
-    "welcome.popup": "Welcome Popup",
-    "newsletter.popup": "Newsletter Popup",
-    "mobile-bottom-sheet": "Mobile Bottom Sheet",
-    "mobile-floating-button": "Mobile Floating Button",
-    "desktop.hero.slider": "Desktop Hero Slider",
-    "category.pages": "Category Pages",
-    "tag.pages": "Tag Pages",
-    "search.results": "Search Results",
-    "404.page": "404 Page",
-    custom_route: "Custom Route",
+    "knowledge.top": "Knowledge Hub Top",
+    "blog.top": "Blogs Page Top",
+    "donate.top": "Donations Page Top",
+    "pujas.hero": "Pujas Page Hero",
+    "events.top": "Events Page Top",
+    "live-darshan.after-player": "Live Darshan (Below Player)",
   };
 
   return labels[normalized] || normalized.replace(/_/g, " ").replace(/\./g, " ").replace(/\b\w/g, (value) => value.toUpperCase());
@@ -382,14 +367,8 @@ export const getCampaignHealthScore = (campaign: Campaign) => {
     issues.push("Missing placement");
     score -= 12;
   }
-  const targetingRules = campaign.targeting_rules as Record<string, unknown> | undefined;
-  const pageTypes = Array.isArray(targetingRules?.page_types) ? targetingRules.page_types.filter((item): item is string => typeof item === "string") : [];
-  if (!pageTypes.length && !targetingRules?.url_contains) {
-    issues.push("Missing targeting");
-    score -= 12;
-  }
-  if (campaign.ctas?.some((cta) => typeof cta.url === "string" && /^(http|https):\/\//i.test(cta.url) === false && !cta.url.startsWith("/"))) {
-    issues.push("Broken CTA URL");
+  if (campaign.ctas?.some((cta) => typeof cta.url === "string" && cta.url.trim() && !/^(https?:\/\/|\/|tel:|mailto:)/i.test(cta.url.trim()))) {
+    issues.push("Invalid CTA URL");
     score -= 12;
   }
 
@@ -404,23 +383,28 @@ export const getCampaignHealthScore = (campaign: Campaign) => {
 export const getCampaignValidationIssues = (campaign: Campaign, campaigns: Campaign[] = []) => {
   const issues: string[] = [];
   const normalizedSlug = campaign.slug?.trim().toLowerCase();
+  const isPublishing = campaign.status === "running" || campaign.status === "scheduled";
 
-  if (!campaign.content?.image_url) issues.push("Image missing");
-  if (!campaign.ctas?.some((cta) => cta.label && cta.url)) issues.push("CTA missing");
-  if (!campaign.start_date || !campaign.end_date) issues.push("Dates invalid");
-  if (campaign.start_date && campaign.end_date && new Date(campaign.end_date) < new Date(campaign.start_date)) issues.push("End date before start date");
-  const pageTypes = Array.isArray((campaign.targeting_rules as Record<string, unknown>)?.page_types)
-    ? ((campaign.targeting_rules as Record<string, unknown>).page_types as unknown[]).filter((item): item is string => typeof item === "string")
-    : [];
-  if (pageTypes.length === 0 && ((campaign.targeting_rules as Record<string, unknown>)?.url_contains as string | undefined) === undefined) issues.push("Invalid targeting");
-  if (!campaign.locations?.length) issues.push("Missing placement");
-  if (campaign.ctas?.some((cta) => Boolean(cta.url) && !/^https?:\/\//i.test(cta.url) && !cta.url.startsWith("/"))) issues.push("Broken URL");
+  if (!campaign.name?.trim()) issues.push("Campaign name is required");
+  if (!normalizedSlug) issues.push("Campaign slug is required");
 
   const duplicateSlug = campaigns.some((item) => item.id !== campaign.id && item.slug?.trim().toLowerCase() === normalizedSlug);
-  if (duplicateSlug) issues.push("Duplicate slug");
+  if (duplicateSlug) issues.push("Duplicate slug already exists");
 
-  const samePlacement = campaigns.some((item) => item.id !== campaign.id && item.locations.some((location) => campaign.locations.includes(location)) && item.priority === campaign.priority);
-  if (samePlacement) issues.push("Duplicate priority conflict");
+  if (campaign.start_date && campaign.end_date && new Date(campaign.end_date) < new Date(campaign.start_date)) {
+    issues.push("End date cannot be earlier than start date");
+  }
+
+  if (campaign.ctas?.some((cta) => Boolean(cta.url?.trim()) && !/^(https?:\/\/|\/|tel:|mailto:)/i.test(cta.url.trim()))) {
+    issues.push("CTA URL must start with /, https://, tel:, or mailto:");
+  }
+
+  if (isPublishing) {
+    if (!campaign.locations?.length) issues.push("Select at least one display placement");
+    if (!campaign.ctas?.some((cta) => cta.label?.trim() && cta.url?.trim())) {
+      issues.push("Add at least one CTA button with label and URL");
+    }
+  }
 
   return issues;
 };
@@ -428,11 +412,9 @@ export const getCampaignValidationIssues = (campaign: Campaign, campaigns: Campa
 export const getCampaignConflictIssues = (campaign: Campaign, campaigns: Campaign[] = []) => {
   const conflicts: string[] = [];
   const samePlacement = campaigns.filter((item) => item.id !== campaign.id && item.locations.some((location) => campaign.locations.includes(location)));
-  if (samePlacement.length > 0) conflicts.push(`Same placement as ${samePlacement.map((item) => item.name).join(", ")}`);
+  if (samePlacement.length > 0) conflicts.push(`Shares placement with ${samePlacement.map((item) => item.name).join(", ")}`);
   if (samePlacement.some((item) => item.priority === campaign.priority)) conflicts.push("Same priority on same placement");
   if (campaigns.some((item) => item.id !== campaign.id && item.slug?.trim().toLowerCase() === campaign.slug?.trim().toLowerCase())) conflicts.push("Duplicate slug");
-  if (!campaign.content?.image_url) conflicts.push("Missing image");
-  if (!campaign.ctas?.some((cta) => cta.label && cta.url)) conflicts.push("Broken CTA");
   return conflicts;
 };
 
@@ -461,6 +443,11 @@ export const normalizeStringList = (value: string | string[] | undefined): strin
 };
 
 export const matchCampaignWithContext = (campaign: Campaign, context: CampaignContext): boolean => {
+  const internalType = (campaign.type || "").toLowerCase();
+  if (internalType === "coupon_code" || internalType === "puja_slot_config" || internalType === "puja_slot_lock") {
+    return false;
+  }
+
   const effectiveStatus = getEffectiveCampaignStatus(campaign);
   if (effectiveStatus !== "running") {
     return false;
@@ -492,16 +479,20 @@ export const matchCampaignWithContext = (campaign: Campaign, context: CampaignCo
   if (!locationMatch) {
     return false;
   }
+
   if (rules.page_types && Array.isArray(rules.page_types) && rules.page_types.length > 0) {
     const normalizedPageTypes = (rules.page_types as unknown[])
       .filter((item): item is string => typeof item === "string")
-      .map((pageType) => normalizeCampaignPageType(pageType));
-    const currentPageType = normalizeCampaignPageType(context.pageType);
-    if (!normalizedPageTypes.includes(currentPageType)) return false;
+      .map((pageType) => normalizeCampaignPageType(pageType))
+      .filter(Boolean);
+    if (normalizedPageTypes.length > 0) {
+      const currentPageType = normalizeCampaignPageType(context.pageType);
+      if (!normalizedPageTypes.includes(currentPageType)) return false;
+    }
   }
 
-  if (rules.url_contains && typeof rules.url_contains === "string") {
-    if (!context.path.toLowerCase().includes(rules.url_contains.toLowerCase())) return false;
+  if (rules.url_contains && typeof rules.url_contains === "string" && rules.url_contains.trim()) {
+    if (!context.path.toLowerCase().includes(rules.url_contains.trim().toLowerCase())) return false;
   }
 
   if (rules.logged_in === "logged_in" && !context.isLoggedIn) return false;
@@ -511,8 +502,8 @@ export const matchCampaignWithContext = (campaign: Campaign, context: CampaignCo
     return false;
   }
 
-  if (rules.category && typeof rules.category === "string" && context.category) {
-    if (rules.category.toLowerCase() !== context.category.toLowerCase()) return false;
+  if (rules.category && typeof rules.category === "string" && rules.category.trim() && context.category) {
+    if (rules.category.trim().toLowerCase() !== context.category.trim().toLowerCase()) return false;
   }
 
   if (rules.tags && Array.isArray(rules.tags) && rules.tags.length > 0 && Array.isArray(context.tags)) {
@@ -520,8 +511,8 @@ export const matchCampaignWithContext = (campaign: Campaign, context: CampaignCo
     if (!matchesTag) return false;
   }
 
-  if (rules.search_keywords && typeof rules.search_keywords === "string" && context.searchQuery) {
-    if (!context.searchQuery.toLowerCase().includes(rules.search_keywords.toLowerCase())) return false;
+  if (rules.search_keywords && typeof rules.search_keywords === "string" && rules.search_keywords.trim() && context.searchQuery) {
+    if (!context.searchQuery.toLowerCase().includes(rules.search_keywords.trim().toLowerCase())) return false;
   }
 
   return true;

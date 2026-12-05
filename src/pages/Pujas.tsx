@@ -18,7 +18,7 @@ import CampaignSlot from "@/components/campaigns/CampaignSlot";
 import { useLanguage } from "@/contexts/LanguageContext";
 import aartiImg from "@/assets/gallery/shivling-shringar-1.jpg";
 import PageHeroBanner from "@/components/PageHeroBanner";
-import { getPujaCategoryLabel, getPujaImage, normalizePujaRecord, type NormalizedPuja } from "@/lib/pujaCms";
+import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage, normalizePujaRecord, type NormalizedPuja } from "@/lib/pujaCms";
 
 interface Puja extends NormalizedPuja {}
 
@@ -39,7 +39,7 @@ const Pujas = () => {
   const fetchPujas = useCallback(async () => {
     try {
       const { data, error } = await (supabase.from("pujas" as any) as any)
-        .select("*, puja_details(*), puja_booking_settings(*), puja_seo(*), puja_media(*), puja_benefits(*)")
+        .select("*, puja_categories(*), puja_details(*), puja_booking_settings(*), puja_seo(*), puja_media(*), puja_benefits(*)")
         .eq("is_active", true);
 
       if (error) {
@@ -296,12 +296,22 @@ const Pujas = () => {
                         <div>
                           {/* Image Section - 16:10 aspect ratio */}
                           <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                            <img 
-                              src={pujaImage} 
-                              alt={puja.name} 
-                              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105" 
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                            <Link to={`/puja/${puja.slug}`} className="block w-full h-full">
+                              <img 
+                                src={pujaImage} 
+                                alt={cleanPujaDisplayText(puja.name)} 
+                                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105" 
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                            </Link>
+
+                            {/* Promotion Badges */}
+                            <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 pointer-events-none">
+                              {puja.featured && <Badge className="bg-gold text-accent-foreground text-[11px] px-2 py-0.5">Featured</Badge>}
+                              {puja.popular && <Badge className="bg-primary text-primary-foreground text-[11px] px-2 py-0.5">Popular</Badge>}
+                              {puja.trending && <Badge className="bg-amber-600 text-white text-[11px] px-2 py-0.5">Trending</Badge>}
+                              {puja.recommended && <Badge variant="secondary" className="text-[11px] px-2 py-0.5">Recommended</Badge>}
+                            </div>
                             
                             {/* Favorite Button */}
                             <Button
@@ -319,21 +329,26 @@ const Pujas = () => {
                             </Button>
                             
                             {/* Category Badge */}
-                            <Badge className="absolute bottom-3 left-3 bg-black/65 backdrop-blur-md text-gold-light border border-gold/30 text-xs px-3 py-1 rounded-full shadow-md font-medium">
+                            <Badge className="absolute bottom-3 left-3 bg-black/65 backdrop-blur-md text-gold-light border border-gold/30 text-xs px-3 py-1 rounded-full shadow-md font-medium pointer-events-none">
                               {getCategoryLabel(puja.category)}
                             </Badge>
                           </div>
                           
                           {/* Card Body */}
-                          <div className="p-5 sm:p-6 space-y-3.5">
+                          <div className="p-5 sm:p-6 space-y-3">
                             {/* Title with uniform 2-line height */}
-                            <h3 className="font-heading text-lg sm:text-xl font-bold text-foreground group-hover:text-primary transition-colors min-h-[3rem] line-clamp-2 leading-snug">
-                              {puja.name}
-                            </h3>
+                            <Link to={`/puja/${puja.slug}`} className="block">
+                              <h3 className="font-heading text-lg sm:text-xl font-bold text-foreground group-hover:text-primary transition-colors min-h-[3rem] line-clamp-2 leading-snug">
+                                {cleanPujaDisplayText(puja.name)}
+                              </h3>
+                            </Link>
+                            {puja.subtitle && (
+                              <p className="text-xs font-medium text-primary line-clamp-1">{cleanPujaDisplayText(puja.subtitle)}</p>
+                            )}
                             
                             {/* Description */}
                             <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2 leading-relaxed min-h-[2.5rem]">
-                              {puja.description || puja.subtitle || "Sacred Vedic ritual performed at Kailash Mahadev Temple."}
+                              {puja.shortDescription || puja.description || puja.subtitle || "Sacred Vedic ritual performed at Kailash Mahadev Temple."}
                             </p>
                             
                             {/* Tags Row */}
@@ -342,13 +357,25 @@ const Pujas = () => {
                                 <Clock className="h-3.5 w-3.5" />
                                 {puja.durationMinutes} {t("pujas.mins")}
                               </span>
-                              <span className="inline-flex items-center gap-1 bg-muted text-muted-foreground px-2.5 py-1 rounded-lg">
-                                {puja.templePuja ? "Temple Sanctum" : "Online"}
-                              </span>
+                              {puja.templePuja && (
+                                <span className="inline-flex items-center gap-1 bg-muted text-muted-foreground px-2.5 py-1 rounded-lg">
+                                  Temple Sanctum
+                                </span>
+                              )}
+                              {puja.onlinePuja && (
+                                <span className="inline-flex items-center gap-1 bg-muted text-muted-foreground px-2.5 py-1 rounded-lg">
+                                  Online
+                                </span>
+                              )}
+                              {puja.homePuja && (
+                                <span className="inline-flex items-center gap-1 bg-muted text-muted-foreground px-2.5 py-1 rounded-lg">
+                                  Home Puja
+                                </span>
+                              )}
                               {hasSamagri && (
                                 <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 px-2.5 py-1 rounded-lg font-medium">
                                   <Sparkles className="h-3 w-3" />
-                                  Samagri Available
+                                  Samagri Options
                                 </span>
                               )}
                             </div>
@@ -359,26 +386,33 @@ const Pujas = () => {
                         <div className="px-5 sm:px-6 pb-5 pt-3 border-t border-border/50 flex items-center justify-between gap-3">
                           <div>
                             <span className="text-[11px] text-muted-foreground uppercase tracking-wider block">Offering</span>
-                            <span className="font-heading font-bold text-xl sm:text-2xl text-primary">
-                              ₹{puja.price.toLocaleString("en-IN")}
-                            </span>
+                            <div className="flex items-baseline gap-2">
+                              <span className="font-heading font-bold text-xl sm:text-2xl text-primary">
+                                ₹{puja.price.toLocaleString("en-IN")}
+                              </span>
+                              {puja.discountPrice > puja.price && (
+                                <span className="text-xs text-muted-foreground line-through">
+                                  ₹{puja.discountPrice.toLocaleString("en-IN")}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-2">
                             <Button 
+                              asChild
                               variant="outline"
                               size="sm"
                               className="h-9 px-3 rounded-xl border-border/70 hover:bg-muted font-medium text-xs sm:text-sm"
-                              onClick={() => {
-                                setDetailsPuja(puja);
-                                setDetailsDialogOpen(true);
-                              }}
                             >
-                              <Info className="mr-1 h-3.5 w-3.5 text-primary" />
-                              Details
+                              <Link to={`/puja/${puja.slug}`}>
+                                <Info className="mr-1 h-3.5 w-3.5 text-primary" />
+                                Details
+                              </Link>
                             </Button>
                             <Button 
                               size="sm"
+                              disabled={!puja.bookingEnabled}
                               className="h-9 px-3.5 bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-primary-foreground font-semibold rounded-xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all"
                               onClick={() => {
                                 if (!user) {
@@ -390,8 +424,8 @@ const Pujas = () => {
                                 setBookingDialogOpen(true);
                               }}
                             >
-                              {t("pujas.bookPuja")}
-                              <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                              {puja.bookingEnabled ? t("pujas.bookPuja") : "Closed"}
+                              {puja.bookingEnabled && <ArrowRight className="ml-1 h-3.5 w-3.5" />}
                             </Button>
                           </div>
                         </div>

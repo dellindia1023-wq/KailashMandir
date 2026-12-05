@@ -86,7 +86,7 @@ serve(async (req: Request) => {
       devoteeName,
       devoteeGotra,
       specialInstructions,
-      additionalCharges,
+      additionalCharges, couponCode,
       createPendingBooking,
       existingOrderId,
     } = body as any;
@@ -214,7 +214,75 @@ serve(async (req: Request) => {
         }
       }
 
-      const expectedTotal = Math.round((basePrice + expectedAdditionalTotal) * 100) / 100;
+      const subtotal = Math.round((basePrice + expectedAdditionalTotal) * 100) / 100;
+      let appliedCouponCode: string | null = null;
+      let couponDiscount = 0;
+
+      if (typeof couponCode === "string" && couponCode.trim().length > 0) {
+        const cleanCode = couponCode.trim().toUpperCase();
+        let { data: couponRow, error: couponErr } = await supabaseAdmin
+          .from("coupons")
+          .select("*")
+          .ilike("code", cleanCode)
+          .maybeSingle();
+
+        if (couponErr || !couponRow) {
+          const { data: campRow } = await supabaseAdmin.from("campaigns").select("*").eq("type", "coupon_code").ilike("name", cleanCode).maybeSingle();
+          if (campRow) {
+            const c = (campRow.content || {}) as Record<string, any>;
+            const a = (campRow.analytics || {}) as Record<string, any>;
+            couponRow = {
+              id: campRow.id,
+              code: String(c.coupon_code || campRow.name || cleanCode).toUpperCase(),
+              discount_type: c.discount_type === "fixed" ? "fixed" : "percentage",
+              discount_value: Number(c.discount_value ?? 0),
+              max_discount_amount: c.max_discount_amount ?? null,
+              min_order_amount: c.min_order_amount ?? 0,
+              applies_to: c.applies_to ?? "all",
+              usage_limit: c.usage_limit ?? null,
+              used_count: Number(a.conversions ?? 0),
+              valid_from: campRow.start_date,
+              valid_until: campRow.end_date,
+              is_active: Boolean(campRow.is_active) && campRow.status !== "paused" && campRow.status !== "archived",
+            };
+            couponErr = null;
+          }
+        }
+        if (couponErr || !couponRow) {
+          return new Response(JSON.stringify({ error: "Invalid coupon code" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", ...corsHeaders },
+          });
+        }
+        const now = new Date();
+        if (
+          !couponRow.is_active ||
+          (couponRow.valid_from && now < new Date(couponRow.valid_from)) ||
+          (couponRow.valid_until && now > new Date(couponRow.valid_until)) ||
+          (couponRow.usage_limit !== null && couponRow.usage_limit !== undefined && couponRow.used_count >= couponRow.usage_limit) ||
+          (couponRow.applies_to !== "all" && couponRow.applies_to !== "puja") ||
+          subtotal < Number(couponRow.min_order_amount || 0)
+        ) {
+          return new Response(JSON.stringify({ error: "Coupon is not valid for this booking" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", ...corsHeaders },
+          });
+        }
+
+        if (couponRow.discount_type === "percentage") {
+          couponDiscount = Math.round((subtotal * Math.min(100, Number(couponRow.discount_value || 0))) / 100);
+          if (couponRow.max_discount_amount && Number(couponRow.max_discount_amount) > 0) {
+            couponDiscount = Math.min(couponDiscount, Math.round(Number(couponRow.max_discount_amount)));
+          }
+        } else {
+          couponDiscount = Math.round(Number(couponRow.discount_value || 0));
+        }
+
+        couponDiscount = Math.min(couponDiscount, Math.max(0, subtotal - 1));
+        appliedCouponCode = couponRow.code;
+      }
+
+      const expectedTotal = Math.max(subtotal > 0 ? 1 : 0, Math.round((subtotal - couponDiscount) * 100) / 100);
 
       if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) {
         return new Response(JSON.stringify({ error: "Invalid amount" }), {
@@ -250,6 +318,62 @@ serve(async (req: Request) => {
         });
       }
 
+      // Server-side Aadhaar-level slot lock verification (prevents double-booking / blocked / offline slots)
+      const normalizedSlot = bookingTime.trim().slice(0, 5);
+      const { data: rpcSlots, error: rpcSlotErr } = await supabaseAdmin.rpc("get_puja_slot_availability", {
+        p_puja_id: pujaId,
+        p_date: bookingDate,
+      });
+
+      if (!rpcSlotErr && Array.isArray(rpcSlots) && rpcSlots.length > 0) {
+        const matchedSlot = rpcSlots.find((s: any) => String(s.slot_time || "").slice(0, 5) === normalizedSlot);
+        if (matchedSlot && matchedSlot.status !== "available") {
+          return new Response(
+            JSON.stringify({ error: matchedSlot.reason || "This time slot is no longer available. Please choose another slot." }),
+            { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+      } else {
+        const [paidRes, campLocksRes] = await Promise.all([
+          supabaseAdmin
+            .from("puja_bookings")
+            .select("booking_time, booking_status")
+            .eq("puja_id", pujaId)
+            .eq("booking_date", bookingDate)
+            .eq("payment_status", "paid"),
+          supabaseAdmin
+            .from("campaigns")
+            .select("type, is_active, content")
+            .in("type", ["puja_slot_config", "puja_slot_lock"])
+            .eq("is_active", true),
+        ]);
+
+        const campRows = (campLocksRes.data || []) as any[];
+        const configs = campRows.filter((r) => r.type === "puja_slot_config").map((r) => r.content || {});
+        const cfg = configs.find((c: any) => c.puja_id === pujaId) || configs.find((c: any) => !c.puja_id) || {};
+        const maxCap = Math.max(1, Number(cfg.max_bookings_per_slot ?? 1));
+        const locks = campRows
+          .filter((r) => r.type === "puja_slot_lock")
+          .map((r) => r.content || {})
+          .filter((c: any) => c.booking_date === bookingDate && (!c.puja_id || c.puja_id === pujaId));
+
+        const dayBlocked = locks.some((l: any) => l.reservation_type === "blocked" && !l.slot_time);
+        const slotBlocked = locks.some((l: any) => l.reservation_type === "blocked" && String(l.slot_time || "").slice(0, 5) === normalizedSlot);
+        const offlineUsed = locks
+          .filter((l: any) => l.reservation_type === "offline_booking" && String(l.slot_time || "").slice(0, 5) === normalizedSlot)
+          .reduce((sum: number, l: any) => sum + Math.max(1, Number(l.slots_taken ?? 1)), 0);
+        const onlineUsed = (paidRes.data || []).filter(
+          (b: any) => String(b.booking_status || "confirmed").toLowerCase() !== "cancelled" && String(b.booking_time || "").slice(0, 5) === normalizedSlot
+        ).length;
+
+        if (dayBlocked || slotBlocked || (onlineUsed + offlineUsed) >= maxCap) {
+          return new Response(
+            JSON.stringify({ error: "This time slot has already been booked or blocked. Please select another slot." }),
+            { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+      }
+
       if (typeof devoteeName !== "string" || devoteeName.trim().length < 2 || devoteeName.trim().length > 100) {
         return new Response(JSON.stringify({ error: "Devotee name must be 2-100 characters" }), {
           status: 400,
@@ -273,6 +397,7 @@ serve(async (req: Request) => {
         payment_status: "pending",
         booking_status: "pending",
         additional_charges: validatedCharges.length > 0 ? validatedCharges : null,
+        ...(appliedCouponCode ? { coupon_code: appliedCouponCode, discount_amount: couponDiscount } : {}),
       };
 
       notes.puja_id = pujaId;
@@ -312,16 +437,27 @@ serve(async (req: Request) => {
           });
         }
       } else if (shouldCreatePendingBooking) {
-        const { data: booking, error: bookingError } = await supabaseAdmin
+        const pendingInsertPayload = {
+          ...createBookingPayload,
+          razorpay_order_id: pendingOrderId,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        let { data: booking, error: bookingError } = await supabaseAdmin
           .from("puja_bookings")
-          .insert({
-            ...createBookingPayload,
-            razorpay_order_id: pendingOrderId,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
+          .insert(pendingInsertPayload)
           .select()
           .single();
+        if (bookingError && (`${bookingError.code || ""} ${bookingError.message || ""}`.toLowerCase().includes("additional_charges") || bookingError.code === "42703" || bookingError.code === "PGRST204")) {
+          const { additional_charges: droppedCharges, coupon_code: _droppedCoupon, discount_amount: _droppedDiscount, ...fallbackPayload } = pendingInsertPayload as any;
+          if (Array.isArray(droppedCharges) && droppedCharges.length > 0) {
+            const samagriNote = `Samagri: ${droppedCharges.map((c: any) => `${c.label} (₹${c.amount})`).join(", ")}`;
+            fallbackPayload.special_instructions = fallbackPayload.special_instructions ? `${fallbackPayload.special_instructions} | ${samagriNote}` : samagriNote;
+          }
+          const retryRes = await supabaseAdmin.from("puja_bookings").insert(fallbackPayload).select().single();
+          booking = retryRes.data;
+          bookingError = retryRes.error;
+        }
 
         if (bookingError || !booking) {
           console.error("Pending booking creation error:", bookingError);
@@ -398,16 +534,27 @@ serve(async (req: Request) => {
     }
 
     if (createBookingPayload && shouldCreatePendingBooking) {
-      const { data: booking, error: bookingError } = await supabaseAdmin
+      const orderInsertPayload = {
+        ...createBookingPayload,
+        razorpay_order_id: razorpayOrder.id,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      let { data: booking, error: bookingError } = await supabaseAdmin
         .from("puja_bookings")
-        .insert({
-          ...createBookingPayload,
-          razorpay_order_id: razorpayOrder.id,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
+        .insert(orderInsertPayload)
         .select()
         .single();
+      if (bookingError && (`${bookingError.code || ""} ${bookingError.message || ""}`.toLowerCase().includes("additional_charges") || bookingError.code === "42703" || bookingError.code === "PGRST204")) {
+        const { additional_charges: droppedCharges, coupon_code: _droppedCoupon, discount_amount: _droppedDiscount, ...fallbackPayload } = orderInsertPayload as any;
+        if (Array.isArray(droppedCharges) && droppedCharges.length > 0) {
+          const samagriNote = `Samagri: ${droppedCharges.map((c: any) => `${c.label} (₹${c.amount})`).join(", ")}`;
+          fallbackPayload.special_instructions = fallbackPayload.special_instructions ? `${fallbackPayload.special_instructions} | ${samagriNote}` : samagriNote;
+        }
+        const retryRes = await supabaseAdmin.from("puja_bookings").insert(fallbackPayload).select().single();
+        booking = retryRes.data;
+        bookingError = retryRes.error;
+      }
 
       if (bookingError || !booking) {
         console.error("Booking creation error:", bookingError);

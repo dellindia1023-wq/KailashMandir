@@ -49,9 +49,16 @@ const Auth = () => {
     }
   }, [authLoading, user]);
 
-  // Redirect logged-in users to appropriate dashboard based on role
+  // Redirect logged-in users to requested page or appropriate dashboard based on role
   useEffect(() => {
     if (!authLoading && !roleLoading && user) {
+      const params = new URLSearchParams(window.location.search);
+      const redirectTo = params.get("redirect");
+      if (redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+        navigate(redirectTo, { replace: true });
+        return;
+      }
+
       switch (role) {
         case "super_admin":
         case "admin":

@@ -1,30 +1,167 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Menu, Phone, User, LogIn, ShieldCheck, BookOpen, MessageCircle, Loader2 } from "lucide-react";
+import {
+  BookOpen,
+  Calendar,
+  ChevronDown,
+  Compass,
+  HandHeart,
+  Heart,
+  Loader2,
+  LogIn,
+  Menu,
+  PackageCheck,
+  Phone,
+  QrCode,
+  Radio,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import LanguageToggle from "@/components/LanguageToggle";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { fetchServiceOfferings, type TempleServiceOffering } from "@/lib/templeServices";
 import { toast } from "sonner";
+
+const SERVICE_HREF_BY_TYPE: Record<string, string> = {
+  prasad_delivery: "/services/prasad-delivery",
+  temple_tour: "/services/temple-tours",
+  volunteer: "/services/volunteer-registration",
+};
 
 const Header = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [servicesMenuOpen, setServicesMenuOpen] = useState(false);
+  const [liveOfferings, setLiveOfferings] = useState<TempleServiceOffering[]>([]);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const megaMenuRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const { role, isAdmin, isPriest, loading: roleLoading } = useUserRole();
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useLanguage();
 
+  useEffect(() => {
+    let active = true;
+    void fetchServiceOfferings()
+      .then((list) => {
+        if (active) setLiveOfferings(list.slice(0, 4));
+      })
+      .catch(() => {
+        // Safe fallback: static section routes remain accessible
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setServicesMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (megaMenuRef.current && !megaMenuRef.current.contains(e.target as Node)) {
+        setServicesMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setServicesMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  const openServicesMenu = () => {
+    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    setServicesMenuOpen(true);
+  };
+
+  const scheduleCloseServicesMenu = () => {
+    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    closeTimeoutRef.current = setTimeout(() => setServicesMenuOpen(false), 160);
+  };
+
+  const megaMenuGroups = useMemo(
+    () => [
+      {
+        heading: "Rituals & Temple Darshan",
+        items: [
+          {
+            title: t("footer.services.pujaBooking") || "Special Puja Booking",
+            desc: "Rudrabhishek, Laghu Rudra & Vedic Anushthan slots",
+            href: "/pujas",
+            icon: Sparkles,
+          },
+          {
+            title: t("footer.services.onlineDonation") || "Online Donation",
+            desc: "Support temple rituals & Seva with 80G receipt",
+            href: "/donate",
+            icon: Heart,
+          },
+          {
+            title: t("liveDarshan.title") || "Live Darshan",
+            desc: "Watch live temple sanctum stream & aarti",
+            href: "/live-darshan",
+            icon: Radio,
+          },
+          {
+            title: t("nav.darshan") || "Darshan Timings",
+            desc: "Daily Mangala, Shringar & Shayan Aarti timings",
+            href: "/darshan-timings",
+            icon: Calendar,
+          },
+        ],
+      },
+      {
+        heading: "Devotee Services & Seva",
+        items: [
+          {
+            title: t("footer.services.prasadDelivery") || "Prasad Delivery",
+            desc: "Order consecrated temple Prasad delivered to your home",
+            href: "/services/prasad-delivery",
+            icon: PackageCheck,
+          },
+          {
+            title: t("footer.services.templeTours") || "Temple Tours",
+            desc: "Book guided Twin Shivling heritage & Yamuna ghat walk",
+            href: "/services/temple-tours",
+            icon: Compass,
+          },
+          {
+            title: t("footer.services.volunteerRegistration") || "Volunteer Registration",
+            desc: "Login to apply for Seva & download your Volunteer ID Card",
+            href: "/services/volunteer-registration",
+            icon: HandHeart,
+          },
+          {
+            title: "Verify Volunteer ID Card",
+            desc: "Instant live QR / Card ID registry verification",
+            href: "/verify-volunteer",
+            icon: QrCode,
+          },
+        ],
+      },
+    ],
+    [t]
+  );
+
   const desktopNavLinks = [
     { name: t("nav.home"), href: "/", isRoute: true },
     { name: t("nav.about"), href: "/about", isRoute: true },
-    { name: t("nav.contact"), href: "/contact", isRoute: true },
     { name: t("nav.pujas"), href: "/pujas", isRoute: true },
     { name: t("nav.donate"), href: "/donate", isRoute: true },
-    { name: t("liveDarshan.title") || "Live Darshan", href: "/live-darshan", isRoute: true },
+    { name: t("nav.contact"), href: "/contact", isRoute: true },
   ];
 
   const mobileNavLinks = [
@@ -32,12 +169,16 @@ const Header = () => {
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("liveDarshan.title") || "Live Darshan", href: "/live-darshan", isRoute: true },
     { name: t("nav.darshan"), href: "/darshan-timings", isRoute: true },
+    { name: t("nav.pujas"), href: "/pujas", isRoute: true },
+    { name: t("nav.donate"), href: "/donate", isRoute: true },
+    { name: t("footer.services.prasadDelivery") || "Prasad Delivery", href: "/services/prasad-delivery", isRoute: true },
+    { name: t("footer.services.templeTours") || "Temple Tours", href: "/services/temple-tours", isRoute: true },
+    { name: t("footer.services.volunteerRegistration") || "Volunteer Registration", href: "/services/volunteer-registration", isRoute: true },
+    { name: "Verify Volunteer Card", href: "/verify-volunteer", isRoute: true },
     { name: t("nav.events"), href: "/events", isRoute: true },
     { name: t("nav.gallery"), href: "/gallery", isRoute: true },
-    { name: t("nav.donate"), href: "/donate", isRoute: true },
     { name: t("nav.notices"), href: "/notice-board", isRoute: true },
     { name: t("nav.contact"), href: "/contact", isRoute: true },
-    { name: t("nav.pujas"), href: "/pujas", isRoute: true },
   ];
 
   const isLinkActive = (href: string) => {
@@ -97,15 +238,18 @@ const Header = () => {
             </div>
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex flex-1 items-center justify-center gap-2 xl:gap-3 min-w-0 overflow-x-auto scrollbar-hide px-4 py-1.5 rounded-full bg-background/80 border border-primary/15 shadow-sm backdrop-blur-md">
+          {/* Desktop Navigation + Services Mega Menu */}
+          <nav
+            ref={megaMenuRef}
+            className="hidden lg:flex flex-1 items-center justify-center gap-1.5 xl:gap-3 min-w-0 px-4 py-1.5 mx-4 rounded-full bg-background/80 border border-primary/15 shadow-sm backdrop-blur-md relative"
+          >
             {desktopNavLinks.map((link) => {
               const active = isLinkActive(link.href);
               return (
                 <Link
                   key={link.href}
                   to={link.href}
-                  className={`whitespace-nowrap text-sm font-medium transition-all relative py-1 px-2 rounded-full ${
+                  className={`whitespace-nowrap text-sm font-medium transition-all relative py-1 px-2.5 rounded-full ${
                     active
                       ? "text-primary font-semibold bg-primary/10"
                       : "text-foreground/80 hover:text-primary hover:bg-primary/5"
@@ -118,6 +262,123 @@ const Header = () => {
                 </Link>
               );
             })}
+
+            {/* Services Mega Menu Trigger */}
+            <div
+              className="relative"
+              onMouseEnter={openServicesMenu}
+              onMouseLeave={scheduleCloseServicesMenu}
+            >
+              <button
+                type="button"
+                aria-expanded={servicesMenuOpen}
+                onClick={() => setServicesMenuOpen((prev) => !prev)}
+                className={`whitespace-nowrap inline-flex items-center gap-1 text-sm font-medium transition-all py-1 px-2.5 rounded-full ${
+                  location.pathname.startsWith("/services") || location.pathname.startsWith("/verify-volunteer")
+                    ? "text-primary font-semibold bg-primary/10"
+                    : "text-foreground/80 hover:text-primary hover:bg-primary/5"
+                }`}
+              >
+                <span>{t("footer.ourServices") || "Services"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${servicesMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {servicesMenuOpen && (
+                <div
+                  onMouseEnter={openServicesMenu}
+                  onMouseLeave={scheduleCloseServicesMenu}
+                  className="absolute left-1/2 -translate-x-1/2 top-full mt-3 w-[min(92vw,760px)] rounded-2xl border border-primary/20 bg-background/95 backdrop-blur-xl shadow-2xl p-5 z-50"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                    {megaMenuGroups.map((group) => (
+                      <div key={group.heading} className="md:col-span-4 space-y-2.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                          {group.heading}
+                        </p>
+                        <div className="space-y-1.5">
+                          {group.items.map((item) => {
+                            const Icon = item.icon;
+                            return (
+                              <Link
+                                key={item.href}
+                                to={item.href}
+                                onClick={() => setServicesMenuOpen(false)}
+                                className="flex items-start gap-2.5 rounded-xl p-2 hover:bg-primary/5 transition-colors group"
+                              >
+                                <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                                  <Icon className="h-4 w-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="block text-sm font-semibold text-foreground group-hover:text-primary leading-tight">
+                                    {item.title}
+                                  </span>
+                                  <span className="block text-[11px] text-muted-foreground line-clamp-2 mt-0.5">
+                                    {item.desc}
+                                  </span>
+                                </div>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+
+                    {/* Column 3: Live Offerings from Supabase */}
+                    <div className="md:col-span-4 rounded-xl bg-muted/50 border border-border p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                          Live Temple Seva
+                        </p>
+                        <Badge variant="outline" className="text-[10px]">
+                          Live Registry
+                        </Badge>
+                      </div>
+                      {liveOfferings.length > 0 ? (
+                        <div className="space-y-2">
+                          {liveOfferings.map((off) => (
+                            <Link
+                              key={off.id}
+                              to={SERVICE_HREF_BY_TYPE[off.service_type] || "/services/prasad-delivery"}
+                              onClick={() => setServicesMenuOpen(false)}
+                              className="block rounded-lg border border-border/70 bg-background p-2.5 hover:border-primary/40 transition-colors"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-foreground line-clamp-1">
+                                  {off.title}
+                                </span>
+                                <span className="text-[11px] font-bold text-primary shrink-0">
+                                  {off.price > 0 ? `₹${off.price}` : "Free"}
+                                </span>
+                              </div>
+                              {off.duration_or_schedule && (
+                                <span className="block text-[10px] text-muted-foreground mt-0.5 line-clamp-1">
+                                  {off.duration_or_schedule}
+                                </span>
+                              )}
+                            </Link>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="space-y-2 text-xs text-muted-foreground">
+                          <p>
+                            Apply for Volunteer Seva after logging in, download your official Seva ID Card, or book Prasad &amp; Guided Temple Tours directly online.
+                          </p>
+                          <Link
+                            to="/services/volunteer-registration"
+                            onClick={() => setServicesMenuOpen(false)}
+                            className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
+                          >
+                            Apply &amp; Get Seva ID Card →
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="flex items-center gap-2 md:gap-3 shrink-0">

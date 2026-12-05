@@ -21,9 +21,10 @@ const slugifyHeading = (text: string) =>
   text
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
     .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "") || "section";
 
 const isVideoUrl = (href: string): boolean => {
   return VIDEO_EXTENSIONS.some((ext) => href.toLowerCase().endsWith(ext));

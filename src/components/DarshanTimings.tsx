@@ -44,11 +44,11 @@ const DarshanTimings = () => {
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6">
+          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-6">
             {timings.map((timing, index) => (
               <Card
                 key={timing.name}
-                className={`group relative overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 active:scale-[0.98] ${
+                className={`min-w-[78%] shrink-0 snap-start sm:min-w-0 group relative overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 active:scale-[0.98] ${
                   timing.isSpecial ? "border-2 border-gold bg-gradient-to-br from-gold/10 to-saffron/5" : "border-border hover:border-primary/30"
                 }`}
                 style={{ animationDelay: `${index * 0.1}s` }}

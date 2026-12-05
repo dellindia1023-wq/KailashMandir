@@ -1,14 +1,16 @@
 import { forwardRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Heart, Facebook, Instagram, Youtube, Twitter, ArrowUp } from "lucide-react";
+import { Facebook, Instagram, Youtube, Twitter, ArrowUp, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useVisitorCounter } from "@/hooks/useVisitorCounter";
 import { SOCIAL_LINKS } from "@/constants/seo";
 
 const Footer = forwardRef<HTMLElement>((_, ref) => {
   const [email, setEmail] = useState("");
   const { t } = useLanguage();
+  const { stats: visitorStats } = useVisitorCounter();
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -31,17 +33,15 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
     { name: t("nav.donate"), href: "/donate" },
     { name: t("nav.contact"), href: "/contact" },
     { name: "Social Posts", href: "/social" },
-
   ];
 
-
   const services = [
-    t("footer.services.pujaBooking"),
-    t("footer.services.onlineDonation"),
-    t("footer.services.liveDarshan"),
-    t("footer.services.prasadDelivery"),
-    t("footer.services.templeTours"),
-    t("footer.services.volunteerRegistration"),
+    { label: t("footer.services.pujaBooking"), href: "/pujas" },
+    { label: t("footer.services.onlineDonation"), href: "/donate" },
+    { label: t("footer.services.liveDarshan"), href: "/live-darshan" },
+    { label: t("footer.services.prasadDelivery"), href: "/services/prasad-delivery" },
+    { label: t("footer.services.templeTours"), href: "/services/temple-tours" },
+    { label: t("footer.services.volunteerRegistration"), href: "/services/volunteer-registration" },
   ];
 
   const socialLinks = [
@@ -54,7 +54,7 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
   return (
     <footer ref={ref} className="relative bg-maroon-dark text-primary-foreground border-t border-gold/25 overflow-hidden">
       {/* Subtle sacred ambient warmth */}
-      <div 
+      <div
         className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 max-w-4xl h-28 bg-gradient-to-b from-gold/15 via-gold/5 to-transparent blur-2xl pointer-events-none"
         aria-hidden="true"
       />
@@ -70,7 +70,45 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
                 <p className="text-sm text-primary-foreground/70">Temple Agra</p>
               </div>
             </div>
-            <p className="text-primary-foreground/70 text-sm mb-5">{t("footer.brandDesc")}</p>
+            <p className="text-primary-foreground/70 text-sm mb-4">{t("footer.brandDesc")}</p>
+
+            {/* UP Tourism Official Heritage Emblem (Logo Badge Only, No Link) */}
+            <div
+              role="img"
+              aria-label="UP Tourism Recognized Heritage Temple Emblem"
+              className="mb-4 inline-flex items-center gap-2.5 rounded-xl border border-gold/30 bg-primary-foreground/5 px-3 py-2"
+            >
+              <svg
+                viewBox="0 0 40 40"
+                className="h-8 w-8 shrink-0 text-gold"
+                aria-hidden="true"
+                fill="none"
+              >
+                <circle cx="20" cy="20" r="18.5" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.65" />
+                <path
+                  d="M20 6C20 6 12 13.5 12 20.5C12 24.9 15.6 28.5 20 28.5C24.4 28.5 28 24.9 28 20.5C28 13.5 20 6 20 6Z"
+                  fill="currentColor"
+                  fillOpacity="0.2"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="M14 29H26M16.5 32.5H23.5M20 12V24M16 18.5C18 17 22 17 24 18.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="leading-tight">
+                <span className="block text-[10px] uppercase tracking-[0.14em] text-gold-light font-semibold">
+                  UP Tourism
+                </span>
+                <span className="block text-[11px] text-primary-foreground/80">
+                  Uttar Pradesh Heritage Site
+                </span>
+              </div>
+            </div>
+
             <div className="flex gap-3">
               {socialLinks.map((social) => (
                 <a key={social.label} href={social.href} target="_blank" rel="noreferrer noopener" aria-label={social.label} className="w-10 h-10 rounded-full bg-primary-foreground/10 hover:bg-gold flex items-center justify-center transition-colors">
@@ -95,7 +133,14 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
             <h4 className="font-heading font-semibold text-lg mb-3">{t("footer.ourServices")}</h4>
             <ul className="flex flex-wrap gap-x-4 gap-y-2">
               {services.map((service) => (
-                <li key={service}><span className="text-primary-foreground/70 text-sm">{service}</span></li>
+                <li key={service.href}>
+                  <Link
+                    to={service.href}
+                    className="text-primary-foreground/70 hover:text-gold transition-colors text-sm"
+                  >
+                    {service.label}
+                  </Link>
+                </li>
               ))}
             </ul>
           </div>
@@ -103,7 +148,7 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
           <div className="min-w-0">
             <h4 className="font-heading font-semibold text-lg mb-3">{t("footer.templeUpdates")}</h4>
             <p className="text-primary-foreground/70 text-sm mb-3">{t("footer.subscribeDesc")}</p>
-            <div className="flex flex-col sm:flex-row items-stretch gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch gap-2 mb-4">
               <input
                 type="email"
                 placeholder={t("footer.emailPlaceholder")}
@@ -114,6 +159,28 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
               <Button className="w-full sm:w-auto bg-gold hover:bg-gold-light text-accent-foreground px-4" onClick={handleSubscribe}>
                 {t("common.subscribe")}
               </Button>
+            </div>
+
+            {/* Live Devotee / Visitor Counter */}
+            <div className="rounded-xl border border-gold/25 bg-primary-foreground/5 px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
+                </span>
+                <Users className="h-4 w-4 text-gold" />
+                <span className="text-xs text-primary-foreground/80">Total Devotee Visits</span>
+              </div>
+              <div className="text-right">
+                <span className="font-heading font-bold text-sm text-gold-light tabular-nums">
+                  {visitorStats.totalVisitors.toLocaleString("en-IN")}
+                </span>
+                {visitorStats.todayVisits > 0 && (
+                  <span className="block text-[10px] text-primary-foreground/60 tabular-nums">
+                    +{visitorStats.todayVisits} today · Live
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>

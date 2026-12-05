@@ -17,6 +17,7 @@ import ImageShimmer from "@/components/ImageShimmer";
 const Install = lazy(() => import("./pages/Install"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Pujas = lazy(() => import("./pages/Pujas"));
+const PujaDetailPage = lazy(() => import("./pages/PujaDetailPage"));
 const NoticeBoard = lazy(() => import("./pages/NoticeBoard"));
 const Events = lazy(() => import("./pages/Events"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
@@ -31,6 +32,8 @@ const TermsAndConditions = lazy(() => import("./pages/TermsAndConditions"));
 const RefundPolicy = lazy(() => import("./pages/RefundPolicy"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const SocialPostsPage = lazy(() => import("./pages/SocialPostsPage"));
+const TempleServicePage = lazy(() => import("./pages/TempleServicePage"));
+const VerifyVolunteerCardPage = lazy(() => import("./pages/VerifyVolunteerCardPage"));
 
 
 // Lazy-loaded layout + overlays
@@ -39,6 +42,7 @@ const PWAInstallBanner = lazy(() => import("./components/PWAInstallBanner"));
 const FloatingLanguageButton = lazy(() => import("./components/FloatingLanguageButton"));
 const FloatingContactButtons = lazy(() => import("./components/FloatingContactButtons"));
 const AartiReminderBanner = lazy(() => import("./components/AartiReminderBanner"));
+const CampaignPopupModal = lazy(() => import("./components/campaigns/CampaignPopupModal"));
 
 // Lazy-loaded user pages
 const UserLayout = lazy(() => import("./components/layouts/UserLayout"));
@@ -54,12 +58,15 @@ const AdminLayout = lazy(() => import("./components/layouts/AdminLayout"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminContent = lazy(() => import("./pages/admin/AdminContent"));
 const AdminBookings = lazy(() => import("./pages/admin/AdminBookings"));
+const AdminSlots = lazy(() => import("./pages/admin/AdminSlots"));
+const AdminServices = lazy(() => import("./pages/admin/AdminServices"));
 const AdminPujas = lazy(() => import("./pages/admin/AdminPujas"));
 const AdminPriests = lazy(() => import("./pages/admin/AdminPriests"));
 const AdminDonations = lazy(() => import("./pages/admin/AdminDonations"));
 const AdminEvents = lazy(() => import("./pages/admin/AdminEvents"));
 const AdminNotices = lazy(() => import("./pages/admin/AdminNotices"));
 const AdminCampaigns = lazy(() => import("./pages/admin/AdminCampaigns"));
+const AdminCoupons = lazy(() => import("./pages/admin/AdminCoupons"));
 const AdminGallery = lazy(() => import("./pages/admin/AdminGallery"));
 const AdminRescheduleRequests = lazy(() => import("./pages/admin/RescheduleRequests"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
@@ -108,6 +115,8 @@ const routeDefinitions: RouteObject[] = [
   { path: "/install", element: <Install /> },
   { path: "/auth", element: <Auth /> },
   { path: "/pujas", element: <Pujas /> },
+  { path: "/puja/:slug", element: <PujaDetailPage /> },
+  { path: "/pujas/:slug", element: <PujaDetailPage /> },
   { path: "/notice-board", element: <NoticeBoard /> },
   { path: "/events", element: <Events /> },
   { path: "/about", element: <AboutPage /> },
@@ -121,6 +130,11 @@ const routeDefinitions: RouteObject[] = [
   { path: "/refund-policy", element: <RefundPolicy /> },
   { path: "/privacy-policy", element: <PrivacyPolicy /> },
   { path: "/social", element: <SocialPostsPage /> },
+  { path: "/services/prasad-delivery", element: <TempleServicePage serviceType="prasad_delivery" /> },
+  { path: "/services/temple-tours", element: <TempleServicePage serviceType="temple_tour" /> },
+  { path: "/services/volunteer-registration", element: <TempleServicePage serviceType="volunteer" /> },
+  { path: "/verify-volunteer", element: <VerifyVolunteerCardPage /> },
+  { path: "/verify-volunteer/:code", element: <VerifyVolunteerCardPage /> },
   { path: "/blogs", element: <BlogPage /> },
   { path: "/blog/:slug", element: <BlogDetailPage /> },
   { path: "/author/:slug", element: <AuthorProfilePage /> },
@@ -152,12 +166,15 @@ const routeDefinitions: RouteObject[] = [
       { path: "darshan-schedule", element: <AdminDarshanSchedule /> },
       { path: "analytics", element: <AdminAnalytics /> },
       { path: "bookings", element: <AdminBookings /> },
+      { path: "slots", element: <AdminSlots /> },
+      { path: "services", element: <AdminServices /> },
       { path: "pujas", element: <AdminPujas /> },
       { path: "priests", element: <AdminPriests /> },
       { path: "donations", element: <AdminDonations /> },
       { path: "events", element: <AdminEvents /> },
       { path: "notices", element: <AdminNotices /> },
       { path: "campaigns", element: <AdminCampaigns /> },
+      { path: "coupons", element: <AdminCoupons /> },
       { path: "gallery", element: <AdminGallery /> },
       { path: "reschedule-requests", element: <AdminRescheduleRequests /> },
       { path: "blogs", element: <AdminBlogsPage /> },
@@ -202,6 +219,7 @@ const App = () => (
             <FloatingContactButtons />
             <PWAInstallBanner />
             <AartiReminderBanner />
+            <CampaignPopupModal />
           </Suspense>
           <MobileBottomNav />
         </BrowserRouter>

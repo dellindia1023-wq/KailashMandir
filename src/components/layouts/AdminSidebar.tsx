@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Calendar, BookOpen, Users, Heart,
-  Image, Megaphone, CalendarDays, ShieldCheck, Settings, Package, Crown, Shield, UserCircle, BarChart3, Edit3, BookMarked, HelpCircle, Clock, Info, Flag
+  Image, Megaphone, CalendarDays, ShieldCheck, Settings, Package, Crown, Shield, UserCircle, BarChart3, Edit3, BookMarked, HelpCircle, Clock, Info, Flag, Ticket, CalendarClock, HandHeart
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import {
@@ -21,9 +21,12 @@ const mainNav = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
   { title: "Analytics", url: "/admin/analytics", icon: BarChart3 },
   { title: "Bookings", url: "/admin/bookings", icon: Calendar },
+  { title: "Puja Slots & Offline", url: "/admin/slots", icon: CalendarClock },
+  { title: "Services & Seva", url: "/admin/services", icon: HandHeart },
   { title: "Pujas", url: "/admin/pujas", icon: BookOpen },
   { title: "Priests", url: "/admin/priests", icon: Users },
   { title: "Donations", url: "/admin/donations", icon: Heart },
+  { title: "Coupons", url: "/admin/coupons", icon: Ticket },
   { title: "Temple Timings", url: "/admin/darshan-schedule", icon: Clock },
 ];
 

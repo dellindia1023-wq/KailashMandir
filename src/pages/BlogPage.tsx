@@ -28,14 +28,14 @@ export default function BlogPage() {
 
   const filteredBlogs = useMemo(() => {
     return (blogs || []).filter((blog) => {
-      const matchesSearch = blog.title.toLowerCase().includes(searchQuery.toLowerCase()) || (blog.excerpt || "").toLowerCase().includes(searchQuery.toLowerCase());
+      const q = searchQuery.toLowerCase(); const matchesSearch = !q || blog.title.toLowerCase().includes(q) || (blog.excerpt || "").toLowerCase().includes(q) || (blog.seo_keywords || "").toLowerCase().includes(q) || (blog.content || "").toLowerCase().includes(q);
       const matchesCategory = !selectedCategory || blog.category_id === selectedCategory;
       return matchesSearch && matchesCategory;
     });
   }, [blogs, searchQuery, selectedCategory]);
 
   const featuredBlog = filteredBlogs.find((blog) => blog.is_featured) || filteredBlogs[0];
-  const latestBlogs = filteredBlogs.filter((blog) => blog.id !== featuredBlog?.id).slice(0, 6);
+  const latestBlogs = filteredBlogs.filter((blog) => blog.id !== featuredBlog?.id);
   const popularBlogs = [...filteredBlogs].sort((a, b) => (b.view_count || 0) - (a.view_count || 0)).slice(0, 4);
 
   // Enhanced SEO with GEO/AEO context
@@ -46,9 +46,23 @@ export default function BlogPage() {
     description: "Explore spiritual wisdom, temple news, and insights from Kailash Mahadev Temple Agra",
     url: `${BASE_URL}/blogs`,
     mainEntity: {
-      "@type": "BlogPosting",
-      headline: "Kailash Mahadev Temple Blog",
-      description: "Religious and spiritual blog about Kailash Mahadev Temple in Agra",
+      "@type": "ItemList",
+      name: "Kailash Mahadev Temple Agra Blog Articles",
+      numberOfItems: (blogs || []).length,
+      itemListElement: (blogs || []).map((blog, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        url: `${BASE_URL}/blog/${blog.slug}`,
+        item: {
+          "@type": "BlogPosting",
+          headline: blog.title,
+          description: blog.seo_description || blog.excerpt || blog.title,
+          url: `${BASE_URL}/blog/${blog.slug}`,
+          datePublished: blog.published_at || blog.created_at,
+          dateModified: blog.updated_at,
+          ...(blog.featured_image_url ? { image: blog.featured_image_url } : {}),
+        },
+      })),
     },
     areaServed: {
       "@type": "City",
@@ -182,7 +196,7 @@ export default function BlogPage() {
                 <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1.2fr_0.8fr]">
                   <section className="space-y-6">
                     <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-primary">
-                      <Sparkles className="h-4 w-4" /> Latest articles
+                      <Sparkles className="h-4 w-4" /> All articles ({filteredBlogs.length})
                     </div>
                     <div className="grid gap-4 md:grid-cols-2">
                       {latestBlogs.map((blog) => (
