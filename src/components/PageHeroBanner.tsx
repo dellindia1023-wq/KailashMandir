@@ -21,7 +21,7 @@ const PageHeroBanner = ({
   accentGradient,
   children 
 }: PageHeroBannerProps) => (
-  <section className="relative py-14 sm:py-18 md:py-24 flex items-center justify-center overflow-hidden border-b border-border/40">
+  <section className="relative pt-28 sm:pt-32 md:pt-36 pb-12 sm:pb-16 md:pb-24 flex items-center justify-center overflow-hidden border-b border-border/40">
     {/* Base subtle divine gradient */}
     <div className="absolute inset-0 bg-gradient-divine opacity-80" />
     

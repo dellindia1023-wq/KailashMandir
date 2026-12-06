@@ -428,6 +428,179 @@ export default async function handler(req: any, res: any) {
       return res.status(200).send(html);
     }
 
+    if (type === "darshan-timings") {
+      const { data: aartis } = await supabase
+        .from("aarti_schedule")
+        .select("name, start_time, end_time, description, is_special")
+        .eq("is_active", true)
+        .order("order", { ascending: true });
+
+      const summary = (aartis || [])
+        .map((a: any) => `${a.name} (${a.start_time} – ${a.end_time})`)
+        .join(" · ");
+      const listHtml = (aartis || [])
+        .map(
+          (a: any) =>
+            `<li><strong>${escapeHtml(a.name)}</strong>: ${escapeHtml(a.start_time)} – ${escapeHtml(a.end_time)} — ${escapeHtml(a.description || "")}</li>`
+        )
+        .join("");
+
+      const html = renderPage({
+        title: `Darshan & Aarti Timings | ${SITE_NAME}`,
+        description: summary
+          ? `Live daily Darshan and Aarti timings at ${SITE_NAME}: ${summary.slice(0, 155)}`
+          : `Daily Darshan and Aarti timings at ${SITE_NAME}.`,
+        keywords: "kailash mandir agra timings, mangla aarti, shringar aarti, sandhya aarti, darshan schedule",
+        canonicalUrl: `${BASE_URL}/darshan-timings`,
+        bodyHtml: `<h1>Darshan &amp; Aarti Timings — ${SITE_NAME}</h1><ul>${listHtml}</ul>`,
+        extraNodes: [visitorInteractionNode],
+        jsonLd: [
+          {
+            ...templeGeoNode,
+            "@type": "HinduTemple",
+            isAccessibleForFree: true,
+            publicAccess: true,
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: [
+              {
+                "@type": "Question",
+                name: `What are the daily darshan and aarti timings at ${SITE_NAME}?`,
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: summary || "Daily Mangla, Shringar, Bhog, Sandhya, and Shayan Aarti are held at Sikandra, Agra.",
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=1800, s-maxage=1800");
+      return res.status(200).send(html);
+    }
+
+    if (type === "notice-board") {
+      const { data: notices } = await supabase
+        .from("notices")
+        .select("id, title, description, priority, publish_date, expiry_date")
+        .eq("is_active", true)
+        .order("publish_date", { ascending: false })
+        .limit(15);
+
+      const listHtml = (notices || [])
+        .map(
+          (n: any) =>
+            `<article><h2>[${escapeHtml(String(n.priority || "normal").toUpperCase())}] ${escapeHtml(n.title)}</h2><p>${escapeHtml(n.description || "")}</p></article>`
+        )
+        .join("");
+
+      const html = renderPage({
+        title: `Notice Board | ${SITE_NAME}`,
+        description: `Official temple notices, festival schedules, and urgent updates from ${SITE_NAME}.`,
+        keywords: "kailash mahadev notice board, kailash mandir agra announcements, temple updates",
+        canonicalUrl: `${BASE_URL}/notice-board`,
+        bodyHtml: `<h1>Official Notice Board — ${SITE_NAME}</h1>${listHtml}`,
+        extraNodes: [visitorInteractionNode],
+        jsonLd: (notices || []).map((n: any) => ({
+          "@type": "SpecialAnnouncement",
+          name: n.title,
+          text: n.description,
+          datePosted: n.publish_date,
+          ...(n.expiry_date ? { expires: n.expiry_date } : {}),
+          url: `${BASE_URL}/notice-board`,
+        })),
+      });
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=900, s-maxage=900");
+      return res.status(200).send(html);
+    }
+
+    if (type === "social") {
+      const { data: socialRows } = await supabase
+        .from("social_posts")
+        .select("id, platform, title, caption, media_url, post_url, published_at")
+        .eq("is_active", true)
+        .order("published_at", { ascending: false })
+        .limit(12);
+
+      const postsList = socialRows || [];
+      const listHtml = postsList
+        .map(
+          (p: any) =>
+            `<article><h2>[${escapeHtml(String(p.platform || "temple").toUpperCase())}] ${escapeHtml(p.title)}</h2><p>${escapeHtml(p.caption || "")}</p></article>`
+        )
+        .join("");
+
+      const html = renderPage({
+        title: `Social Media & Live Devotional Hub — ${SITE_NAME}`,
+        description: `Browse official Instagram (@kailashmahadev.in), Facebook, YouTube (@KailashMahadevAgra) & X (@agra_mahadev) posts, daily Shringar reels & temple videos directly on ${SITE_NAME}.`,
+        keywords:
+          "kailash mandir agra social media, kailash mahadev instagram, kailashmahadev.in instagram, KailashMahadevAgra youtube, agra_mahadev twitter, Sikandra Agra temple reels, daily shringar darshan",
+        canonicalUrl: `${BASE_URL}/social`,
+        bodyHtml: `<h1>Official Social Hub — ${SITE_NAME}</h1><p>Sikandra, Agra, Uttar Pradesh 282007 — Watch Instagram reels (@kailashmahadev.in), Facebook timeline, YouTube videos (@KailashMahadevAgra) &amp; X updates (@agra_mahadev) directly here.</p>${listHtml}`,
+        extraNodes: [visitorInteractionNode],
+        jsonLd: [
+          {
+            "@type": "CollectionPage",
+            "@id": `${BASE_URL}/social#collection`,
+            name: `Official Social Hub — ${SITE_NAME}`,
+            url: `${BASE_URL}/social`,
+            inLanguage: ["en", "hi"],
+            spatialCoverage: {
+              "@type": "Place",
+              name: "Sikandra, Agra, Uttar Pradesh, India",
+              geo: { "@type": "GeoCoordinates", latitude: 27.2381, longitude: 77.9356 },
+            },
+          },
+          {
+            "@type": "ProfilePage",
+            name: `${SITE_NAME} Official Social Media Profiles`,
+            url: `${BASE_URL}/social`,
+            mainEntity: {
+              "@type": "Organization",
+              name: SITE_NAME,
+              url: BASE_URL,
+              sameAs: [
+                "https://www.instagram.com/kailashmahadev.in",
+                "https://www.facebook.com/people/Kailash-Mahadev-Agra/61588853954348/",
+                "https://www.youtube.com/@KailashMahadevAgra",
+                "https://x.com/agra_mahadev",
+              ],
+            },
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: [
+              {
+                "@type": "Question",
+                name: "What are the official social media handles of Kailash Mahadev Temple Agra?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Official channels are Instagram @kailashmahadev.in, YouTube @KailashMahadevAgra, Facebook page Kailash Mahadev Agra, and X (Twitter) @agra_mahadev — all accessible directly on kailashmahadev.in/social.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Can I view Kailash Mandir Agra daily Shringar photos and festival reels directly on the website?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Yes, kailashmahadev.in/social embeds official Instagram, Facebook, YouTube, and temple gallery updates for devotees to watch, like, and share directly on-site.",
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=900, s-maxage=900");
+      return res.status(200).send(html);
+    }
+
     return res.status(400).send("Unknown metadata type");
   } catch (error) {
     console.error("Error in api/meta:", error);

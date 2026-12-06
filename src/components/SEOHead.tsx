@@ -284,6 +284,37 @@ const SEOHead = ({
       },
     ];
 
+    if (pagePath === "/") {
+      graphNodes.push({
+        "@type": "ItemList",
+        "@id": `${BASE_URL}#sitelinks`,
+        name: "Kailash Mahadev Temple Agra Official Sitelinks",
+        itemListElement: [
+          { name: "Darshan & Aarti Timings", path: "/darshan-timings" },
+          { name: "Online Puja Booking", path: "/pujas" },
+          { name: "Donate Online", path: "/donate" },
+          { name: "Prasad Delivery", path: "/services/prasad-delivery" },
+          { name: "Agra Temple Tours", path: "/services/temple-tours" },
+          { name: "Volunteer Registration & Seva ID Card", path: "/services/volunteer-registration" },
+          { name: "Verify Volunteer ID", path: "/verify-volunteer" },
+          { name: "Official Social Pages Hub", path: "/social" },
+          { name: "Notice Board", path: "/notice-board" },
+          { name: "Live Darshan", path: "/live-darshan" },
+          { name: "Upcoming Events", path: "/events" },
+          { name: "Photo Gallery", path: "/gallery" },
+          { name: "Blogs & Wisdom", path: "/blogs" },
+          { name: "Knowledge Hub", path: "/knowledge" },
+          { name: "About Kailash Mandir", path: "/about" },
+          { name: "Contact & Route Guide", path: "/contact" },
+        ].map((item, idx) => ({
+          "@type": "SiteNavigationElement",
+          position: idx + 1,
+          name: item.name,
+          url: `${BASE_URL}${item.path}`,
+        })),
+      });
+    }
+
     if (breadcrumbLabel && pagePath !== "/") {
       graphNodes.push(
         webPageSchema(title, pagePath, description) as Record<string, unknown>,

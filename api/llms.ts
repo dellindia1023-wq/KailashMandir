@@ -59,7 +59,7 @@ export default async function handler(req: any, res: any) {
 
     const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-    const [blogsRes, knowledgeRes, pujasRes, visitorRes] = await Promise.all([
+    const [blogsRes, knowledgeRes, pujasRes, visitorRes, aartiRes, noticesRes] = await Promise.all([
       supabase
         .from("blogs")
         .select("id, title, slug, excerpt, seo_description, seo_keywords, published_at, updated_at, created_at")
@@ -78,11 +78,24 @@ export default async function handler(req: any, res: any) {
         .select("base_offset, real_visits, today_visits, last_visit_date")
         .eq("id", "global")
         .maybeSingle(),
+      supabase
+        .from("aarti_schedule")
+        .select("name, start_time, end_time, description")
+        .eq("is_active", true)
+        .order("order", { ascending: true }),
+      supabase
+        .from("notices")
+        .select("title, description, priority, publish_date")
+        .eq("is_active", true)
+        .order("publish_date", { ascending: false })
+        .limit(10),
     ]);
 
     const blogs = blogsRes.data || [];
     const knowledge = knowledgeRes.data || [];
     const pujas = pujasRes.data || [];
+    const aartis = aartiRes.data || [];
+    const notices = noticesRes.data || [];
     const visitorRow = visitorRes.data as any;
     const totalVisitors = visitorRow
       ? Number(visitorRow.base_offset ?? 912) + Number(visitorRow.real_visits ?? 0)
@@ -105,6 +118,14 @@ export default async function handler(req: any, res: any) {
       `- Home: ${BASE_URL}/`,
       `- Darshan Timings: ${BASE_URL}/darshan-timings`,
       `- Puja Booking: ${BASE_URL}/pujas`,
+      `- Prasad Delivery (Online): ${BASE_URL}/services/prasad-delivery`,
+      `- Guided Agra Temple Tours: ${BASE_URL}/services/temple-tours`,
+      `- Volunteer Registration & Seva ID Card: ${BASE_URL}/services/volunteer-registration`,
+      `- Verify Volunteer ID Card: ${BASE_URL}/verify-volunteer`,
+      `- Official Social Pages Hub (Instagram, Facebook, YouTube, X): ${BASE_URL}/social`,
+      `- Notice Board & Alerts: ${BASE_URL}/notice-board`,
+      `- Upcoming Temple Events: ${BASE_URL}/events`,
+      `- Photo Gallery: ${BASE_URL}/gallery`,
       `- Blog & Spiritual Insights: ${BASE_URL}/blogs`,
       `- Knowledge Hub (FAQs & Temple Guide): ${BASE_URL}/knowledge`,
       `- Live Darshan: ${BASE_URL}/live-darshan`,
@@ -162,6 +183,20 @@ export default async function handler(req: any, res: any) {
       const duration = settings?.duration_minutes ?? puja.duration_minutes ?? 60;
       const desc = stripMarkdown(details?.short_description || puja.description || "");
       lines.push(`- **${puja.name}** (₹${price}, ${duration} mins) — ${BASE_URL}/puja/${encodeURIComponent(slug)}${desc ? ` : ${desc.slice(0, 220)}` : ""}`);
+    }
+
+    if (aartis.length > 0) {
+      lines.push("", `## Daily Darshan & Aarti Schedule (${aartis.length} Ceremonies)`);
+      for (const a of aartis as any[]) {
+        lines.push(`- **${a.name}**: ${a.start_time} – ${a.end_time}${a.description ? ` — ${stripMarkdown(a.description)}` : ""}`);
+      }
+    }
+
+    if (notices.length > 0) {
+      lines.push("", `## Latest Temple Notices (${notices.length} Active Notices)`);
+      for (const n of notices as any[]) {
+        lines.push(`- [${String(n.priority || "normal").toUpperCase()}] **${n.title}** (${formatDate(n.publish_date)}): ${stripMarkdown(n.description).slice(0, 240)}`);
+      }
     }
 
     res.setHeader("Content-Type", "text/plain; charset=utf-8");

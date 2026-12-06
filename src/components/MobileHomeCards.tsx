@@ -304,6 +304,11 @@ const MobileHomeCards = () => {
                         alt={photo.title}
                         className="w-full h-full object-cover"
                         loading="lazy"
+                        onError={(e) => {
+                          if (e.currentTarget.src !== shivaLingam) {
+                            e.currentTarget.src = shivaLingam;
+                          }
+                        }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-background/60 to-transparent" />
                       <Badge className="absolute top-2 left-2 bg-gold/90 text-accent-foreground text-[10px]">
@@ -345,6 +350,11 @@ const MobileHomeCards = () => {
                         alt={event.event_name}
                         className="w-full h-full object-cover"
                         loading="lazy"
+                        onError={(e) => {
+                          if (e.currentTarget.src !== festival) {
+                            e.currentTarget.src = festival;
+                          }
+                        }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
                       <Badge className="absolute top-2 left-2 bg-maroon text-primary-foreground text-[10px]">

@@ -161,6 +161,7 @@ const Header = () => {
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("nav.pujas"), href: "/pujas", isRoute: true },
     { name: t("nav.donate"), href: "/donate", isRoute: true },
+    { name: "Social Pages", href: "/social", isRoute: true },
     { name: t("nav.contact"), href: "/contact", isRoute: true },
   ];
 
@@ -175,6 +176,7 @@ const Header = () => {
     { name: t("footer.services.templeTours") || "Temple Tours", href: "/services/temple-tours", isRoute: true },
     { name: t("footer.services.volunteerRegistration") || "Volunteer Registration", href: "/services/volunteer-registration", isRoute: true },
     { name: "Verify Volunteer Card", href: "/verify-volunteer", isRoute: true },
+    { name: "Social Pages", href: "/social", isRoute: true },
     { name: t("nav.events"), href: "/events", isRoute: true },
     { name: t("nav.gallery"), href: "/gallery", isRoute: true },
     { name: t("nav.notices"), href: "/notice-board", isRoute: true },

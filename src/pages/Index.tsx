@@ -37,6 +37,7 @@ import { useBlogs } from "@/hooks/useBlog";
 import { useFeaturedPujas } from "@/hooks/usePujas";
 import { useVisitorCounter, getIstFormattedDate } from "@/hooks/useVisitorCounter";
 import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage } from "@/lib/pujaCms";
+import { fetchApprovedTestimonials, type DevoteeTestimonial } from "@/lib/devoteeTestimonials";
 
 const formatBlogDate = (publishedAt?: string | null, createdAt?: string | null) => {
   const date = publishedAt ? new Date(publishedAt) : createdAt ? new Date(createdAt) : null;
@@ -106,34 +107,15 @@ const useParallax = (speed = 0.3) => {
   return { ref, offset };
 };
 
-/* ─── Staggered Reveal Hook ─── */
+/* ─── Staggered Reveal Hook (Content-Safe: never traps async items at opacity-0) ─── */
 const useStaggerReveal = (itemCount: number) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [visibleItems, setVisibleItems] = useState<boolean[]>(new Array(itemCount).fill(false));
-  const triggered = useRef(false);
+  const [visibleItems, setVisibleItems] = useState<boolean[]>(() =>
+    new Array(Math.max(itemCount, 1)).fill(true)
+  );
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !triggered.current) {
-          triggered.current = true;
-          for (let i = 0; i < itemCount; i++) {
-            setTimeout(() => {
-              setVisibleItems((prev) => {
-                const next = [...prev];
-                next[i] = true;
-                return next;
-              });
-            }, i * 100);
-          }
-        }
-      },
-      { threshold: 0.15 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    setVisibleItems(new Array(Math.max(itemCount, 1)).fill(true));
   }, [itemCount]);
 
   return { ref, visibleItems };
@@ -179,24 +161,6 @@ const getIconForAarti = (name: string) => {
   return Sun;
 };
 
-/* ─── Testimonials ─── */
-const testimonials = [
-  { name: "Priya Sharma", location: "Delhi", text: "The divine energy of Kailash Mahadev Temple is unparalleled. Every visit fills my soul with peace and devotion. The priests are very knowledgeable and helpful.", rating: 5 },
-  { name: "Rajesh Gupta", location: "Mumbai", text: "I booked a Rudrabhishek puja online and the experience was seamless. The temple management is excellent and the atmosphere is truly spiritual.", rating: 5 },
-  { name: "Anita Verma", location: "Agra", text: "Being a local, I visit every Monday. The Shravan Somvar celebrations here are the best in the city. A must-visit for all Shiva devotees.", rating: 5 },
-  { name: "Vikram Singh", location: "Jaipur", text: "The temple's online darshan and puja booking services are truly innovative. Received prasad at home after the puja. Wonderful experience!", rating: 4 },
-];
-
-/* ─── Gallery Images ─── */
-const galleryImages = [
-  { src: shivlingGarland, title: "Marigold Garland Offering" },
-  { src: shivaLingam, title: "Chandan Shringar" },
-  { src: shivlingShringar2, title: "Pushp Mala Decoration" },
-  { src: sanctumOverview, title: "Sacred Sanctum" },
-  { src: shivlingMala, title: "Rose Shringar" },
-  { src: aartiCeremony, title: "Festival Shringar" },
-];
-
 /* ─── Sacred Mantras ─── */
 const sacredMantras = [
   "ॐ नमः शिवाय",
@@ -209,11 +173,29 @@ const sacredMantras = [
   "जय शिव शंकर",
 ];
 
+interface HomeGalleryPhoto {
+  id: string;
+  image_url: string;
+  title: string;
+  category?: string | null;
+}
+
+const HOME_GALLERY_FALLBACKS: HomeGalleryPhoto[] = [
+  { id: "fallback-1", image_url: shivaLingam, title: "Sacred Twin Shivlings", category: "Sanctum" },
+  { id: "fallback-2", image_url: aartiCeremony, title: "Evening Aarti & Shringar", category: "Ceremony" },
+  { id: "fallback-3", image_url: festival, title: "Sacred Floral Offerings", category: "Festivals" },
+  { id: "fallback-4", image_url: templeHero, title: "Devotees in Prayer", category: "Devotees" },
+  { id: "fallback-5", image_url: shivlingGarland, title: "Divine Shringar Darshan", category: "Sanctum" },
+  { id: "fallback-6", image_url: shivlingShringar2, title: "Mangla & Sandhya Aarti", category: "Rituals" },
+];
+
 const Index = () => {
   const [currentTestimonial, setCurrentTestimonial] = useState(0);
   const [testimonialDirection, setTestimonialDirection] = useState<"left" | "right">("right");
   const [isTransitioning, setIsTransitioning] = useState(false);
-  const [events, setEvents] = useState<{ id: string; event_name: string; start_date: string; end_date: string; image_url: string | null; location: string | null }[]>([]);
+  const [testimonials, setTestimonials] = useState<DevoteeTestimonial[]>([]);
+  const [galleryImages, setGalleryImages] = useState<HomeGalleryPhoto[]>(HOME_GALLERY_FALLBACKS);
+  const [events, setEvents] = useState<{ id: string; event_name: string; start_date: string; end_date: string | null; image_url: string | null; location: string | null }[]>([]);
   const { t } = useLanguage();
   const { data: blogs = [] } = useBlogs("published");
   const { data: aartiSchedule = [], isLoading: isAartiLoading } = useAartiTimings(true);
@@ -228,6 +210,7 @@ const Index = () => {
   // Scroll reveal refs for each section
   const revealStats = useScrollReveal();
   const revealExplore = useScrollReveal();
+  const revealBlogs = useScrollReveal();
   const revealAarti = useScrollReveal();
   const revealPujas = useScrollReveal();
   const revealEvents = useScrollReveal();
@@ -241,27 +224,55 @@ const Index = () => {
   const navStagger = useStaggerReveal(sections.length);
   const aartiStagger = useStaggerReveal(Math.max(aartiSchedule.length, 4));
   const pujaStagger = useStaggerReveal(Math.max(featuredPujas.length, 4));
-  const galleryStagger = useStaggerReveal(galleryImages.length);
+  const galleryStagger = useStaggerReveal(Math.max(galleryImages.length, 6));
   const blogStagger = useStaggerReveal(Math.min(blogs.length, 3));
 
-  // Fetch upcoming events
+  // Fetch dynamic Events, Gallery Photos & Approved Testimonials from Supabase
   useEffect(() => {
-    const fetchEvents = async () => {
-      const { data } = await supabase
-        .from("events")
-        .select("id, event_name, start_date, end_date, image_url, location")
-        .eq("is_active", true)
-        .gte("start_date", new Date().toISOString())
-        .order("start_date", { ascending: true })
-        .limit(3);
-      if (data) setEvents(data);
+    const loadDynamicHomeData = async () => {
+      const todayIso = new Date().toISOString();
+      const [upcomingRes, galleryRes, reviews] = await Promise.all([
+        supabase
+          .from("events")
+          .select("id, event_name, start_date, end_date, image_url, location")
+          .eq("is_active", true)
+          .gte("start_date", todayIso)
+          .order("start_date", { ascending: true })
+          .limit(3),
+        supabase
+          .from("gallery_photos")
+          .select("id, image_url, title, category")
+          .eq("is_active", true)
+          .order("display_order", { ascending: true })
+          .limit(6),
+        fetchApprovedTestimonials().catch(() => [] as DevoteeTestimonial[]),
+      ]);
+
+      let resolvedEvents = upcomingRes.data || [];
+      if (resolvedEvents.length === 0) {
+        const { data: latestEvents } = await supabase
+          .from("events")
+          .select("id, event_name, start_date, end_date, image_url, location")
+          .eq("is_active", true)
+          .order("start_date", { ascending: false })
+          .limit(3);
+        resolvedEvents = latestEvents || [];
+      }
+
+      const dbGallery = ((galleryRes.data as HomeGalleryPhoto[]) || []).filter(
+        (photo) => Boolean(photo?.image_url)
+      );
+
+      setEvents(resolvedEvents);
+      setGalleryImages(dbGallery.length > 0 ? dbGallery : HOME_GALLERY_FALLBACKS);
+      setTestimonials(reviews);
     };
-    fetchEvents();
+    void loadDynamicHomeData();
   }, []);
 
-  // Auto-rotate testimonials with smooth transition
+  // Auto-rotate testimonials cleanly when approved testimonials exist
   const changeTestimonial = useCallback((direction: "left" | "right") => {
-    if (isTransitioning) return;
+    if (isTransitioning || testimonials.length <= 1) return;
     setIsTransitioning(true);
     setTestimonialDirection(direction);
     setTimeout(() => {
@@ -272,14 +283,15 @@ const Index = () => {
       );
       setIsTransitioning(false);
     }, 300);
-  }, [isTransitioning]);
+  }, [isTransitioning, testimonials.length]);
 
   useEffect(() => {
+    if (testimonials.length <= 1) return;
     const timer = setInterval(() => {
       changeTestimonial("right");
     }, 5000);
     return () => clearInterval(timer);
-  }, [changeTestimonial]);
+  }, [changeTestimonial, testimonials.length]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -460,7 +472,7 @@ const Index = () => {
         {/* ═══ Blog & Insights — Featured Posts ═══ */}
         {blogs.length > 0 && (
           <>
-            <section ref={revealTestimonials.ref} className={`py-10 md:py-20 bg-background ${revealTestimonials.className}`}>
+            <section ref={revealBlogs.ref} className={`py-10 md:py-20 bg-background ${revealBlogs.className}`}>
               <div className="container mx-auto px-4">
                 <div className="text-center mb-8 md:mb-12">
                   <Badge className="mb-3 bg-primary/10 text-primary border-primary/20">
@@ -598,12 +610,12 @@ const Index = () => {
               <span>Today&apos;s Timings</span>
               <span className="text-primary font-medium flex items-center gap-1">Swipe <ArrowRight className="h-3 w-3" /></span>
             </div>
-            <div ref={aartiStagger.ref} className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 md:gap-5 max-w-7xl mx-auto">
+            <div ref={aartiStagger.ref} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 md:gap-5 max-w-7xl mx-auto">
               {isAartiLoading
                 ? Array.from({ length: 6 }).map((_, i) => (
                     <Card
                       key={`skeleton-${i}`}
-                      className={`min-w-[72%] shrink-0 snap-start sm:min-w-0 animate-pulse border-border/60 bg-muted/50 rounded-2xl ${
+                      className={`animate-pulse border-border/60 bg-muted/50 rounded-2xl ${
                         aartiStagger.visibleItems[i] ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
                       }`}
                       style={{ transitionDelay: `${i * 80}ms` }}
@@ -621,7 +633,7 @@ const Index = () => {
                     return (
                       <Card
                         key={aarti.id}
-                        className={`min-w-[74%] shrink-0 snap-start sm:min-w-0 group relative flex flex-col justify-between h-full rounded-2xl transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
+                        className={`group relative flex flex-col justify-between h-full rounded-2xl transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${
                           isLive
                             ? "border-red-500/60 bg-gradient-to-b from-red-500/10 via-background to-card shadow-md shadow-red-500/10 dark:from-red-950/20"
                             : aarti.is_special
@@ -808,11 +820,19 @@ const Index = () => {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 max-w-5xl mx-auto">
                 {events.map((event, i) => (
                   <Card key={event.id} className="group overflow-hidden transition-all duration-500 hover:shadow-xl hover:-translate-y-2 animate-tilt-3d" style={{ animationDelay: `${i * 150}ms` }}>
-                    {event.image_url && (
-                      <div className="h-40 overflow-hidden">
-                        <img src={event.image_url} alt={event.event_name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" loading="lazy" />
-                      </div>
-                    )}
+                    <div className="h-40 overflow-hidden bg-muted">
+                      <img
+                        src={event.image_url || festival}
+                        alt={event.event_name}
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                        loading="lazy"
+                        onError={(e) => {
+                          if (e.currentTarget.src !== festival) {
+                            e.currentTarget.src = festival;
+                          }
+                        }}
+                      />
+                    </div>
                     <CardContent className="p-4 md:p-5">
                       <h3 className="font-heading font-semibold text-foreground text-lg mb-2">{event.event_name}</h3>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
@@ -830,25 +850,8 @@ const Index = () => {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 max-w-5xl mx-auto">
-                {[
-                  { title: "Maha Shivaratri", date: "February 26, 2026", img: festival },
-                  { title: "Shravan Somvar", date: "July-August 2026", img: aartiCeremony },
-                  { title: "Navratri", date: "October 2026", img: festival },
-                ].map((ev, i) => (
-                  <Card key={ev.title} className="group overflow-hidden transition-all duration-500 hover:shadow-xl hover:-translate-y-2 animate-tilt-3d">
-                    <div className="h-40 overflow-hidden">
-                      <img src={ev.img} alt={ev.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" loading="lazy" />
-                    </div>
-                    <CardContent className="p-4 md:p-5">
-                      <h3 className="font-heading font-semibold text-foreground text-lg mb-1">{ev.title}</h3>
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <CalendarDays className="h-4 w-4 text-primary" />
-                        <span>{ev.date}</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+              <div className="max-w-xl mx-auto rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+                No temple events published yet. Check <Link to="/events" className="text-primary underline">all temple celebrations</Link>.
               </div>
             )}
             <div className="text-center mt-6">
@@ -876,30 +879,46 @@ const Index = () => {
                 {t("gallery.title")} <span className="text-gradient-sacred">{t("index.divineHighlight")}</span>
               </h2>
             </div>
-            <div ref={galleryStagger.ref} className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-              {galleryImages.map((img, i) => (
-                <div
-                  key={i}
-                  className={`group relative aspect-square rounded-xl overflow-hidden cursor-pointer animate-tilt-3d ${
-                    galleryStagger.visibleItems[i]
-                      ? "opacity-100 scale-100"
-                      : "opacity-0 scale-90"
-                  }`}
-                  style={{
-                    transition: "opacity 0.5s ease-out, transform 0.5s ease-out",
-                    transitionDelay: `${i * 100}ms`,
-                  }}
-                >
-                  <img src={img.src} alt={img.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-115" loading="lazy" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-maroon/80 via-maroon/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-400" />
-                  <div className="absolute bottom-0 left-0 right-0 p-3 translate-y-full group-hover:translate-y-0 transition-transform duration-400">
-                    <p className="text-primary-foreground font-heading font-semibold text-sm">{img.title}</p>
-                  </div>
-                  {/* Shimmer overlay */}
-                  <div className="absolute inset-0 animate-shimmer opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-                </div>
-              ))}
-            </div>
+            {galleryImages.length > 0 ? (
+              <div ref={galleryStagger.ref} className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+                {galleryImages.map((img, i) => (
+                  <Link
+                    key={img.id}
+                    to="/gallery"
+                    className={`group relative aspect-square rounded-xl overflow-hidden cursor-pointer border border-gold/15 bg-card animate-tilt-3d transition-all duration-500 ${
+                      galleryStagger.visibleItems[i] ?? true
+                        ? "opacity-100 scale-100"
+                        : "opacity-0 scale-90"
+                    }`}
+                    style={{
+                      transitionDelay: `${i * 80}ms`,
+                    }}
+                  >
+                    <img
+                      src={img.image_url}
+                      alt={img.title || "Kailash Mahadev Temple Photo"}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                      onError={(e) => {
+                        const fallback = HOME_GALLERY_FALLBACKS[i % HOME_GALLERY_FALLBACKS.length].image_url;
+                        if (e.currentTarget.src !== fallback) {
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-maroon/80 via-maroon/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-400" />
+                    <div className="absolute bottom-0 left-0 right-0 p-3 translate-y-full group-hover:translate-y-0 transition-transform duration-400">
+                      <p className="text-primary-foreground font-heading font-semibold text-sm">{img.title}</p>
+                    </div>
+                    {/* Shimmer overlay */}
+                    <div className="absolute inset-0 animate-shimmer opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="max-w-xl mx-auto rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+                Temple gallery photos will appear here as added in Admin Gallery.
+              </div>
+            )}
             <div className="text-center mt-6">
               <Link to="/gallery">
                 <Button variant="outline" className="border-gold text-gold hover:bg-gold hover:text-accent-foreground group">
@@ -925,71 +944,102 @@ const Index = () => {
                 {t("index.voicesOf")} <span className="text-gradient-sacred">{t("index.devotion")}</span>
               </h2>
             </div>
-            <div className="max-w-3xl mx-auto relative">
-              <Card className="border-gold/20 bg-card overflow-hidden">
-                <CardContent className="p-6 md:p-10 text-center">
-                  <Quote className="h-8 w-8 text-gold/40 mx-auto mb-4" />
-                  <div
-                    className={`transition-all duration-300 ease-in-out ${
-                      isTransitioning
-                        ? testimonialDirection === "right"
-                          ? "opacity-0 -translate-x-4"
-                          : "opacity-0 translate-x-4"
-                        : "opacity-100 translate-x-0"
-                    }`}
-                  >
-                    <p className="text-foreground text-base md:text-lg leading-relaxed mb-6 italic">
-                      "{testimonials[currentTestimonial].text}"
-                    </p>
-                    <div className="flex justify-center gap-1 mb-4">
-                      {Array.from({ length: testimonials[currentTestimonial].rating }).map((_, i) => (
-                        <Star key={i} className="h-4 w-4 fill-gold text-gold" />
-                      ))}
+            {testimonials.length > 0 ? (
+              <div className="max-w-3xl mx-auto relative">
+                <Card className="border-gold/20 bg-card overflow-hidden">
+                  <CardContent className="p-6 md:p-10 text-center">
+                    <Quote className="h-8 w-8 text-gold/40 mx-auto mb-4" />
+                    <div
+                      className={`transition-all duration-300 ease-in-out ${
+                        isTransitioning
+                          ? testimonialDirection === "right"
+                            ? "opacity-0 -translate-x-4"
+                            : "opacity-0 translate-x-4"
+                          : "opacity-100 translate-x-0"
+                      }`}
+                    >
+                      {(() => {
+                        const activeItem = testimonials[currentTestimonial % testimonials.length];
+                        return (
+                          <>
+                            <p className="text-foreground text-base md:text-lg leading-relaxed mb-6 italic">
+                              "{activeItem.review_text}"
+                            </p>
+                            <div className="flex justify-center gap-1 mb-4">
+                              {Array.from({ length: activeItem.rating || 5 }).map((_, i) => (
+                                <Star key={i} className="h-4 w-4 fill-gold text-gold" />
+                              ))}
+                            </div>
+                            <p className="font-heading font-semibold text-foreground">{activeItem.devotee_name}</p>
+                            <p className="text-sm text-muted-foreground flex items-center justify-center gap-1">
+                              <MapPin className="h-3 w-3" /> {activeItem.location || "Agra"}
+                            </p>
+                            {activeItem.admin_reply && (
+                              <p className="mt-4 mx-auto max-w-xl rounded-xl bg-primary/5 border border-primary/15 px-4 py-2 text-xs text-muted-foreground">
+                                <strong className="text-primary">Temple Response:</strong> {activeItem.admin_reply}
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
-                    <p className="font-heading font-semibold text-foreground">{testimonials[currentTestimonial].name}</p>
-                    <p className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                      <MapPin className="h-3 w-3" /> {testimonials[currentTestimonial].location}
-                    </p>
+                  </CardContent>
+                </Card>
+                {testimonials.length > 1 && (
+                  <div className="flex justify-center items-center gap-2 mt-4">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 rounded-full hover:bg-gold/10 hover:border-gold transition-colors"
+                      onClick={() => changeTestimonial("left")}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    {testimonials.map((_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => {
+                          if (i === currentTestimonial) return;
+                          setTestimonialDirection(i > currentTestimonial ? "right" : "left");
+                          setIsTransitioning(true);
+                          setTimeout(() => {
+                            setCurrentTestimonial(i);
+                            setIsTransitioning(false);
+                          }, 300);
+                        }}
+                        className={`h-2 rounded-full transition-all duration-300 ${
+                          i === currentTestimonial ? "bg-gold w-6" : "bg-muted-foreground/30 w-2 hover:bg-gold/50"
+                        }`}
+                      />
+                    ))}
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 rounded-full hover:bg-gold/10 hover:border-gold transition-colors"
+                      onClick={() => changeTestimonial("right")}
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
                   </div>
-                </CardContent>
-              </Card>
-              {/* Navigation */}
-              <div className="flex justify-center items-center gap-2 mt-4">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8 rounded-full hover:bg-gold/10 hover:border-gold transition-colors"
-                  onClick={() => changeTestimonial("left")}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                {testimonials.map((_, i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      if (i === currentTestimonial) return;
-                      setTestimonialDirection(i > currentTestimonial ? "right" : "left");
-                      setIsTransitioning(true);
-                      setTimeout(() => {
-                        setCurrentTestimonial(i);
-                        setIsTransitioning(false);
-                      }, 300);
-                    }}
-                    className={`h-2 rounded-full transition-all duration-300 ${
-                      i === currentTestimonial ? "bg-gold w-6" : "bg-muted-foreground/30 w-2 hover:bg-gold/50"
-                    }`}
-                  />
-                ))}
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8 rounded-full hover:bg-gold/10 hover:border-gold transition-colors"
-                  onClick={() => changeTestimonial("right")}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="max-w-2xl mx-auto">
+                <Card className="border-gold/20 bg-card text-center">
+                  <CardContent className="p-8 space-y-3">
+                    <Quote className="h-8 w-8 text-gold/40 mx-auto" />
+                    <p className="text-sm md:text-base text-muted-foreground">
+                      Completed a Puja or offered a Sacred Donation? Share your blessings &amp; experience from your devotee dashboard.
+                    </p>
+                    <Link to="/dashboard/bookings">
+                      <Button variant="outline" size="sm" className="border-primary/40 text-primary">
+                        Share Devotee Experience
+                      </Button>
+                    </Link>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
           </div>
         </section>
 

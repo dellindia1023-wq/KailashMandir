@@ -6,9 +6,11 @@ import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useVisitorCounter } from "@/hooks/useVisitorCounter";
 import { SOCIAL_LINKS } from "@/constants/seo";
+import { subscribeTempleUpdates } from "@/lib/newsletter";
 
 const Footer = forwardRef<HTMLElement>((_, ref) => {
   const [email, setEmail] = useState("");
+  const [subscribing, setSubscribing] = useState(false);
   const { t } = useLanguage();
   const { stats: visitorStats } = useVisitorCounter();
 
@@ -16,13 +18,29 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleSubscribe = () => {
-    if (!email || !email.includes("@")) {
+  const handleSubscribe = async () => {
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       toast.error("Please enter a valid email address");
       return;
     }
-    toast.success("Subscribed successfully! You'll receive temple updates. 🙏");
-    setEmail("");
+
+    setSubscribing(true);
+    try {
+      const res = await subscribeTempleUpdates(trimmed);
+      if (res.alreadySubscribed) {
+        toast.info("This email is already subscribed to Temple Updates! 🙏");
+      } else if (res.emailSent) {
+        toast.success("Subscribed! Confirmation email sent to your inbox. 🙏");
+      } else {
+        toast.success("Subscribed cleanly! You'll receive alerts when new temple notices are published. 🙏");
+      }
+      setEmail("");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not subscribe right now. Please try again.");
+    } finally {
+      setSubscribing(false);
+    }
   };
 
   const quickLinks = [
@@ -73,37 +91,20 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
             <p className="text-primary-foreground/70 text-sm mb-4">{t("footer.brandDesc")}</p>
 
             {/* UP Tourism Official Heritage Emblem (Logo Badge Only, No Link) */}
-            <div
-              role="img"
-              aria-label="UP Tourism Recognized Heritage Temple Emblem"
-              className="mb-4 inline-flex items-center gap-2.5 rounded-xl border border-gold/30 bg-primary-foreground/5 px-3 py-2"
-            >
-              <svg
-                viewBox="0 0 40 40"
-                className="h-8 w-8 shrink-0 text-gold"
-                aria-hidden="true"
-                fill="none"
-              >
-                <circle cx="20" cy="20" r="18.5" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.65" />
-                <path
-                  d="M20 6C20 6 12 13.5 12 20.5C12 24.9 15.6 28.5 20 28.5C24.4 28.5 28 24.9 28 20.5C28 13.5 20 6 20 6Z"
-                  fill="currentColor"
-                  fillOpacity="0.2"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
+            <div className="mb-4 inline-flex items-center gap-3 rounded-xl border border-gold/30 bg-primary-foreground/10 px-3 py-2">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/95 p-1 shadow-sm">
+                <img
+                  src="/images/up-tourism-logo.png"
+                  alt="UP Tourism Recognized Heritage Temple Emblem"
+                  className="h-full w-full object-contain"
+                  loading="lazy"
                 />
-                <path
-                  d="M14 29H26M16.5 32.5H23.5M20 12V24M16 18.5C18 17 22 17 24 18.5"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              </svg>
+              </div>
               <div className="leading-tight">
                 <span className="block text-[10px] uppercase tracking-[0.14em] text-gold-light font-semibold">
                   UP Tourism
                 </span>
-                <span className="block text-[11px] text-primary-foreground/80">
+                <span className="block text-[11px] text-primary-foreground/85">
                   Uttar Pradesh Heritage Site
                 </span>
               </div>
@@ -156,8 +157,12 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
                 onChange={(e) => setEmail(e.target.value)}
                 className="flex-1 min-w-0 px-4 py-2 rounded-lg bg-primary-foreground/10 border border-primary-foreground/20 text-sm placeholder:text-primary-foreground/50 focus:outline-none focus:border-gold text-primary-foreground w-full"
               />
-              <Button className="w-full sm:w-auto bg-gold hover:bg-gold-light text-accent-foreground px-4" onClick={handleSubscribe}>
-                {t("common.subscribe")}
+              <Button
+                className="w-full sm:w-auto bg-gold hover:bg-gold-light text-accent-foreground px-4"
+                onClick={() => void handleSubscribe()}
+                disabled={subscribing}
+              >
+                {subscribing ? "Saving..." : t("common.subscribe")}
               </Button>
             </div>
 

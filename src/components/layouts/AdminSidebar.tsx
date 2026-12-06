@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Calendar, BookOpen, Users, Heart,
-  Image, Megaphone, CalendarDays, ShieldCheck, Settings, Package, Crown, Shield, UserCircle, BarChart3, Edit3, BookMarked, HelpCircle, Clock, Info, Flag, Ticket, CalendarClock, HandHeart
+  Image, Megaphone, CalendarDays, ShieldCheck, Settings, Package, Crown, Shield, UserCircle, BarChart3, Edit3, BookMarked, HelpCircle, Clock, Info, Flag, Ticket, CalendarClock, HandHeart, MessageSquareQuote, Share2
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import {
@@ -38,6 +38,8 @@ const contentNav = [
   { title: "Knowledge Hub", url: "/admin/knowledge-hub", icon: HelpCircle },
   { title: "Events", url: "/admin/events", icon: CalendarDays },
   { title: "Notices", url: "/admin/notices", icon: Megaphone },
+  { title: "Voices of Devotion", url: "/admin/testimonials", icon: MessageSquareQuote },
+  { title: "Social Hub", url: "/admin/social", icon: Share2 },
   { title: "Gallery", url: "/admin/gallery", icon: Image },
 ];
 

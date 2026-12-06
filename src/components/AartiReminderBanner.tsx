@@ -134,7 +134,7 @@ const AartiReminderBanner = () => {
   const showNotifPrompt = notifPermission === "default";
 
   return (
-    <div className="fixed bottom-6 left-4 right-4 md:left-auto md:right-6 md:max-w-sm z-50 animate-fade-in">
+    <div className="fixed bottom-[5.25rem] left-3 right-20 md:bottom-6 md:left-auto md:right-24 md:max-w-sm z-40 animate-fade-in">
       <div className="relative overflow-hidden rounded-xl border border-primary/30 bg-card shadow-lg shadow-primary/10">
         <div className="absolute inset-0 animate-shimmer pointer-events-none" />
 

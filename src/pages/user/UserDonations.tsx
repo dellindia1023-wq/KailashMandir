@@ -7,7 +7,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { generateReceipt } from "@/lib/generateReceipt";
-import { CreditCard, Calendar, IndianRupee, Heart, ArrowRight, Loader2, Download } from "lucide-react";
+import { CreditCard, Calendar, IndianRupee, Heart, ArrowRight, Loader2, Download, MessageSquarePlus } from "lucide-react";
+import { DevoteeExperienceDialog } from "@/components/DevoteeExperienceDialog";
+import { fetchUserTestimonials } from "@/lib/devoteeTestimonials";
 
 interface Donation {
   id: string; amount: number; tier: string; status: string; created_at: string; transaction_id: string | null; payment_method: string | null;
@@ -17,11 +19,23 @@ const UserDonations = () => {
   const { user } = useAuth();
   const [donations, setDonations] = useState<Donation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reviewDonation, setReviewDonation] = useState<Donation | null>(null);
+  const [reviewedDonationIds, setReviewedDonationIds] = useState<Set<string>>(new Set());
+
+  const loadDonations = async () => {
+    if (!user) return;
+    const [donRes, userReviews] = await Promise.all([
+      supabase.from("donations").select("id, amount, tier, status, transaction_id, payment_method, created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
+      fetchUserTestimonials(user.id).catch(() => []),
+    ]);
+    setDonations(donRes.data || []);
+    setReviewedDonationIds(new Set(userReviews.map((r) => r.donation_id).filter(Boolean) as string[]));
+    setLoading(false);
+  };
 
   useEffect(() => {
-    if (!user) return;
-    supabase.from("donations").select("id, amount, tier, status, transaction_id, payment_method, created_at").eq("user_id", user.id).order("created_at", { ascending: false })
-      .then(({ data }) => { setDonations(data || []); setLoading(false); });
+    void loadDonations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const formatDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -94,12 +108,28 @@ const UserDonations = () => {
                   <Badge className={getTierColor(donation.tier)}>{capitalize(donation.tier)}</Badge>
                   <Badge className={getStatusColor(donation.status)}>{capitalize(donation.status)}</Badge>
                   {donation.status === "completed" && (
-                    <Button variant="ghost" size="sm" className="text-xs" onClick={async () => await generateReceipt({
-                      type: "donation", id: donation.id, name: `${capitalize(donation.tier)} Donation`, date: formatDate(donation.created_at), amount: donation.amount,
-                      details: { Tier: capitalize(donation.tier), "Transaction ID": donation.transaction_id || "—", "Payment Method": donation.payment_method || "—", Date: formatDate(donation.created_at) },
-                    })}>
-                      <Download className="h-3 w-3 mr-1" /> Receipt
-                    </Button>
+                    <div className="flex flex-wrap gap-1.5 justify-end">
+                      <Button variant="ghost" size="sm" className="text-xs" onClick={async () => await generateReceipt({
+                        type: "donation", id: donation.id, name: `${capitalize(donation.tier)} Donation`, date: formatDate(donation.created_at), amount: donation.amount,
+                        details: { Tier: capitalize(donation.tier), "Transaction ID": donation.transaction_id || "—", "Payment Method": donation.payment_method || "—", Date: formatDate(donation.created_at) },
+                      })}>
+                        <Download className="h-3 w-3 mr-1" /> Receipt
+                      </Button>
+                      {reviewedDonationIds.has(donation.id) ? (
+                        <Badge variant="outline" className="text-[11px] text-emerald-700 border-emerald-400">
+                          Experience Shared ✓
+                        </Badge>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs border-gold/50 text-primary hover:bg-gold/10"
+                          onClick={() => setReviewDonation(donation)}
+                        >
+                          <MessageSquarePlus className="h-3 w-3 mr-1" /> Share Experience
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -111,6 +141,15 @@ const UserDonations = () => {
       <div className="text-center pt-2">
         <Link to="/#donate"><Button variant="outline" className="border-primary/30 text-primary hover:bg-primary/5"><Heart className="h-4 w-4 mr-2" />Make Another Donation</Button></Link>
       </div>
+
+      <DevoteeExperienceDialog
+        open={!!reviewDonation}
+        onOpenChange={(open) => !open && setReviewDonation(null)}
+        sourceType="donation"
+        donationId={reviewDonation?.id || null}
+        contextLabel={reviewDonation ? `${capitalize(reviewDonation.tier)} Donation (₹${reviewDonation.amount})` : undefined}
+        onSubmitted={() => void loadDonations()}
+      />
     </div>
   );
 };

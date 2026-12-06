@@ -12,6 +12,10 @@ export interface TempleServiceOffering {
   price: number;
   duration_or_schedule: string | null;
   badge: string | null;
+  tour_itinerary?: string | null;
+  guide_included?: boolean;
+  guide_name?: string | null;
+  pickup_point?: string | null;
   is_active: boolean;
   sort_order: number;
   storage_source?: "temple_service_offerings" | "campaigns";
@@ -111,6 +115,10 @@ function hydrateOfferingFromCampaign(row: any): TempleServiceOffering {
     price: Number(c.price ?? 0),
     duration_or_schedule: c.duration_or_schedule ?? null,
     badge: c.badge ?? null,
+    tour_itinerary: c.tour_itinerary ?? null,
+    guide_included: c.guide_included ?? true,
+    guide_name: c.guide_name ?? null,
+    pickup_point: c.pickup_point ?? null,
     is_active: Boolean(row.is_active),
     sort_order: Number(c.sort_order ?? row.priority ?? 100),
     storage_source: "campaigns",
@@ -209,7 +217,7 @@ export async function saveServiceOffering(
     .limit(1);
 
   if (!probeError && offering.storage_source !== "campaigns") {
-    const payload = {
+    const basePayload = {
       service_type: offering.service_type,
       title: offering.title.trim(),
       description: offering.description?.trim() || null,
@@ -221,17 +229,26 @@ export async function saveServiceOffering(
       updated_by: userId || null,
       updated_at: new Date().toISOString(),
     };
+    const extendedPayload = {
+      ...basePayload,
+      tour_itinerary: offering.tour_itinerary?.trim() || null,
+      guide_included: offering.guide_included ?? true,
+      guide_name: offering.guide_name?.trim() || null,
+      pickup_point: offering.pickup_point?.trim() || null,
+    };
 
-    if (offering.id) {
-      const { error } = await (supabase.from("temple_service_offerings" as any) as any)
-        .update(payload)
-        .eq("id", offering.id);
-      if (error) throw error;
-    } else {
-      const { error } = await (supabase.from("temple_service_offerings" as any) as any)
-        .insert({ ...payload, created_by: userId || null });
-      if (error) throw error;
+    const runSave = async (payloadToSave: Record<string, any>) => {
+      if (offering.id) {
+        return (supabase.from("temple_service_offerings" as any) as any).update(payloadToSave).eq("id", offering.id);
+      }
+      return (supabase.from("temple_service_offerings" as any) as any).insert({ ...payloadToSave, created_by: userId || null });
+    };
+
+    let { error } = await runSave(extendedPayload);
+    if (error && (error.code === "42703" || String(error.message || "").includes("column"))) {
+      ({ error } = await runSave(basePayload));
     }
+    if (error) throw error;
     return;
   }
 
@@ -255,6 +272,10 @@ export async function saveServiceOffering(
       price: Math.max(0, Number(offering.price || 0)),
       duration_or_schedule: offering.duration_or_schedule?.trim() || null,
       badge: offering.badge?.trim() || null,
+      tour_itinerary: offering.tour_itinerary?.trim() || null,
+      guide_included: offering.guide_included ?? true,
+      guide_name: offering.guide_name?.trim() || null,
+      pickup_point: offering.pickup_point?.trim() || null,
       sort_order: Number(offering.sort_order ?? 100),
     },
     ctas: [],
@@ -841,4 +862,243 @@ export async function verifyVolunteerCardByCode(rawCode: string): Promise<Volunt
     signatory_name: settings.signatory_name,
     signatory_title: settings.signatory_title,
   };
+}
+
+export const TOUR_GATEWAY_FEE_PERCENT = 2.5;
+
+export function calculateTourPaymentBreakdown(basePackageAmount: number): {
+  basePackageAmount: number;
+  gatewayChargePercent: number;
+  gatewayChargeAmount: number;
+  totalPayableAmount: number;
+} {
+  const safeBase = Math.max(0, Math.round(Number(basePackageAmount || 0) * 100) / 100);
+  const gatewayChargeAmount = Math.round(safeBase * (TOUR_GATEWAY_FEE_PERCENT / 100) * 100) / 100;
+  const totalPayableAmount = Math.round((safeBase + gatewayChargeAmount) * 100) / 100;
+  return {
+    basePackageAmount: safeBase,
+    gatewayChargePercent: TOUR_GATEWAY_FEE_PERCENT,
+    gatewayChargeAmount,
+    totalPayableAmount,
+  };
+}
+
+export async function bookTourPackageWithRazorpay(params: {
+  offeringId?: string | null;
+  offeringTitle: string;
+  baseAmount: number;
+  requestPayload: Omit<TempleServiceRequest, "id" | "status" | "created_at" | "storage_source">;
+}): Promise<{ id: string; paymentId: string; totalPayable: number }> {
+  const { loadRazorpayScript } = await import("@/lib/razorpay");
+  const loaded = await loadRazorpayScript();
+  if (!loaded || typeof window === "undefined" || !(window as any).Razorpay) {
+    throw new Error("Razorpay payment gateway failed to load. Please check your connection.");
+  }
+
+  const breakdown = calculateTourPaymentBreakdown(params.baseAmount);
+  let orderData: any = null;
+  let orderMode: "tour_edge" | "vercel_api" | "donation_edge" = "vercel_api";
+
+  // 1. Primary: Dedicated tour-order Supabase Edge Function (if deployed)
+  try {
+    const { data, error } = await supabase.functions.invoke("create-tour-order", {
+      body: {
+        offeringId: params.offeringId || null,
+        offeringTitle: params.offeringTitle,
+        baseAmount: params.baseAmount,
+        serviceType: params.requestPayload.service_type,
+      },
+    });
+    if (!error && data?.orderId && data?.keyId) {
+      orderData = data;
+      orderMode = "tour_edge";
+    }
+  } catch {
+    // Fall through cleanly
+  }
+
+  // 2. Secondary: Vercel serverless API route (works in deployed/Vercel preview environments)
+  if (!orderData && !window.location.hostname.includes("vitest")) {
+    try {
+      const resp = await fetch("/api/tour-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          offeringId: params.offeringId || null,
+          offeringTitle: params.offeringTitle,
+          baseAmount: params.baseAmount,
+          serviceType: params.requestPayload.service_type,
+        }),
+      });
+      const ct = resp.headers.get("content-type") || "";
+      if (resp.ok && ct.includes("application/json")) {
+        const json = await resp.json();
+        if (json?.orderId && json?.keyId) {
+          orderData = json;
+          orderMode = "vercel_api";
+        }
+      }
+    } catch {
+      // Fall through cleanly to deployed donation Razorpay Edge Function
+    }
+  }
+
+  // 3. Tertiary: Live deployed create-donation-order Edge Function (works immediately on localhost & production for signed-in devotees)
+  if (!orderData) {
+    const authObj = supabase.auth as any;
+    const sessionRes = typeof authObj?.getSession === "function" ? await authObj.getSession() : { data: { session: null } };
+    if (!sessionRes?.data?.session?.access_token) {
+      throw new Error("Please sign in with your account to pay online via Razorpay.");
+    }
+
+    const integerTotal = Math.max(1, Math.round(breakdown.totalPayableAmount));
+    const { data: donData, error: donErr } = await supabase.functions.invoke("create-donation-order", {
+      body: {
+        amount: integerTotal,
+        tier: "custom",
+      },
+    });
+
+    if (donErr || !donData?.orderId || !donData?.keyId) {
+      throw new Error(
+        donData?.error ||
+          donErr?.message ||
+          "Could not initialize Razorpay order. Please ensure Razorpay keys are configured."
+      );
+    }
+
+    orderData = {
+      ...donData,
+      totalPayable: integerTotal,
+    };
+    orderMode = "donation_edge";
+  }
+
+  if (!orderData?.orderId || !orderData?.keyId) {
+    throw new Error("Unable to create Razorpay order for payment.");
+  }
+
+  const RazorpayCtor = (window as any).Razorpay;
+  const resolvedTotalPayable = Number(orderData.totalPayable ?? breakdown.totalPayableAmount);
+  const serviceLabel =
+    params.requestPayload.service_type === "prasad_delivery"
+      ? `${params.offeringTitle} — Sacred Prasad`
+      : `${params.offeringTitle} (incl. 2.5% gateway fee)`;
+
+  return new Promise<{ id: string; paymentId: string; totalPayable: number }>((resolve, reject) => {
+    const rzp = new RazorpayCtor({
+      key: orderData.keyId,
+      order_id: orderData.orderId,
+      amount: orderData.amount,
+      currency: orderData.currency || "INR",
+      name: "Kailash Mahadev Mandir, Agra",
+      description: serviceLabel,
+      prefill: {
+        name: params.requestPayload.full_name,
+        email: params.requestPayload.email || undefined,
+        contact: params.requestPayload.phone,
+      },
+      theme: {
+        color: "#ea580c",
+      },
+      handler: async (response: any) => {
+        try {
+          const paymentDetails = {
+            ...(params.requestPayload.details || {}),
+            payment_status: "paid",
+            razorpay_order_id: response.razorpay_order_id || orderData.orderId,
+            razorpay_payment_id: response.razorpay_payment_id,
+            base_package_amount: breakdown.basePackageAmount,
+            gateway_charge_percent: breakdown.gatewayChargePercent,
+            gateway_charge_amount: breakdown.gatewayChargeAmount,
+            total_paid_amount: resolvedTotalPayable,
+            ...(params.requestPayload.service_type === "temple_tour" ? { guide_city: "Agra" } : {}),
+          };
+
+          const verifyBody = {
+            razorpayOrderId: response.razorpay_order_id || orderData.orderId,
+            razorpayPaymentId: response.razorpay_payment_id,
+            razorpaySignature: response.razorpay_signature,
+            requestPayload: {
+              ...params.requestPayload,
+              details: paymentDetails,
+            },
+          };
+
+          if (orderMode === "tour_edge") {
+            const { data: vData, error: vErr } = await supabase.functions.invoke("verify-tour-payment", {
+              body: verifyBody,
+            });
+            if (vErr || !vData?.verified) {
+              throw new Error(vErr?.message || "Payment signature verification failed");
+            }
+            resolve({
+              id: vData.requestId,
+              paymentId: response.razorpay_payment_id,
+              totalPayable: resolvedTotalPayable,
+            });
+            return;
+          }
+
+          if (orderMode === "donation_edge") {
+            const { data: vDonData, error: vDonErr } = await supabase.functions.invoke(
+              "verify-donation-payment",
+              {
+                body: {
+                  donationId: orderData.donationId,
+                  razorpayOrderId: response.razorpay_order_id || orderData.orderId,
+                  razorpayPaymentId: response.razorpay_payment_id,
+                  razorpaySignature: response.razorpay_signature,
+                },
+              }
+            );
+            if (vDonErr || !vDonData?.success) {
+              throw new Error(vDonData?.error || vDonErr?.message || "Payment verification failed");
+            }
+
+            const savedRequest = await submitServiceRequest({
+              ...params.requestPayload,
+              details: {
+                ...paymentDetails,
+                donation_ref_id: orderData.donationId,
+              },
+            });
+
+            resolve({
+              id: savedRequest.id,
+              paymentId: response.razorpay_payment_id,
+              totalPayable: resolvedTotalPayable,
+            });
+            return;
+          }
+
+          const vResp = await fetch("/api/tour-verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(verifyBody),
+          });
+          const vJson = await vResp.json();
+          if (!vResp.ok || !vJson?.verified) {
+            throw new Error(vJson?.error || "Payment verification failed");
+          }
+          resolve({
+            id: vJson.requestId,
+            paymentId: response.razorpay_payment_id,
+            totalPayable: resolvedTotalPayable,
+          });
+        } catch (err) {
+          reject(err);
+        }
+      },
+      modal: {
+        ondismiss: () => reject(new Error("Payment was cancelled")),
+      },
+    });
+    if (typeof rzp.on === "function") {
+      rzp.on("payment.failed", (resp: any) => {
+        reject(new Error(resp?.error?.description || "Payment failed. Please try again."));
+      });
+    }
+    rzp.open();
+  });
 }

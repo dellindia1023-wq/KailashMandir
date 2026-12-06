@@ -30,6 +30,8 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  bookTourPackageWithRazorpay,
+  calculateTourPaymentBreakdown,
   DEFAULT_VOLUNTEER_CARD_SETTINGS,
   fetchServiceOfferings,
   fetchUserVolunteerApplications,
@@ -266,7 +268,7 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
             ? "Guided Temple Darshan Tour"
             : "Temple Seva Volunteer");
 
-      const result = await submitServiceRequest({
+      const baseReq = {
         service_type: serviceType,
         offering_id: selectedOffering?.id || null,
         offering_title: offeringTitle,
@@ -277,8 +279,47 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
         preferred_date: serviceType === "prasad_delivery" ? null : preferredDate,
         preferred_time: serviceType === "temple_tour" ? preferredTime : null,
         photo_url: serviceType === "volunteer" ? volunteerPhotoUrl.trim() || null : null,
-        details,
-      });
+        details: {
+          ...details,
+          ...(serviceType === "temple_tour"
+            ? {
+                guide_included: selectedOffering?.guide_included ?? true,
+                guide_name: selectedOffering?.guide_name || "Agra Certified Temple Guide",
+                pickup_point: selectedOffering?.pickup_point || "Kailash Mahadev Temple Gate, Sikandra, Agra",
+              }
+            : {}),
+        },
+      };
+
+      const parsedQty = Math.max(1, Number(quantity || 1));
+      const basePaidAmount =
+        serviceType === "temple_tour"
+          ? Number(selectedOffering?.price || 0)
+          : serviceType === "prasad_delivery"
+            ? Number(selectedOffering?.price || 0) * parsedQty
+            : 0;
+
+      if ((serviceType === "temple_tour" || serviceType === "prasad_delivery") && basePaidAmount > 0) {
+        const payRes = await bookTourPackageWithRazorpay({
+          offeringId: selectedOffering?.id || null,
+          offeringTitle,
+          baseAmount: basePaidAmount,
+          requestPayload: baseReq,
+        });
+        setSubmittedRef({
+          id: `${payRes.id} (Paid ₹${payRes.totalPayable.toLocaleString("en-IN")} · Ref: ${payRes.paymentId})`,
+          title: offeringTitle,
+        });
+        toast.success(
+          serviceType === "prasad_delivery"
+            ? "Sacred Prasad order placed & payment confirmed! 🙏"
+            : "Tour Package booked & payment confirmed! Agra Guide details attached. 🙏"
+        );
+        setNotes("");
+        return;
+      }
+
+      const result = await submitServiceRequest(baseReq);
 
       setSubmittedRef({ id: result.id, title: offeringTitle });
       toast.success("Your request has been saved cleanly with Kailash Mahadev Temple! 🙏");
@@ -389,6 +430,23 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
                           </div>
                           {item.description && (
                             <p className="text-xs text-muted-foreground mt-2">{item.description}</p>
+                          )}
+                          {serviceType === "temple_tour" && item.tour_itinerary && (
+                            <p className="text-[11px] text-foreground/80 mt-2 bg-muted/60 rounded-md px-2 py-1">
+                              <strong>Agra Route:</strong> {item.tour_itinerary}
+                            </p>
+                          )}
+                          {serviceType === "temple_tour" && (
+                            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                              <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-700">
+                                Guide from Agra{item.guide_name ? `: ${item.guide_name}` : " Included"}
+                              </Badge>
+                              {item.pickup_point && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  Pickup: {item.pickup_point}
+                                </Badge>
+                              )}
+                            </div>
                           )}
                           {item.duration_or_schedule && (
                             <p className="text-[11px] text-primary/80 mt-2 font-medium">
@@ -728,6 +786,41 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
                         />
                       </div>
 
+                      {(serviceType === "temple_tour" || serviceType === "prasad_delivery") &&
+                        selectedOffering &&
+                        selectedOffering.price > 0 &&
+                        (() => {
+                          const qty = serviceType === "prasad_delivery" ? Math.max(1, Number(quantity || 1)) : 1;
+                          const baseAmount = Number(selectedOffering.price) * qty;
+                          const fee = calculateTourPaymentBreakdown(baseAmount);
+                          return (
+                            <div className="rounded-xl border border-gold/40 bg-gold/5 p-4 space-y-2 text-sm">
+                              {serviceType === "temple_tour" && (
+                                <div className="flex items-center justify-between text-xs text-emerald-700 font-medium">
+                                  <span>Certified Agra Local Guide Included</span>
+                                  <span>{selectedOffering.guide_name || "Assigned from Agra"}</span>
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">
+                                  {serviceType === "prasad_delivery"
+                                    ? `Prasad Offering (${qty} × ₹${Number(selectedOffering.price).toLocaleString("en-IN")})`
+                                    : "Package Price"}
+                                </span>
+                                <span className="font-medium">₹{fee.basePackageAmount.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">Payment Gateway Charge (2.5%)</span>
+                                <span className="font-medium">+ ₹{fee.gatewayChargeAmount.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="border-t border-gold/30 pt-2 flex items-center justify-between font-heading font-bold text-base text-primary">
+                                <span>Total Payable (Razorpay)</span>
+                                <span>₹{fee.totalPayableAmount.toLocaleString("en-IN")}</span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                       <Button
                         type="submit"
                         disabled={submitting}
@@ -735,7 +828,17 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
                         size="lg"
                       >
                         {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                        {meta.submitLabel}
+                        {(serviceType === "temple_tour" || serviceType === "prasad_delivery") &&
+                        selectedOffering &&
+                        selectedOffering.price > 0
+                          ? (() => {
+                              const qty = serviceType === "prasad_delivery" ? Math.max(1, Number(quantity || 1)) : 1;
+                              const payable = calculateTourPaymentBreakdown(Number(selectedOffering.price) * qty).totalPayableAmount;
+                              return serviceType === "prasad_delivery"
+                                ? `Order Prasad & Pay ₹${payable.toLocaleString("en-IN")}`
+                                : `Book Package & Pay ₹${payable.toLocaleString("en-IN")}`;
+                            })()
+                          : meta.submitLabel}
                       </Button>
                     </form>
                   )}

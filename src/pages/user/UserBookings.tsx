@@ -12,9 +12,11 @@ import { openRazorpayCheckout } from "@/lib/razorpay";
 import { toast } from "sonner";
 import { generateReceipt } from "@/lib/generateReceipt";
 import {
-  Calendar, Clock, ArrowRight, Loader2, Mail, CalendarClock, X, Download
+  Calendar, Clock, ArrowRight, Loader2, Mail, CalendarClock, X, Download, MessageSquarePlus
 } from "lucide-react";
 import { fetchCompletionForBooking, getCompletionWorkflowSummary, getVisibleCompletionMedia } from "@/lib/pujaCompletion";
+import { DevoteeExperienceDialog } from "@/components/DevoteeExperienceDialog";
+import { fetchUserTestimonials } from "@/lib/devoteeTestimonials";
 
 interface PujaBooking {
   id: string;
@@ -38,6 +40,8 @@ const UserBookings = () => {
   const [completionMap, setCompletionMap] = useState<Record<string, { record: any; media: any[] }>>({});
   const [rescheduleBooking, setRescheduleBooking] = useState<PujaBooking | null>(null);
   const [cancelBooking, setCancelBooking] = useState<PujaBooking | null>(null);
+  const [reviewBooking, setReviewBooking] = useState<PujaBooking | null>(null);
+  const [reviewedBookingIds, setReviewedBookingIds] = useState<Set<string>>(new Set());
   const { sendReminderEmail } = useBookingEmail();
 
   const fetchBookings = useCallback(async () => {
@@ -63,6 +67,8 @@ const UserBookings = () => {
     );
 
     setCompletionMap(Object.fromEntries(completionEntries));
+    const userReviews = await fetchUserTestimonials(user.id).catch(() => []);
+    setReviewedBookingIds(new Set(userReviews.map((r) => r.booking_id).filter(Boolean) as string[]));
     setLoading(false);
   }, [user]);
 
@@ -168,12 +174,30 @@ const UserBookings = () => {
                     <Badge className={paymentStatus.color}>{paymentStatus.label}</Badge>
                   </div>
                   {(booking.payment_status === "completed" || booking.payment_status === "paid") && (
-                    <Button variant="ghost" size="sm" className="text-xs" onClick={async () => await generateReceipt({
-                      type: "booking", id: booking.id, name: booking.pujas.name, date: formatDate(booking.booking_date), amount: booking.amount,
-                      details: { Devotee: booking.devotee_name, Gotra: booking.devotee_gotra || "—", Date: formatDate(booking.booking_date), Time: formatTime(booking.booking_time), Category: booking.pujas.category },
-                    })}>
-                      <Download className="h-3 w-3 mr-1" /> Receipt
-                    </Button>
+                    <div className="flex flex-wrap gap-2 justify-end">
+                      <Button variant="ghost" size="sm" className="text-xs" onClick={async () => await generateReceipt({
+                        type: "booking", id: booking.id, name: booking.pujas.name, date: formatDate(booking.booking_date), amount: booking.amount,
+                        details: { Devotee: booking.devotee_name, Gotra: booking.devotee_gotra || "—", Date: formatDate(booking.booking_date), Time: formatTime(booking.booking_time), Category: booking.pujas.category },
+                      })}>
+                        <Download className="h-3 w-3 mr-1" /> Receipt
+                      </Button>
+                      {(status.label === "Completed" || completionSummary.badgeLabel?.toLowerCase().includes("completed")) && (
+                        reviewedBookingIds.has(booking.id) ? (
+                          <Badge variant="outline" className="text-[11px] text-emerald-700 border-emerald-400">
+                            Experience Shared ✓
+                          </Badge>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs border-gold/50 text-primary hover:bg-gold/10"
+                            onClick={() => setReviewBooking(booking)}
+                          >
+                            <MessageSquarePlus className="h-3 w-3 mr-1" /> Share Experience
+                          </Button>
+                        )
+                      )}
+                    </div>
                   )}
                   {status.isUpcoming && (booking.payment_status === "completed" || booking.payment_status === "paid") && (
                     <div className="flex flex-wrap gap-2">
@@ -241,6 +265,15 @@ const UserBookings = () => {
 
       <RescheduleBookingDialog booking={rescheduleBooking} open={!!rescheduleBooking} onOpenChange={(open) => !open && setRescheduleBooking(null)} onSuccess={fetchBookings} />
       <CancelBookingDialog booking={cancelBooking} open={!!cancelBooking} onOpenChange={(open) => !open && setCancelBooking(null)} onSuccess={fetchBookings} />
+      <DevoteeExperienceDialog
+        open={!!reviewBooking}
+        onOpenChange={(open) => !open && setReviewBooking(null)}
+        sourceType="puja"
+        bookingId={reviewBooking?.id || null}
+        defaultName={reviewBooking?.devotee_name}
+        contextLabel={reviewBooking?.pujas?.name}
+        onSubmitted={fetchBookings}
+      />
     </div>
   );
 };

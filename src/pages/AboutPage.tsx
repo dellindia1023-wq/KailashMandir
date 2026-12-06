@@ -27,7 +27,13 @@ import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
-import { getVisibleAboutEntries, normalizeRitualItems } from "@/lib/aboutPageContent";
+import {
+  fetchExtendedAboutSections,
+  getVisibleAboutEntries,
+  normalizeRitualItems,
+  type NearbyAttractionEntry,
+  type ReligiousImportanceEntry,
+} from "@/lib/aboutPageContent";
 
 const AboutPage = () => {
   const { t } = useLanguage();
@@ -54,6 +60,8 @@ const AboutPage = () => {
   ];
 
   const [aboutData, setAboutData] = useState<any | null>(null);
+  const [religiousImportanceCms, setReligiousImportanceCms] = useState<ReligiousImportanceEntry[]>([]);
+  const [nearbyAttractionsCms, setNearbyAttractionsCms] = useState<NearbyAttractionEntry[]>([]);
   const ritualItems = normalizeRitualItems(aboutData?.rituals);
   const trustCommitteeEntries = getVisibleAboutEntries(aboutData?.trust_committee);
   const headPriestEntries = getVisibleAboutEntries(aboutData?.head_priests);
@@ -66,8 +74,11 @@ const AboutPage = () => {
         if (error && error.code !== "PGRST116") {
           console.warn("About settings are unavailable right now:", error.message || error);
         }
+        const ext = await fetchExtendedAboutSections(data ?? null);
         if (mounted) {
           setAboutData(data ?? null);
+          setReligiousImportanceCms(ext.religious_importance);
+          setNearbyAttractionsCms(ext.nearby_attractions);
         }
       } catch (err) {
         if (mounted) {
@@ -482,11 +493,22 @@ const AboutPage = () => {
             </h2>
             <p className="text-muted-foreground text-lg mb-8">{t("about.shivlingDesc")}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[t("about.shivlingBelief1"), t("about.shivlingBelief2"), t("about.shivlingBelief3"), t("about.shivlingBelief4")].map((belief, i) => (
+              {(religiousImportanceCms.length > 0
+                ? religiousImportanceCms
+                : [
+                    { title: t("about.shivlingBelief1"), desc: "" },
+                    { title: t("about.shivlingBelief2"), desc: "" },
+                    { title: t("about.shivlingBelief3"), desc: "" },
+                    { title: t("about.shivlingBelief4"), desc: "" },
+                  ]
+              ).map((belief, i) => (
                 <Card key={i} className="border-gold/10 hover:shadow-lg transition-all duration-300">
-                  <CardContent className="p-5 flex items-center gap-3">
-                    <span className="text-gold text-xl">🙏</span>
-                    <p className="text-foreground font-medium text-sm">{belief}</p>
+                  <CardContent className="p-5 flex items-start gap-3 text-left">
+                    <span className="text-gold text-xl shrink-0">🙏</span>
+                    <div>
+                      <p className="text-foreground font-semibold text-sm">{belief.title}</p>
+                      {belief.desc && <p className="text-xs text-muted-foreground mt-1">{belief.desc}</p>}
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -616,12 +638,23 @@ const AboutPage = () => {
                 {t("about.nearbyTitle")} <span className="text-gradient-sacred">{t("about.nearbyHighlight")}</span>
               </h2>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {nearbyPlaces.map((place, i) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+              {(nearbyAttractionsCms.length > 0
+                ? nearbyAttractionsCms
+                : nearbyPlaces.map((name) => ({ name, distance: "", desc: "" }))
+              ).map((place, i) => (
                 <Card key={i} className="text-center border-gold/10 hover:shadow-lg hover:-translate-y-1 transition-all duration-300">
-                  <CardContent className="p-5">
+                  <CardContent className="p-5 space-y-1.5">
                     <MapPin className="h-8 w-8 text-gold mx-auto mb-2" />
-                    <p className="font-medium text-foreground text-sm">{place}</p>
+                    <p className="font-medium text-foreground text-sm">{place.name}</p>
+                    {place.distance && (
+                      <Badge variant="outline" className="text-[10px]">
+                        {place.distance}
+                      </Badge>
+                    )}
+                    {place.desc && (
+                      <p className="text-xs text-muted-foreground">{place.desc}</p>
+                    )}
                   </CardContent>
                 </Card>
               ))}

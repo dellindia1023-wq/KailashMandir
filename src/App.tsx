@@ -78,6 +78,8 @@ const AdminBlogsPage = lazy(() => import("./pages/admin/AdminBlogsPage"));
 const AdminKnowledgeHubPage = lazy(() => import("./pages/admin/AdminKnowledgeHubPage"));
 const AdminAboutPage = lazy(() => import("./pages/admin/AdminAboutPage"));
 const AdminDarshanSchedule = lazy(() => import("./pages/admin/AdminDarshanSchedule"));
+const AdminTestimonials = lazy(() => import("./pages/admin/AdminTestimonials"));
+const AdminSocial = lazy(() => import("./pages/admin/AdminSocial"));
 
 // Lazy-loaded blog and knowledge hub pages
 const BlogPage = lazy(() => import("./pages/BlogPage"));
@@ -180,6 +182,8 @@ const routeDefinitions: RouteObject[] = [
       { path: "blogs", element: <AdminBlogsPage /> },
       { path: "knowledge-hub", element: <AdminKnowledgeHubPage /> },
       { path: "about", element: <AdminAboutPage /> },
+      { path: "testimonials", element: <AdminTestimonials /> },
+      { path: "social", element: <AdminSocial /> },
       { path: "users", element: <AdminUsers /> },
       { path: "inventory", element: <AdminInventory /> },
       { path: "settings", element: <AdminSettings /> },

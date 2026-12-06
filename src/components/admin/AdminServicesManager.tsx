@@ -62,6 +62,9 @@ export const AdminServicesManager = () => {
   const [newPrice, setNewPrice] = useState("0");
   const [newSchedule, setNewSchedule] = useState("");
   const [newBadge, setNewBadge] = useState("");
+  const [newItinerary, setNewItinerary] = useState("");
+  const [newGuideName, setNewGuideName] = useState("Verified Agra Heritage Guide");
+  const [newPickupPoint, setNewPickupPoint] = useState("Kailash Mahadev Temple Gate, Sikandra, Agra");
   const [savingOffering, setSavingOffering] = useState(false);
 
   // Volunteer ID Card settings & per-volunteer manager modal
@@ -214,6 +217,14 @@ export const AdminServicesManager = () => {
           price: Number(newPrice || 0),
           duration_or_schedule: newSchedule.trim() || null,
           badge: newBadge.trim() || null,
+          ...(newType === "temple_tour"
+            ? {
+                tour_itinerary: newItinerary.trim() || null,
+                guide_included: true,
+                guide_name: newGuideName.trim() || "Verified Agra Guide",
+                pickup_point: newPickupPoint.trim() || "Sikandra, Agra",
+              }
+            : {}),
           is_active: true,
           sort_order: offerings.length + 1,
         },
@@ -225,6 +236,7 @@ export const AdminServicesManager = () => {
       setNewPrice("0");
       setNewSchedule("");
       setNewBadge("");
+      setNewItinerary("");
       await loadData();
     } catch (err: any) {
       toast.error(err?.message || "Failed to save offering");
@@ -461,6 +473,40 @@ export const AdminServicesManager = () => {
                     placeholder="Brief details shown to devotees"
                   />
                 </div>
+                {newType === "temple_tour" && (
+                  <div className="rounded-xl border border-gold/30 bg-gold/5 p-4 space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                      Agra Temple Tour Package Details (2.5% Razorpay Gateway Charge Auto-Applied)
+                    </p>
+                    <div>
+                      <Label>Agra Temples / Places Itinerary</Label>
+                      <Textarea
+                        rows={2}
+                        value={newItinerary}
+                        onChange={(e) => setNewItinerary(e.target.value)}
+                        placeholder="e.g. Kailash Mahadev Twin Shivling -> Mankameshwar Mandir -> Balkeshwar Mandir -> Yamuna Aarti"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <Label>Agra Local Guide Name / Note</Label>
+                        <Input
+                          value={newGuideName}
+                          onChange={(e) => setNewGuideName(e.target.value)}
+                          placeholder="Verified Agra Heritage Guide"
+                        />
+                      </div>
+                      <div>
+                        <Label>Agra Pickup / Meeting Point</Label>
+                        <Input
+                          value={newPickupPoint}
+                          onChange={(e) => setNewPickupPoint(e.target.value)}
+                          placeholder="Sikandra / Agra Cantt / Temple Gate"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <Button type="submit" disabled={savingOffering} className="bg-gradient-saffron text-primary-foreground">
                   {savingOffering ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
                   Add Offering

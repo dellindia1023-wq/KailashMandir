@@ -29,6 +29,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { generateKundliPdf } from "@/lib/generateKundliPdf";
+import ProfileCompletionCard from "@/components/ProfileCompletionCard";
+import type { OfficialSocialFollowState } from "@/lib/socialFeed";
 
 interface SavedKundli {
   id: string;
@@ -46,6 +48,7 @@ interface Profile {
   full_name: string | null;
   phone: string | null;
   avatar_url: string | null;
+  official_socials_followed?: OfficialSocialFollowState | null;
 }
 
 const UserDashboardHome = () => {
@@ -62,7 +65,7 @@ const UserDashboardHome = () => {
     setLoading(true);
     try {
       const [profileRes, bookingsRes, favoritesRes, donationsRes, kundlisRes] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, phone, avatar_url").eq("user_id", user.id).maybeSingle(),
+        supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle(),
         supabase.from("puja_bookings").select("id", { count: "exact", head: true }).eq("user_id", user.id),
         supabase.from("favorite_pujas").select("id", { count: "exact", head: true }).eq("user_id", user.id),
         supabase.from("donations").select("amount").eq("user_id", user.id),
@@ -131,6 +134,21 @@ const UserDashboardHome = () => {
           Edit Profile
         </Button>
       </div>
+
+      {/* Persistent Profile Completion & Official Social Follow Nudge */}
+      {user && (
+        <ProfileCompletionCard
+          userId={user.id}
+          profile={profile}
+          fallbackSocials={user.user_metadata?.official_socials_followed}
+          onEditProfileClick={() => setEditProfileOpen(true)}
+          onUpdated={(nextSocials) =>
+            setProfile((curr) =>
+              curr ? { ...curr, official_socials_followed: nextSocials } : curr
+            )
+          }
+        />
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

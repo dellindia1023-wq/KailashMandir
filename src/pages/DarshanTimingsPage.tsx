@@ -11,50 +11,89 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useAartiTimings, formatTime } from "@/hooks/useAartiTimings";
+import { BASE_URL, TEMPLE_GEO } from "@/constants/seo";
 
 const DarshanTimingsPage = () => {
   const revealContent = useScrollReveal();
   const revealCta = useScrollReveal();
+  const { data: aartiTimings = [] } = useAartiTimings(true);
+
+  const scheduleSummary = aartiTimings
+    .map((a) => `${a.name}: ${formatTime(a.start_time)} – ${formatTime(a.end_time)}`)
+    .join(" | ");
+
+  const firstStart = aartiTimings[0]?.start_time?.slice(0, 5) || "05:00";
+  const lastEnd = aartiTimings[aartiTimings.length - 1]?.end_time?.slice(0, 5) || "21:30";
 
   return (
     <div className="min-h-screen bg-background">
       <SEOHead
-        title="Kailash Mandir Agra Timings | Darshan & Aarti Schedule"
-        description="Kailash mandir agra darshan timings and aarti schedule — Mangla Aarti, Sandhya Aarti, Shayan Aarti. Plan your visit to Kailash Mandir (Kailash Mahadev Temple) in Sikandra, Agra."
+        title="Kailash Mandir Agra Timings | Daily Darshan & Aarti Schedule"
+        description={
+          scheduleSummary
+            ? `Live daily Darshan & Aarti timings at Kailash Mahadev Temple, Sikandra, Agra: ${scheduleSummary}.`
+            : "Kailash mandir agra darshan timings and aarti schedule — Mangla Aarti, Shringar Aarti, Sandhya Aarti, Shayan Aarti in Sikandra, Agra."
+        }
         canonical="/darshan-timings"
         breadcrumbLabel="Darshan Timings"
-        jsonLd={{
-          "@context": "https://schema.org",
-          "@type": "HinduTemple",
-          "name": "Kailash Mahadev Temple – Darshan & Aarti Schedule",
-          "description": "Daily darshan and aarti schedule at Kailash Mahadev Temple Agra including Mangla Aarti, Shringar, Bhog Aarti, and Sandhya Aarti timings.",
-          "url": "https://kailashmahadev.in/darshan-timings",
-          "address": {
-            "@type": "PostalAddress",
-            "streetAddress": "Sikandra",
-            "addressLocality": "Agra",
-            "addressRegion": "Uttar Pradesh",
-            "addressCountry": "IN"
-          },
-          "openingHoursSpecification": [
-            {
-              "@type": "OpeningHoursSpecification",
-              "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
-              "opens": "05:00",
-              "closes": "12:00",
-              "description": "Morning Darshan – Mangla Aarti to Bhog Aarti"
+        jsonLd={[
+          {
+            "@context": "https://schema.org",
+            "@type": "HinduTemple",
+            name: "Kailash Mahadev Temple – Darshan & Aarti Schedule",
+            description:
+              "Daily darshan and aarti schedule at Kailash Mahadev Temple, Sikandra, Agra.",
+            url: `${BASE_URL}/darshan-timings`,
+            address: {
+              "@type": "PostalAddress",
+              streetAddress: "Kailash Gate, Sikandra",
+              addressLocality: "Agra",
+              addressRegion: "Uttar Pradesh",
+              postalCode: "282007",
+              addressCountry: "IN",
             },
-            {
-              "@type": "OpeningHoursSpecification",
-              "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
-              "opens": "16:00",
-              "closes": "21:00",
-              "description": "Evening Darshan – Sandhya Aarti to Shayan Aarti"
-            }
-          ],
-          "isAccessibleForFree": true,
-          "publicAccess": true
-        }}
+            geo: {
+              "@type": "GeoCoordinates",
+              latitude: TEMPLE_GEO.latitude,
+              longitude: TEMPLE_GEO.longitude,
+            },
+            openingHoursSpecification: [
+              {
+                "@type": "OpeningHoursSpecification",
+                dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+                opens: firstStart,
+                closes: lastEnd,
+              },
+            ],
+            isAccessibleForFree: true,
+            publicAccess: true,
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: [
+              {
+                "@type": "Question",
+                name: "What are the daily darshan and aarti timings at Kailash Mahadev Temple Agra?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text:
+                    scheduleSummary ||
+                    "Kailash Mahadev Temple Agra opens daily for Mangla Aarti, Shringar Aarti, Bhog Aarti, Sandhya Aarti, and Shayan Aarti.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Where is Kailash Mahadev Mandir located in Agra?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Kailash Mahadev Mandir is situated on the Yamuna river bank near Kailash Gate, Sikandra, Agra, Uttar Pradesh 282007.",
+                },
+              },
+            ],
+          },
+        ]}
       />
       <Header />
       <main>
@@ -62,11 +101,11 @@ const DarshanTimingsPage = () => {
           image={sanctumOverview}
           title="Darshan & Aarti"
           highlight="Timings"
-          subtitle="Plan your sacred visit with daily darshan and morning-evening aarti schedule."
+          subtitle="Plan your sacred visit with live temple-managed daily darshan and aarti schedules."
           mantra="मंगल आरती · संध्या दर्शन"
           badge={
             <Badge className="bg-primary/20 text-gold-light border-gold/30 text-xs px-3 py-1 font-medium">
-              दैनिक दर्शन समय · Daily Schedule
+              दैनिक दर्शन समय · Live Daily Schedule
             </Badge>
           }
         />

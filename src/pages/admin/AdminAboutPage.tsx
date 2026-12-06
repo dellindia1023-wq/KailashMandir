@@ -7,7 +7,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2, ImagePlus, Sparkles, Shield, Crown } from "lucide-react";
+import { Loader2, Plus, Trash2, ImagePlus, Sparkles, Shield, Crown, Clock, MapPin, BookOpen } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import {
+  fetchExtendedAboutSections,
+  getDefaultNearbyAttractions,
+  getDefaultReligiousImportance,
+  getDefaultRituals,
+  normalizeNearbyAttractions,
+  normalizeReligiousImportance,
+  saveExtendedAboutSections,
+  type NearbyAttractionEntry,
+  type ReligiousImportanceEntry,
+  type RitualEntry,
+} from "@/lib/aboutPageContent";
 
 interface PersonEntry {
   name: string;
@@ -34,6 +47,9 @@ export default function AdminAboutPage() {
   const [form, setForm] = useState<any>({});
   const [trustCommittee, setTrustCommittee] = useState<PersonEntry[]>([]);
   const [headPriests, setHeadPriests] = useState<PersonEntry[]>([]);
+  const [rituals, setRituals] = useState<RitualEntry[]>([]);
+  const [religiousImportance, setReligiousImportance] = useState<ReligiousImportanceEntry[]>([]);
+  const [nearbyAttractions, setNearbyAttractions] = useState<NearbyAttractionEntry[]>([]);
 
   useEffect(() => {
     fetchAbout();
@@ -44,16 +60,33 @@ export default function AdminAboutPage() {
       setLoading(true);
       const { data, error } = await supabase.from("about_settings").select("*").maybeSingle();
       if (error && error.code !== "PGRST116") throw error;
+      const ext = await fetchExtendedAboutSections(data ?? null);
       if (data) {
         setForm(data);
         setTrustCommittee(normalizePersonEntries(data.trust_committee));
         setHeadPriests(normalizePersonEntries(data.head_priests));
+        const rawRituals = Array.isArray(data.rituals) && data.rituals.length > 0 ? data.rituals : getDefaultRituals();
+        setRituals(
+          rawRituals.map((r: any) => ({
+            time: String(r.time || ""),
+            name: String(r.name || ""),
+            desc: String(r.desc || ""),
+            special: Boolean(r.special),
+          }))
+        );
       } else {
         const empty = { hero_title: "", hero_subtitle: "", hero_image_url: "", trust_committee: [], head_priests: [], rituals: [] };
         setForm(empty);
         setTrustCommittee([]);
         setHeadPriests([]);
+        setRituals(getDefaultRituals().map((r) => ({ time: r.time, name: r.name, desc: r.desc, special: r.special })));
       }
+      setReligiousImportance(
+        ext.religious_importance.length > 0 ? ext.religious_importance : getDefaultReligiousImportance()
+      );
+      setNearbyAttractions(
+        ext.nearby_attractions.length > 0 ? ext.nearby_attractions : getDefaultNearbyAttractions()
+      );
     } catch (err) {
       console.error(err);
       toast.error("Failed to load about settings (falling back to defaults)");
@@ -141,22 +174,57 @@ export default function AdminAboutPage() {
   const handleSave = async () => {
     try {
       setSaving(true);
-      const payload = {
-        ...form,
+      const cleanRituals = rituals.map((r) => ({
+        time: r.time.trim(),
+        name: r.name.trim(),
+        desc: r.desc.trim(),
+        special: Boolean(r.special),
+      }));
+      const cleanImportance = normalizeReligiousImportance(religiousImportance);
+      const cleanNearby = normalizeNearbyAttractions(nearbyAttractions);
+
+      const basePayload = {
+        hero_title: form.hero_title || "",
+        hero_subtitle: form.hero_subtitle || "",
+        hero_image_url: form.hero_image_url || "",
         trust_committee: trustCommittee,
         head_priests: headPriests,
+        rituals: cleanRituals,
         updated_at: new Date().toISOString(),
       };
+      const extendedPayload = {
+        ...basePayload,
+        religious_importance: cleanImportance,
+        nearby_attractions: cleanNearby,
+      };
 
-      // Try update first
       const { data: existing } = await supabase.from("about_settings").select("id").maybeSingle();
-      if (existing && existing.id) {
-        const { error } = await supabase.from("about_settings").update(payload).eq("id", existing.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("about_settings").insert([{ ...payload, is_active: true }]);
-        if (error) throw error;
+      const saveRow = async (payloadToSave: Record<string, any>) => {
+        if (existing && existing.id) {
+          return supabase.from("about_settings").update(payloadToSave).eq("id", existing.id);
+        }
+        return supabase.from("about_settings").insert([{ ...payloadToSave, is_active: true }]);
+      };
+
+      let usedFallbackColumns = false;
+      let { error } = await saveRow(extendedPayload);
+      if (error && (error.code === "42703" || String(error.message || "").includes("column"))) {
+        usedFallbackColumns = true;
+        ({ error } = await saveRow(basePayload));
       }
+      if (error) throw error;
+
+      const { data: authData } = await supabase.auth.getUser();
+
+      // Always keep extended sections mirrored safely for pre-migration schemas
+      await saveExtendedAboutSections(
+        {
+          religious_importance: cleanImportance,
+          nearby_attractions: cleanNearby,
+        },
+        authData?.user?.id || null,
+        usedFallbackColumns
+      );
 
       toast.success("About page updated");
       await fetchAbout();
@@ -345,6 +413,204 @@ export default function AdminAboutPage() {
                       </div>
                     </div>
                   </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Temple Daily Rituals CMS */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <Label className="text-base flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-primary" /> Temple Daily Rituals
+                </Label>
+                <p className="text-sm text-muted-foreground">Manage the daily darshan and ritual cards shown on the About page.</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setRituals((prev) => [...prev, { time: "6:00 AM", name: "New Ritual", desc: "Sacred daily offering", special: false }])
+                }
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add Ritual
+              </Button>
+            </div>
+            {rituals.map((ritual, idx) => (
+              <Card key={`ritual-${idx}`} className="border-border/70 bg-background/70">
+                <CardContent className="p-4 grid gap-3 md:grid-cols-[140px_1fr_auto] items-start">
+                  <div>
+                    <Label>Time</Label>
+                    <Input
+                      value={ritual.time}
+                      onChange={(e) =>
+                        setRituals((prev) => prev.map((it, i) => (i === idx ? { ...it, time: e.target.value } : it)))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label>Ritual Name</Label>
+                        <Input
+                          value={ritual.name}
+                          onChange={(e) =>
+                            setRituals((prev) => prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)))
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center gap-2 pt-6">
+                        <Switch
+                          checked={Boolean(ritual.special)}
+                          onCheckedChange={(val) =>
+                            setRituals((prev) => prev.map((it, i) => (i === idx ? { ...it, special: val } : it)))
+                          }
+                        />
+                        <Label>Special Highlight</Label>
+                      </div>
+                    </div>
+                    <div>
+                      <Label>Description</Label>
+                      <Textarea
+                        rows={2}
+                        value={ritual.desc}
+                        onChange={(e) =>
+                          setRituals((prev) => prev.map((it, i) => (i === idx ? { ...it, desc: e.target.value } : it)))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setRituals((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Religious Importance CMS */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <Label className="text-base flex items-center gap-1.5">
+                  <BookOpen className="h-4 w-4 text-primary" /> Religious Importance &amp; Beliefs
+                </Label>
+                <p className="text-sm text-muted-foreground">Manage dynamic Twin Shivling beliefs &amp; spiritual importance cards.</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setReligiousImportance((prev) => [...prev, { title: "Sacred Significance", desc: "Describe its spiritual importance" }])
+                }
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add Importance Point
+              </Button>
+            </div>
+            {religiousImportance.map((imp, idx) => (
+              <Card key={`imp-${idx}`} className="border-border/70 bg-background/70">
+                <CardContent className="p-4 flex gap-3 items-start">
+                  <div className="flex-1 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label>Heading / Belief Title</Label>
+                      <Input
+                        value={imp.title}
+                        onChange={(e) =>
+                          setReligiousImportance((prev) => prev.map((it, i) => (i === idx ? { ...it, title: e.target.value } : it)))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Details</Label>
+                      <Input
+                        value={imp.desc}
+                        onChange={(e) =>
+                          setReligiousImportance((prev) => prev.map((it, i) => (i === idx ? { ...it, desc: e.target.value } : it)))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setReligiousImportance((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Nearby Attractions CMS */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <Label className="text-base flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4 text-primary" /> Nearby Attractions (Agra)
+                </Label>
+                <p className="text-sm text-muted-foreground">Manage nearby landmarks &amp; distance from Kailash Mahadev Temple.</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setNearbyAttractions((prev) => [...prev, { name: "Sikandra Akbar's Tomb", distance: "2.5 km", desc: "Historic monument near NH-19" }])
+                }
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add Attraction
+              </Button>
+            </div>
+            {nearbyAttractions.map((place, idx) => (
+              <Card key={`nearby-${idx}`} className="border-border/70 bg-background/70">
+                <CardContent className="p-4 flex gap-3 items-start">
+                  <div className="flex-1 grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <Label>Place Name</Label>
+                      <Input
+                        value={place.name}
+                        onChange={(e) =>
+                          setNearbyAttractions((prev) => prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Distance</Label>
+                      <Input
+                        value={place.distance || ""}
+                        onChange={(e) =>
+                          setNearbyAttractions((prev) => prev.map((it, i) => (i === idx ? { ...it, distance: e.target.value } : it)))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Short Note</Label>
+                      <Input
+                        value={place.desc || ""}
+                        onChange={(e) =>
+                          setNearbyAttractions((prev) => prev.map((it, i) => (i === idx ? { ...it, desc: e.target.value } : it)))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setNearbyAttractions((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
                 </CardContent>
               </Card>
             ))}

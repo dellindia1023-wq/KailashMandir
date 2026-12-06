@@ -10,9 +10,15 @@ import AartiNotificationPrefsCard from "@/components/AartiNotificationPrefsCard"
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { PushNotificationPrefsCard } from "@/components/PushNotificationPrefsCard";
 import { EmailNotificationPrefsCard } from "@/components/EmailNotificationPrefsCard";
+import ProfileCompletionCard from "@/components/ProfileCompletionCard";
+import type { OfficialSocialFollowState } from "@/lib/socialFeed";
 
 interface Profile {
-  id: string; full_name: string | null; phone: string | null; avatar_url: string | null;
+  id: string;
+  full_name: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  official_socials_followed?: OfficialSocialFollowState | null;
 }
 
 const UserProfile = () => {
@@ -23,8 +29,9 @@ const UserProfile = () => {
 
   const fetchProfile = useCallback(async () => {
     if (!user) return;
-    const { data } = await supabase.from("profiles").select("id, full_name, phone, avatar_url").eq("user_id", user.id).maybeSingle();
-    setProfile(data); setLoading(false);
+    const { data } = await supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle();
+    setProfile(data as unknown as Profile | null);
+    setLoading(false);
   }, [user]);
 
   useEffect(() => { fetchProfile(); }, [fetchProfile, user]);
@@ -36,6 +43,19 @@ const UserProfile = () => {
   return (
     <div className="space-y-6">
       <h2 className="font-heading text-2xl font-bold">Profile</h2>
+      {user && (
+        <ProfileCompletionCard
+          userId={user.id}
+          profile={profile}
+          fallbackSocials={user.user_metadata?.official_socials_followed}
+          onEditProfileClick={() => setEditOpen(true)}
+          onUpdated={(nextSocials) =>
+            setProfile((curr) =>
+              curr ? { ...curr, official_socials_followed: nextSocials } : curr
+            )
+          }
+        />
+      )}
       <Card>
         <CardHeader><CardTitle className="font-heading">Profile Information</CardTitle></CardHeader>
         <CardContent className="space-y-4">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Loader2, Check, AlertCircle } from "lucide-react";
+import { Loader2, Check, AlertCircle, ArrowRight, LayoutGrid } from "lucide-react";
+import { fetchAllTestimonialsAdmin } from "@/lib/devoteeTestimonials";
 
 type HeroMediaItem = {
   url: string;
@@ -46,6 +48,23 @@ export const AdminContentManagement = () => {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadMediaType, setUploadMediaType] = useState<"image" | "video" | null>(null);
+  const [sectionCounts, setSectionCounts] = useState<{
+    timings: number;
+    pujas: number;
+    events: number;
+    gallery: number;
+    testimonials: number;
+    blogs: number;
+    notices: number;
+  }>({
+    timings: 0,
+    pujas: 0,
+    events: 0,
+    gallery: 0,
+    testimonials: 0,
+    blogs: 0,
+    notices: 0,
+  });
 
   // Form states
   const [formData, setFormData] = useState({
@@ -62,6 +81,31 @@ export const AdminContentManagement = () => {
 
   useEffect(() => {
     fetchSettings();
+    const loadSectionCounts = async () => {
+      try {
+        const [timings, pujas, events, gallery, blogs, notices, testimonials] = await Promise.all([
+          supabase.from("aarti_schedule").select("id", { count: "exact", head: true }).eq("is_active", true),
+          supabase.from("pujas").select("id", { count: "exact", head: true }).eq("is_active", true),
+          supabase.from("events").select("id", { count: "exact", head: true }).eq("is_active", true),
+          supabase.from("gallery_photos").select("id", { count: "exact", head: true }).eq("is_active", true),
+          supabase.from("blogs").select("id", { count: "exact", head: true }).eq("status", "published"),
+          supabase.from("notices").select("id", { count: "exact", head: true }).eq("is_active", true),
+          fetchAllTestimonialsAdmin().catch(() => []),
+        ]);
+        setSectionCounts({
+          timings: timings.count ?? 0,
+          pujas: pujas.count ?? 0,
+          events: events.count ?? 0,
+          gallery: gallery.count ?? 0,
+          testimonials: testimonials.filter((t) => t.is_approved).length,
+          blogs: blogs.count ?? 0,
+          notices: notices.count ?? 0,
+        });
+      } catch {
+        // Non-blocking overview counts
+      }
+    };
+    void loadSectionCounts();
   }, []);
 
   const fetchSettings = async () => {
@@ -258,6 +302,49 @@ export const AdminContentManagement = () => {
 
   return (
     <div className="space-y-6">
+      {/* Home Page Sections Overview & Quick Management */}
+      <Card className="border-primary/20 bg-gradient-to-br from-primary/5 via-background to-gold/5">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <LayoutGrid className="h-5 w-5 text-primary" />
+            Home Page Sections Manager
+          </CardTitle>
+          <CardDescription>
+            Every section on the Home Page is dynamic. Check live item counts below and jump straight to manage any section that looks empty.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { label: "Photo Gallery (Divine Moments)", count: sectionCounts.gallery, href: "/admin/gallery", cta: "Manage Photos" },
+              { label: "Voices of Devotion (Reviews)", count: sectionCounts.testimonials, href: "/admin/testimonials", cta: "Add / Approve Reviews" },
+              { label: "Upcoming Events", count: sectionCounts.events, href: "/admin/events", cta: "Manage Events" },
+              { label: "Featured Pujas", count: sectionCounts.pujas, href: "/admin/pujas", cta: "Manage Pujas" },
+              { label: "Darshan & Aarti Timings", count: sectionCounts.timings, href: "/admin/timings", cta: "Manage Timings" },
+              { label: "Blogs & Insights", count: sectionCounts.blogs, href: "/admin/blogs", cta: "Manage Blogs" },
+              { label: "Notice Board / Marquee", count: sectionCounts.notices, href: "/admin/notices", cta: "Manage Notices" },
+            ].map((sec) => (
+              <div key={sec.href} className="rounded-xl border border-border/70 bg-card p-3 flex flex-col justify-between gap-2">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">{sec.label}</span>
+                    <Badge variant={sec.count > 0 ? "secondary" : "destructive"} className="text-[10px]">
+                      {sec.count > 0 ? `${sec.count} Active` : "0 (Blank)"}
+                    </Badge>
+                  </div>
+                </div>
+                <Link to={sec.href}>
+                  <Button size="sm" variant="outline" className="w-full h-7 text-xs justify-between">
+                    {sec.cta}
+                    <ArrowRight className="h-3 w-3" />
+                  </Button>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Hero Section */}
       <Card>
         <CardHeader>
