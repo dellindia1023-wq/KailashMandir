@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useUserRole } from "@/hooks/useUserRole";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -35,6 +37,7 @@ import {
   fetchSlotReservations,
   formatSlotTime12h,
   normalizeSlotTime,
+  releaseOnlineBookingSlot,
   saveSlotConfig,
   type PujaSlotConfig,
   type PujaSlotReservation,
@@ -57,6 +60,7 @@ interface OnlinePaidBooking {
   amount: number;
   payment_status: string;
   booking_status: string | null;
+  payment_id?: string | null;
   pujas?: { name?: string | null } | null;
 }
 
@@ -85,6 +89,7 @@ function getTomorrowIso(): string {
 
 export const AdminSlotManagement = () => {
   const { user } = useAuth();
+  const { isSuperAdmin } = useUserRole();
   const [pujas, setPujas] = useState<PujaOption[]>([]);
   const [configs, setConfigs] = useState<PujaSlotConfig[]>([]);
   const [reservations, setReservations] = useState<PujaSlotReservation[]>([]);
@@ -97,11 +102,13 @@ export const AdminSlotManagement = () => {
   const [offlinePujaId, setOfflinePujaId] = useState<string>("");
   const [offlineDate, setOfflineDate] = useState<string>(getTomorrowIso());
   const [offlineSlot, setOfflineSlot] = useState<string>("");
+  const [offlineLockAllPujas, setOfflineLockAllPujas] = useState(true);
   const [offlineAvailability, setOfflineAvailability] = useState<SlotAvailabilityItem[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [devoteeName, setDevoteeName] = useState("");
   const [devoteePhone, setDevoteePhone] = useState("");
   const [devoteeGotra, setDevoteeGotra] = useState("");
+  const [includeOfflinePayment, setIncludeOfflinePayment] = useState(false);
   const [amountPaid, setAmountPaid] = useState("");
   const [paymentMode, setPaymentMode] = useState("cash");
   const [offlineNotes, setOfflineNotes] = useState("");
@@ -132,7 +139,7 @@ export const AdminSlotManagement = () => {
         fetchSlotReservations(),
         supabase
           .from("puja_bookings")
-          .select("id, puja_id, devotee_name, booking_date, booking_time, amount, payment_status, booking_status, pujas(name)")
+          .select("id, puja_id, devotee_name, booking_date, booking_time, amount, payment_status, booking_status, payment_id, pujas(name)")
           .eq("payment_status", "paid")
           .order("booking_date", { ascending: false })
           .limit(100),
@@ -145,12 +152,16 @@ export const AdminSlotManagement = () => {
       setConfigSource(configsRes.source);
       setReservations(reservationsRes);
       if (!onlineRes.error) {
-        setOnlineBookings((onlineRes.data || []) as unknown as OnlinePaidBooking[]);
+        const strictlyOnline = ((onlineRes.data || []) as unknown as OnlinePaidBooking[]).filter(
+          (b) =>
+            !String(b.payment_id || "").startsWith("OFFLINE-") &&
+            String(b.booking_status || "confirmed").toLowerCase() !== "cancelled"
+        );
+        setOnlineBookings(strictlyOnline);
       }
 
       if (!offlinePujaId && pujaList.length > 0) {
         setOfflinePujaId(pujaList[0].id);
-        setAmountPaid(String(pujaList[0].price || 0));
       }
     } catch (err: any) {
       console.error("Failed to load slot management data:", err);
@@ -215,22 +226,25 @@ export const AdminSlotManagement = () => {
       return;
     }
 
+    const activeSlotInfo = offlineAvailability.find((s) => s.slotTime === offlineSlot);
+    const lockSeats = Math.max(1, Number(activeSlotInfo?.maxCapacity || 1));
+
     setSubmittingOffline(true);
     try {
       await createOfflineBookingOrBlock(
         {
-          puja_id: offlinePujaId,
+          puja_id: offlineLockAllPujas ? null : offlinePujaId,
           booking_date: offlineDate,
           slot_time: offlineSlot,
           reservation_type: "offline_booking",
-          slots_taken: 1,
+          slots_taken: lockSeats,
           devotee_name: devoteeName.trim(),
           devotee_phone: devoteePhone.trim() || null,
           devotee_gotra: devoteeGotra.trim() || null,
-          amount_paid: Number(amountPaid || 0),
-          payment_mode: paymentMode,
+          amount_paid: includeOfflinePayment ? Math.max(0, Number(amountPaid || 0)) : 0,
+          payment_mode: includeOfflinePayment ? paymentMode : null,
           notes: offlineNotes.trim() || null,
-          syncToBookingsTable: true,
+          syncToBookingsTable: includeOfflinePayment,
         },
         user?.id || null
       );
@@ -240,6 +254,8 @@ export const AdminSlotManagement = () => {
       setDevoteeName("");
       setDevoteePhone("");
       setDevoteeGotra("");
+      setAmountPaid("");
+      setIncludeOfflinePayment(false);
       setOfflineNotes("");
       await loadAll();
       await loadOfflineAvailability();
@@ -289,6 +305,10 @@ export const AdminSlotManagement = () => {
   };
 
   const handleDeleteReservation = async (res: PujaSlotReservation) => {
+    if (!isSuperAdmin) {
+      toast.error("Only Super Admin can release or remove a booked/blocked slot.");
+      return;
+    }
     try {
       await deleteSlotReservation(res);
       toast.success("Slot released / unblocked");
@@ -296,6 +316,21 @@ export const AdminSlotManagement = () => {
       await loadOfflineAvailability();
     } catch (err: any) {
       toast.error(err?.message || "Failed to remove reservation");
+    }
+  };
+
+  const handleReleaseOnlineSlot = async (booking: OnlinePaidBooking) => {
+    if (!isSuperAdmin) {
+      toast.error("Only Super Admin can release an online booked slot.");
+      return;
+    }
+    try {
+      await releaseOnlineBookingSlot(booking.id);
+      toast.success(`Released online slot ${formatSlotTime12h(booking.booking_time)} on ${booking.booking_date}`);
+      await loadAll();
+      await loadOfflineAvailability();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to release online slot");
     }
   };
 
@@ -391,8 +426,6 @@ export const AdminSlotManagement = () => {
                     onValueChange={(v) => {
                       setOfflinePujaId(v);
                       setOfflineSlot("");
-                      const p = pujas.find((item) => item.id === v);
-                      if (p) setAmountPaid(String(p.price || 0));
                     }}
                   >
                     <SelectTrigger>
@@ -512,29 +545,71 @@ export const AdminSlotManagement = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <Label>Amount Received (₹)</Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(e.target.value)}
+              <div className="space-y-4 rounded-xl border border-border/70 bg-muted/30 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <Label htmlFor="include-offline-amt" className="text-sm font-semibold cursor-pointer">
+                      Add Offline Amount to Website Records (Optional)
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Off by default — locks the selected slot without adding cash/offline revenue into website totals. Turn ON only if you want to record an amount.
+                    </p>
+                  </div>
+                  <Switch
+                    id="include-offline-amt"
+                    checked={includeOfflinePayment}
+                    onCheckedChange={(checked) => {
+                      setIncludeOfflinePayment(checked);
+                      if (!checked) setAmountPaid("");
+                    }}
                   />
                 </div>
-                <div>
-                  <Label>Payment Mode</Label>
-                  <Select value={paymentMode} onValueChange={setPaymentMode}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cash">Cash (Temple Desk)</SelectItem>
-                      <SelectItem value="upi">Temple Counter UPI</SelectItem>
-                      <SelectItem value="bank">Bank Transfer</SelectItem>
-                    </SelectContent>
-                  </Select>
+
+                {includeOfflinePayment && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div>
+                      <Label htmlFor="offline-amt-input">Amount Received (₹ Optional)</Label>
+                      <Input
+                        id="offline-amt-input"
+                        type="number"
+                        min={0}
+                        placeholder="Enter ₹ amount (optional)"
+                        value={amountPaid}
+                        onChange={(e) => setAmountPaid(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label>Payment Mode</Label>
+                      <Select value={paymentMode} onValueChange={setPaymentMode}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cash">Cash (Temple Desk)</SelectItem>
+                          <SelectItem value="upi">Temple Counter UPI</SelectItem>
+                          <SelectItem value="bank">Bank Transfer</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+                  <div>
+                    <Label htmlFor="lock-all-pujas" className="text-sm font-medium cursor-pointer">
+                      Lock Slot Across All Pujas (Sanctum Exclusivity)
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      When ON, no other Puja can book this exact slot time either. Only Super Admin can remove a booked slot.
+                    </p>
+                  </div>
+                  <Switch
+                    id="lock-all-pujas"
+                    checked={offlineLockAllPujas}
+                    onCheckedChange={setOfflineLockAllPujas}
+                  />
                 </div>
+
                 <div>
                   <Label>Notes (Optional)</Label>
                   <Input
@@ -621,6 +696,7 @@ export const AdminSlotManagement = () => {
                         <TableHead>Devotee</TableHead>
                         <TableHead>Amount Paid</TableHead>
                         <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -643,6 +719,23 @@ export const AdminSlotManagement = () => {
                             <Badge className="bg-emerald-600/15 text-emerald-700 border-emerald-500/30">
                               Payment Received{b.booking_status ? ` · ${b.booking_status}` : ""}
                             </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {isSuperAdmin ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-destructive"
+                                onClick={() => void handleReleaseOnlineSlot(b)}
+                                title="Super Admin: Release / Cancel online slot lock"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            ) : (
+                              <Badge variant="outline" className="gap-1 text-[11px]">
+                                <Lock className="h-3 w-3" /> Super Admin Only
+                              </Badge>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -760,15 +853,21 @@ export const AdminSlotManagement = () => {
                             {r.notes || "—"}
                           </TableCell>
                           <TableCell className="text-right">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-destructive"
-                              onClick={() => void handleDeleteReservation(r)}
-                              title="Release / Unblock slot"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {isSuperAdmin ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-destructive"
+                                onClick={() => void handleDeleteReservation(r)}
+                                title="Super Admin: Release / Unblock slot"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            ) : (
+                              <Badge variant="outline" className="gap-1 text-[11px]">
+                                <Lock className="h-3 w-3" /> Super Admin Only
+                              </Badge>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}

@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Video, Wifi, WifiOff, Save, Loader2, Youtube, Upload, Radio, Camera, CalendarClock, Server, ShieldCheck, HardDriveUpload, AlertCircle, CheckCircle2, PlayCircle, StopCircle } from "lucide-react";
 import DonationSettingsPanel from "@/components/admin/DonationSettingsPanel";
+import AdminDonationPermissionsPanel from "@/components/admin/AdminDonationPermissionsPanel";
 import { DarshanScheduleSlot, DarshanWindowStatus, formatScheduleTime, getDarshanWindowStatus } from "@/lib/liveDarshanSchedule";
 import { buildLiveStreamEndpoints, fetchLiveStreamSettings, saveLiveStreamSettings, normalizeLiveStreamSettings, validateHlsStream } from "@/lib/liveStreamSettings";
 
@@ -557,6 +558,8 @@ const AdminSettings = () => {
           )}
         </CardContent>
       </Card>
+
+      <AdminDonationPermissionsPanel />
 
       <DonationSettingsPanel />
 

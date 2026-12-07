@@ -57,8 +57,17 @@ const adminSystemNav = [
   { title: "My Profile", url: "/admin/profile", icon: UserCircle },
 ];
 
-export function AdminSidebar({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
+export function AdminSidebar({
+  isSuperAdmin = false,
+  canViewDonations = false,
+}: {
+  isSuperAdmin?: boolean;
+  canViewDonations?: boolean;
+}) {
   const { open } = useSidebar();
+  const visibleMainNav = mainNav.filter((item) =>
+    item.url === "/admin/donations" ? isSuperAdmin || canViewDonations : true
+  );
   const systemNav = isSuperAdmin ? superAdminSystemNav : adminSystemNav;
 
   return (
@@ -93,7 +102,7 @@ export function AdminSidebar({ isSuperAdmin = false }: { isSuperAdmin?: boolean 
           <SidebarGroupLabel>Management</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {mainNav.map((item) => (
+              {visibleMainNav.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild tooltip={item.title}>
                     <NavLink

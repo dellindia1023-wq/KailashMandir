@@ -5,13 +5,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { IndianRupee, TrendingUp, Users, Loader2, Download, Search, RefreshCw, CreditCard, Trash2 } from "lucide-react";
+import { IndianRupee, TrendingUp, Users, Loader2, Download, Search, RefreshCw, CreditCard, Trash2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { exportToCsv } from "@/lib/exportCsv";
 import { toast } from "sonner";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useAuth } from "@/contexts/AuthContext";
+import { fetchCanUserViewDonations } from "@/lib/adminPermissions";
 
 interface Donation {
   id: string;
@@ -36,7 +38,10 @@ interface RevenueByTier {
 }
 
 export const AdminDonationsTable = () => {
-  const { isSuperAdmin } = useUserRole();
+  const { user } = useAuth();
+  const { role, isSuperAdmin, loading: roleLoading } = useUserRole();
+  const [canView, setCanView] = useState(false);
+  const [permChecked, setPermChecked] = useState(false);
   const [donations, setDonations] = useState<Donation[]>([]);
   const [profiles, setProfiles] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -45,8 +50,36 @@ export const AdminDonationsTable = () => {
   const [mutatingDonationId, setMutatingDonationId] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchDonations();
-  }, []);
+    let active = true;
+    if (roleLoading) return;
+    if (isSuperAdmin) {
+      setCanView(true);
+      setPermChecked(true);
+      void fetchDonations();
+      return;
+    }
+    void fetchCanUserViewDonations(user?.id, role)
+      .then((allowed) => {
+        if (!active) return;
+        setCanView(Boolean(allowed));
+        setPermChecked(true);
+        if (allowed) {
+          void fetchDonations();
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCanView(false);
+          setPermChecked(true);
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, role, isSuperAdmin, roleLoading]);
 
   const fetchDonations = async () => {
     setLoading(true);
@@ -81,6 +114,10 @@ export const AdminDonationsTable = () => {
   };
 
   const markAsPaid = async (donation: Donation) => {
+    if (!isSuperAdmin) {
+      toast.error("Only Super Admin can edit donation status.");
+      return;
+    }
     if (!window.confirm("Mark this donation as paid?")) return;
 
     setMutatingDonationId(donation.id);
@@ -102,6 +139,10 @@ export const AdminDonationsTable = () => {
   };
 
   const deleteDonation = async (donation: Donation) => {
+    if (!isSuperAdmin) {
+      toast.error("Only Super Admin can delete donation records.");
+      return;
+    }
     if (!window.confirm("Delete this donation? This cannot be undone.")) return;
 
     setMutatingDonationId(donation.id);
@@ -176,7 +217,7 @@ export const AdminDonationsTable = () => {
     return matchesSearch && matchesStatus;
   });
 
-  if (loading) {
+  if (loading || roleLoading || !permChecked) {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -184,8 +225,30 @@ export const AdminDonationsTable = () => {
     );
   }
 
+  if (!canView && !isSuperAdmin) {
+    return (
+      <div className="rounded-xl border border-border bg-muted/30 p-8 text-center space-y-2">
+        <Lock className="h-8 w-8 text-muted-foreground mx-auto" />
+        <h3 className="font-heading font-semibold text-base text-foreground">
+          Donations Restricted to Super Admin
+        </h3>
+        <p className="text-sm text-muted-foreground max-w-md mx-auto">
+          You do not have permission to view temple donations or donation analytics. Only Super Admin can grant read-only view access in Settings.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {!isSuperAdmin && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3.5 py-2 text-xs text-muted-foreground flex items-center gap-2">
+          <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+          <span>
+            <strong>Read-Only View:</strong> Permitted by Super Admin. Editing or deleting donation records is restricted strictly to Super Admin.
+          </span>
+        </div>
+      )}
       {/* Search, Filter & Export */}
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="relative flex-1">
@@ -299,7 +362,7 @@ export const AdminDonationsTable = () => {
                 <TableHead>Status</TableHead>
                 <TableHead>Payment</TableHead>
                 <TableHead>Date</TableHead>
-                <TableHead>Actions</TableHead>
+                {isSuperAdmin && <TableHead>Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -325,8 +388,8 @@ export const AdminDonationsTable = () => {
                       year: "numeric",
                     })}
                   </TableCell>
-                  <TableCell>
-                    {(isSuperAdmin || d.status === "pending") && (
+                  {isSuperAdmin && (
+                    <TableCell>
                       <div className="flex flex-wrap gap-2">
                         {d.status === "pending" && (
                           <Button
@@ -339,21 +402,19 @@ export const AdminDonationsTable = () => {
                             Mark as Paid
                           </Button>
                         )}
-                        {(isSuperAdmin || d.status === "pending") && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => deleteDonation(d)}
-                            disabled={mutatingDonationId !== null}
-                            className="text-destructive hover:text-destructive"
-                          >
-                            <Trash2 className="h-4 w-4 mr-1" />
-                            Delete
-                          </Button>
-                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => deleteDonation(d)}
+                          disabled={mutatingDonationId !== null}
+                          className="text-destructive hover:text-destructive"
+                        >
+                          <Trash2 className="h-4 w-4 mr-1" />
+                          Delete
+                        </Button>
                       </div>
-                    )}
-                  </TableCell>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

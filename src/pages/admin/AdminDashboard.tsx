@@ -29,8 +29,9 @@ const COLORS = ["hsl(var(--primary))", "hsl(var(--saffron))", "hsl(var(--gold))"
 
 const AdminDashboard = () => {
   const { user } = useAuth();
-  const outletContext = useOutletContext<{ isSuperAdmin: boolean } | undefined>();
+  const outletContext = useOutletContext<{ isSuperAdmin?: boolean; canViewDonations?: boolean } | undefined>();
   const isSuperAdmin = outletContext?.isSuperAdmin ?? false;
+  const canSeeDonations = isSuperAdmin || Boolean(outletContext?.canViewDonations);
   const [stats, setStats] = useState<DashboardStats>({
     totalPujas: 0, totalBookings: 0, totalRevenue: 0,
     totalPriests: 0, paidBookings: 0, pendingBookings: 0,
@@ -42,8 +43,8 @@ const AdminDashboard = () => {
   const [revenueByMonth, setRevenueByMonth] = useState<any[]>([]);
 
   useEffect(() => {
-    if (user) fetchStats();
-  }, [user]);
+    if (user?.id) fetchStats();
+  }, [user?.id, canSeeDonations]);
 
   const fetchStats = async () => {
     setLoading(true);
@@ -52,7 +53,9 @@ const AdminDashboard = () => {
         supabase.from("pujas").select("id", { count: "exact", head: true }),
         supabase.from("puja_bookings").select("amount, payment_status, booking_date, created_at"),
         supabase.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "priest"),
-        supabase.from("donations").select("amount, tier, status, created_at"),
+        canSeeDonations
+          ? supabase.from("donations").select("amount, tier, status, created_at")
+          : Promise.resolve({ data: [] as any[], error: null }),
         supabase.from("pooja_samagri").select("id, current_stock, min_stock_level"),
       ]);
 
@@ -189,9 +192,11 @@ const AdminDashboard = () => {
               <Badge variant="secondary" className="text-xs">{stats.paidBookings} paid</Badge>
             </div>
             <p className="text-2xl font-heading font-bold text-foreground">
-              ₹{(stats.totalRevenue + stats.donationRevenue).toLocaleString("en-IN")}
+              ₹{(stats.totalRevenue + (canSeeDonations ? stats.donationRevenue : 0)).toLocaleString("en-IN")}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">Total Revenue</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {canSeeDonations ? "Total Revenue" : "Booking Revenue"}
+            </p>
           </CardContent>
         </Card>
 
@@ -210,17 +215,19 @@ const AdminDashboard = () => {
 
       {/* Secondary Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <Card>
-          <CardContent className="p-5 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-pink-500/20 flex items-center justify-center">
-              <Heart className="h-5 w-5 text-pink-600" />
-            </div>
-            <div>
-              <p className="text-xl font-heading font-bold">{stats.totalDonations}</p>
-              <p className="text-xs text-muted-foreground">Donations (₹{stats.donationRevenue.toLocaleString("en-IN")})</p>
-            </div>
-          </CardContent>
-        </Card>
+        {canSeeDonations && (
+          <Card>
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="w-10 h-10 rounded-xl bg-pink-500/20 flex items-center justify-center">
+                <Heart className="h-5 w-5 text-pink-600" />
+              </div>
+              <div>
+                <p className="text-xl font-heading font-bold">{stats.totalDonations}</p>
+                <p className="text-xs text-muted-foreground">Donations (₹{stats.donationRevenue.toLocaleString("en-IN")})</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardContent className="p-5 flex items-center gap-4">
             <div className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center">
@@ -264,38 +271,40 @@ const AdminDashboard = () => {
           </CardContent>
         </Card>
 
-        {/* Donation Breakdown */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-heading text-lg">Donations by Tier</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {donationsByTier.length > 0 ? (
-              <ResponsiveContainer width="100%" height={280}>
-                <PieChart>
-                  <Pie
-                    data={donationsByTier}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={100}
-                    dataKey="value"
-                    label={({ name, value }) => `${name}: ${value}`}
-                  >
-                    {donationsByTier.map((_, idx) => (
-                      <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-[280px] flex items-center justify-center text-muted-foreground">
-                No donation data yet
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {/* Donation Breakdown (Super Admin / Explicitly Permitted Admins Only) */}
+        {canSeeDonations && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-heading text-lg">Donations by Tier</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {donationsByTier.length > 0 ? (
+                <ResponsiveContainer width="100%" height={280}>
+                  <PieChart>
+                    <Pie
+                      data={donationsByTier}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      dataKey="value"
+                      label={({ name, value }) => `${name}: ${value}`}
+                    >
+                      {donationsByTier.map((_, idx) => (
+                        <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-[280px] flex items-center justify-center text-muted-foreground">
+                  No donation data yet
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Revenue Trends */}
@@ -312,7 +321,9 @@ const AdminDashboard = () => {
               <Tooltip formatter={(v: number) => `₹${v.toLocaleString("en-IN")}`} />
               <Legend />
               <Line type="monotone" dataKey="bookings" name="Booking Revenue" stroke="hsl(var(--primary))" strokeWidth={2} />
-              <Line type="monotone" dataKey="donations" name="Donation Revenue" stroke="hsl(var(--gold))" strokeWidth={2} />
+              {canSeeDonations && (
+                <Line type="monotone" dataKey="donations" name="Donation Revenue" stroke="hsl(var(--gold))" strokeWidth={2} />
+              )}
             </LineChart>
           </ResponsiveContainer>
         </CardContent>

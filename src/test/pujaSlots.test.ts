@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { computeSlotAvailability, formatSlotTime12h } from "@/lib/pujaSlots";
 
 describe("puja slot availability engine", () => {
-  it("marks online paid bookings, duration overlaps, offline bookings, and blocked slots accurately", () => {
+  it("locks ONLY the exact booked slot (not 5-6 neighboring slots) and excludes OFFLINE-* duplicates", () => {
     const slots = computeSlotAvailability({
       pujaId: "laghu-rudra-1",
       bookingDate: "2026-12-10",
-      pujaDurationMinutes: 180, // 3 hours
+      pujaDurationMinutes: 180,
       config: {
-        available_slots: ["06:00", "08:00", "09:00", "10:00", "16:00", "18:00"],
+        available_slots: ["06:00", "08:00", "08:30", "09:00", "10:00", "16:00", "18:00"],
         max_bookings_per_slot: 1,
         blocked_weekdays: [],
       },
@@ -19,6 +19,16 @@ describe("puja slot availability engine", () => {
           booking_time: "08:00:00",
           payment_status: "paid",
           booking_status: "confirmed",
+          payment_id: "pay_live_123",
+        },
+        {
+          // Offline mirror row in puja_bookings must NOT double-count against capacity
+          puja_id: "laghu-rudra-1",
+          booking_date: "2026-12-10",
+          booking_time: "16:00:00",
+          payment_status: "paid",
+          booking_status: "confirmed",
+          payment_id: "OFFLINE-999",
         },
       ],
       reservations: [
@@ -42,11 +52,11 @@ describe("puja slot availability engine", () => {
     });
 
     const byTime = Object.fromEntries(slots.map((s) => [s.slotTime, s]));
-    // 06:00 + 180m = 09:00, which strictly overlaps 08:00..11:00
-    expect(byTime["06:00"].status).toBe("booked");
+    expect(byTime["06:00"].status).toBe("available");
     expect(byTime["08:00"].status).toBe("booked");
-    expect(byTime["09:00"].status).toBe("booked");
-    expect(byTime["10:00"].status).toBe("booked");
+    expect(byTime["08:30"].status).toBe("available");
+    expect(byTime["09:00"].status).toBe("available");
+    expect(byTime["10:00"].status).toBe("available");
     expect(byTime["16:00"].status).toBe("offline_booked");
     expect(byTime["18:00"].status).toBe("blocked");
     expect(byTime["18:00"].reason).toBe("Evening Maha Aarti");
@@ -84,5 +94,45 @@ describe("puja slot availability engine", () => {
     });
     expect(closedDay.every((s) => s.status === "blocked" && s.isDayBlocked)).toBe(true);
     expect(formatSlotTime12h("16:30")).toBe("4:30 PM");
+  });
+
+  it("locks booked slots across ALL pujas (offline OR online) so no user can book an already-occupied slot on another puja", () => {
+    const slots = computeSlotAvailability({
+      pujaId: "kaalsarp-yog-pujan", // Different puja selected by online devotee
+      bookingDate: "2026-12-08",
+      config: {
+        available_slots: ["04:00", "04:30", "05:00", "06:00"],
+        max_bookings_per_slot: 1,
+      },
+      paidBookings: [
+        {
+          // Online booking recorded for Baglamukhi at 06:00
+          puja_id: "baglamukhi-anushthan",
+          booking_date: "2026-12-08",
+          booking_time: "06:00:00",
+          payment_status: "paid",
+          booking_status: "confirmed",
+          payment_id: "pay_xyz",
+        },
+      ],
+      reservations: [
+        {
+          // Offline booking recorded under Baglamukhi at 04:00
+          puja_id: "baglamukhi-anushthan",
+          booking_date: "2026-12-08",
+          slot_time: "04:00",
+          reservation_type: "offline_booking",
+          slots_taken: 1,
+          notes: "Offline desk",
+        },
+      ],
+    });
+
+    const byTime = Object.fromEntries(slots.map((s) => [s.slotTime, s]));
+    expect(byTime["04:00"].status).toBe("offline_booked");
+    expect(byTime["04:00"].availableSeats).toBe(0);
+    expect(byTime["04:30"].status).toBe("available");
+    expect(byTime["06:00"].status).toBe("booked");
+    expect(byTime["06:00"].availableSeats).toBe(0);
   });
 });

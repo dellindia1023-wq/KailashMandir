@@ -318,60 +318,73 @@ serve(async (req: Request) => {
         });
       }
 
-      // Server-side Aadhaar-level slot lock verification (prevents double-booking / blocked / offline slots)
+      // Server-side Aadhaar-level slot lock verification across ALL pujas & offline locks
       const normalizedSlot = bookingTime.trim().slice(0, 5);
       const { data: rpcSlots, error: rpcSlotErr } = await supabaseAdmin.rpc("get_puja_slot_availability", {
         p_puja_id: pujaId,
         p_date: bookingDate,
       });
 
-      if (!rpcSlotErr && Array.isArray(rpcSlots) && rpcSlots.length > 0) {
-        const matchedSlot = rpcSlots.find((s: any) => String(s.slot_time || "").slice(0, 5) === normalizedSlot);
-        if (matchedSlot && matchedSlot.status !== "available") {
-          return new Response(
-            JSON.stringify({ error: matchedSlot.reason || "This time slot is no longer available. Please choose another slot." }),
-            { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
-      } else {
-        const [paidRes, campLocksRes] = await Promise.all([
-          supabaseAdmin
-            .from("puja_bookings")
-            .select("booking_time, booking_status")
-            .eq("puja_id", pujaId)
-            .eq("booking_date", bookingDate)
-            .eq("payment_status", "paid"),
-          supabaseAdmin
-            .from("campaigns")
-            .select("type, is_active, content")
-            .in("type", ["puja_slot_config", "puja_slot_lock"])
-            .eq("is_active", true),
-        ]);
+      const [paidAllRes, campLocksRes, resTableAllRes] = await Promise.all([
+        supabaseAdmin
+          .from("puja_bookings")
+          .select("booking_time, booking_status, payment_id")
+          .eq("booking_date", bookingDate)
+          .eq("payment_status", "paid"),
+        supabaseAdmin
+          .from("campaigns")
+          .select("type, is_active, content")
+          .in("type", ["puja_slot_config", "puja_slot_lock"])
+          .eq("is_active", true),
+        supabaseAdmin
+          .from("puja_slot_reservations")
+          .select("id, puja_id, booking_date, slot_time, reservation_type, slots_taken, notes")
+          .eq("booking_date", bookingDate),
+      ]);
 
-        const campRows = (campLocksRes.data || []) as any[];
-        const configs = campRows.filter((r) => r.type === "puja_slot_config").map((r) => r.content || {});
-        const cfg = configs.find((c: any) => c.puja_id === pujaId) || configs.find((c: any) => !c.puja_id) || {};
-        const maxCap = Math.max(1, Number(cfg.max_bookings_per_slot ?? 1));
-        const locks = campRows
-          .filter((r) => r.type === "puja_slot_lock")
-          .map((r) => r.content || {})
-          .filter((c: any) => c.booking_date === bookingDate && (!c.puja_id || c.puja_id === pujaId));
+      const campRows = (campLocksRes.data || []) as any[];
+      const configs = campRows.filter((r) => r.type === "puja_slot_config").map((r) => r.content || {});
+      const cfg = configs.find((c: any) => c.puja_id === pujaId) || configs.find((c: any) => !c.puja_id) || {};
+      const maxCap = Math.max(1, Number(cfg.max_bookings_per_slot ?? 1));
 
-        const dayBlocked = locks.some((l: any) => l.reservation_type === "blocked" && !l.slot_time);
-        const slotBlocked = locks.some((l: any) => l.reservation_type === "blocked" && String(l.slot_time || "").slice(0, 5) === normalizedSlot);
-        const offlineUsed = locks
-          .filter((l: any) => l.reservation_type === "offline_booking" && String(l.slot_time || "").slice(0, 5) === normalizedSlot)
-          .reduce((sum: number, l: any) => sum + Math.max(1, Number(l.slots_taken ?? 1)), 0);
-        const onlineUsed = (paidRes.data || []).filter(
-          (b: any) => String(b.booking_status || "confirmed").toLowerCase() !== "cancelled" && String(b.booking_time || "").slice(0, 5) === normalizedSlot
-        ).length;
+      const tableLocks = !resTableAllRes.error && Array.isArray(resTableAllRes.data) ? resTableAllRes.data : [];
+      const tableIds = new Set(tableLocks.map((t: any) => t.id));
+      const campLocks = campRows
+        .filter((r) => r.type === "puja_slot_lock")
+        .map((r) => r.content || {})
+        .filter((c: any) => c.booking_date === bookingDate && (!c.source_reservation_id || !tableIds.has(c.source_reservation_id)));
 
-        if (dayBlocked || slotBlocked || (onlineUsed + offlineUsed) >= maxCap) {
-          return new Response(
-            JSON.stringify({ error: "This time slot has already been booked or blocked. Please select another slot." }),
-            { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
+      const allLocks = [...tableLocks, ...campLocks];
+      const relevantLocks = allLocks.filter(
+        (l: any) => l.reservation_type === "offline_booking" || !l.puja_id || l.puja_id === pujaId
+      );
+
+      const dayBlocked = relevantLocks.some((l: any) => l.reservation_type === "blocked" && !l.slot_time);
+      const slotBlocked = relevantLocks.some((l: any) => l.reservation_type === "blocked" && String(l.slot_time || "").slice(0, 5) === normalizedSlot);
+      const offlineUsed = relevantLocks
+        .filter((l: any) => l.reservation_type === "offline_booking" && String(l.slot_time || "").slice(0, 5) === normalizedSlot)
+        .reduce((sum: number, l: any) => sum + Math.max(1, Number(l.slots_taken ?? 1)), 0);
+      const onlineUsed = (paidAllRes.data || []).filter(
+        (b: any) =>
+          String(b.booking_status || "confirmed").toLowerCase() !== "cancelled" &&
+          !String(b.payment_id || "").startsWith("OFFLINE-") &&
+          String(b.booking_time || "").slice(0, 5) === normalizedSlot
+      ).length;
+
+      const matchedRpcSlot =
+        !rpcSlotErr && Array.isArray(rpcSlots)
+          ? rpcSlots.find((s: any) => String(s.slot_time || "").slice(0, 5) === normalizedSlot)
+          : null;
+
+      if (dayBlocked || slotBlocked || (onlineUsed + offlineUsed) >= maxCap || (matchedRpcSlot && matchedRpcSlot.status !== "available")) {
+        return new Response(
+          JSON.stringify({
+            error:
+              matchedRpcSlot?.reason ||
+              "This time slot has already been booked or blocked. Please select another slot.",
+          }),
+          { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
       }
 
       if (typeof devoteeName !== "string" || devoteeName.trim().length < 2 || devoteeName.trim().length > 100) {

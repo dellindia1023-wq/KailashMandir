@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useOutletContext } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -32,6 +33,8 @@ const CHART_COLORS = [
 ];
 
 export default function AdminAnalytics() {
+  const outletContext = useOutletContext<{ isSuperAdmin?: boolean; canViewDonations?: boolean } | undefined>();
+  const canSeeDonations = Boolean(outletContext?.isSuperAdmin) || Boolean(outletContext?.canViewDonations);
   const [range, setRange] = useState<TimeRange>("30d");
   const [loading, setLoading] = useState(true);
   const [donationData, setDonationData] = useState<any[]>([]);
@@ -58,13 +61,17 @@ export default function AdminAnalytics() {
       const from = getRangeDate(range);
       const fromISO = from.toISOString();
 
-      // Fetch all data in parallel
+      // Fetch all data in parallel (donations strictly restricted unless Super Admin or explicitly granted)
       const [donationsRes, bookingsRes, profilesRes, allDonations, allBookings] = await Promise.all([
-        supabase.from("donations").select("amount,created_at,status,tier").gte("created_at", fromISO).order("created_at"),
+        canSeeDonations
+          ? supabase.from("donations").select("amount,created_at,status,tier").gte("created_at", fromISO).order("created_at")
+          : Promise.resolve({ data: [] as any[], error: null }),
         supabase.from("puja_bookings").select("created_at,booking_status,payment_status,amount,devotee_name,booking_date,booking_time").gte("created_at", fromISO).order("created_at"),
         supabase.from("profiles").select("created_at").gte("created_at", fromISO).order("created_at"),
-        supabase.from("donations").select("amount,status"),
-        supabase.from("puja_bookings").select("id,payment_status"),
+        canSeeDonations
+          ? supabase.from("donations").select("amount,status")
+          : Promise.resolve({ data: [] as any[], error: null }),
+        supabase.from("puja_bookings").select("id,payment_status,amount"),
       ]);
 
       const donations = donationsRes.data || [];
@@ -74,19 +81,31 @@ export default function AdminAnalytics() {
       setRawBookings(bookings);
 
       // Summary stats
-      const totalRevenue = (allDonations.data || [])
+      const totalDonationRevenue = (allDonations.data || [])
         .filter((d: any) => d.status === "completed")
         .reduce((sum: number, d: any) => sum + Number(d.amount), 0);
+      const totalBookingRevenue = (allBookings.data || [])
+        .filter((b: any) => b.payment_status === "paid")
+        .reduce((sum: number, b: any) => sum + Number(b.amount || 0), 0);
       const totalBookings = (allBookings.data || []).length;
-      const paidBookings = (allBookings.data || []).filter((b: any) => b.payment_status === "paid").length;
+      const paidBookingsCount = (allBookings.data || []).filter((b: any) => b.payment_status === "paid").length;
       const periodDonations = donations.filter(d => d.status === "completed").reduce((s: number, d: any) => s + Number(d.amount), 0);
 
-      setStats([
-        { label: "Total Revenue", value: `₹${totalRevenue.toLocaleString("en-IN")}`, icon: <IndianRupee className="h-5 w-5" /> },
-        { label: "Period Revenue", value: `₹${periodDonations.toLocaleString("en-IN")}`, change: `Last ${range}`, icon: <TrendingUp className="h-5 w-5" /> },
-        { label: "Total Bookings", value: totalBookings.toString(), icon: <Calendar className="h-5 w-5" /> },
-        { label: "New Users", value: profiles.length.toString(), change: `Last ${range}`, icon: <Users className="h-5 w-5" /> },
-      ]);
+      setStats(
+        canSeeDonations
+          ? [
+              { label: "Total Donation Revenue", value: `₹${totalDonationRevenue.toLocaleString("en-IN")}`, icon: <IndianRupee className="h-5 w-5" /> },
+              { label: "Period Donations", value: `₹${periodDonations.toLocaleString("en-IN")}`, change: `Last ${range}`, icon: <TrendingUp className="h-5 w-5" /> },
+              { label: "Total Bookings", value: totalBookings.toString(), icon: <Calendar className="h-5 w-5" /> },
+              { label: "New Users", value: profiles.length.toString(), change: `Last ${range}`, icon: <Users className="h-5 w-5" /> },
+            ]
+          : [
+              { label: "Booking Revenue", value: `₹${totalBookingRevenue.toLocaleString("en-IN")}`, icon: <IndianRupee className="h-5 w-5" /> },
+              { label: "Paid Bookings", value: paidBookingsCount.toString(), change: `Last ${range}`, icon: <TrendingUp className="h-5 w-5" /> },
+              { label: "Total Bookings", value: totalBookings.toString(), icon: <Calendar className="h-5 w-5" /> },
+              { label: "New Users", value: profiles.length.toString(), change: `Last ${range}`, icon: <Users className="h-5 w-5" /> },
+            ]
+      );
 
       // Group data by time buckets
       const isMonthly = range === "12m" || range === "90d";
@@ -137,7 +156,7 @@ export default function AdminAnalytics() {
     };
 
     fetchAnalytics();
-  }, [range]);
+  }, [range, canSeeDonations]);
 
   const exportDonations = () => {
     exportToCsv(`donations_${range}.csv`,
@@ -210,37 +229,39 @@ export default function AdminAnalytics() {
 
       {/* Charts Row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Donation Revenue Trend */}
-        <Card>
-          <CardHeader className="pb-2 flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-medium">Donation Revenue</CardTitle>
-            <Button variant="ghost" size="sm" onClick={exportDonations} className="h-8 gap-1 text-xs">
-              <Download className="h-3.5 w-3.5" /> CSV
-            </Button>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={donationData}>
-                  <defs>
-                    <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={CHART_COLORS[0]} stopOpacity={0.3} />
-                      <stop offset="95%" stopColor={CHART_COLORS[0]} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} className="text-muted-foreground" />
-                  <YAxis tick={{ fontSize: 11 }} className="text-muted-foreground" />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }}
-                    formatter={(value: number) => [`₹${value.toLocaleString("en-IN")}`, "Revenue"]}
-                  />
-                  <Area type="monotone" dataKey="revenue" stroke={CHART_COLORS[0]} fill="url(#revGrad)" strokeWidth={2} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+        {/* Donation Revenue Trend (Super Admin / Explicitly Permitted Admins Only) */}
+        {canSeeDonations && (
+          <Card>
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <CardTitle className="text-sm font-medium">Donation Revenue</CardTitle>
+              <Button variant="ghost" size="sm" onClick={exportDonations} className="h-8 gap-1 text-xs">
+                <Download className="h-3.5 w-3.5" /> CSV
+              </Button>
+            </CardHeader>
+            <CardContent>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={donationData}>
+                    <defs>
+                      <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={CHART_COLORS[0]} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={CHART_COLORS[0]} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11 }} className="text-muted-foreground" />
+                    <YAxis tick={{ fontSize: 11 }} className="text-muted-foreground" />
+                    <Tooltip
+                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }}
+                      formatter={(value: number) => [`₹${value.toLocaleString("en-IN")}`, "Revenue"]}
+                    />
+                    <Area type="monotone" dataKey="revenue" stroke={CHART_COLORS[0]} fill="url(#revGrad)" strokeWidth={2} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Bookings Trend */}
         <Card>

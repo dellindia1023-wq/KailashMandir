@@ -4,14 +4,26 @@ import { computeSlotAvailability } from "@/lib/pujaSlots";
 import { AdminSlotManagement } from "@/components/admin/AdminSlotManagement";
 import { submitServiceRequest } from "@/lib/templeServices";
 
-const { saveSlotConfigMock, fromMock, rpcMock } = vi.hoisted(() => ({
+const { saveSlotConfigMock, createOfflineMock, fromMock, rpcMock, useUserRoleMock } = vi.hoisted(() => ({
   saveSlotConfigMock: vi.fn(async () => {}),
+  createOfflineMock: vi.fn(async () => {}),
   fromMock: vi.fn(),
   rpcMock: vi.fn(async () => ({ data: null, error: { code: "PGRST202" } })),
+  useUserRoleMock: vi.fn(() => ({
+    role: "super_admin",
+    isAdmin: true,
+    isSuperAdmin: true,
+    isPriest: false,
+    loading: false,
+  })),
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { id: "admin-1", email: "admin@kailashmahadev.in" } }),
+}));
+
+vi.mock("@/hooks/useUserRole", () => ({
+  useUserRole: useUserRoleMock,
 }));
 
 vi.mock("@/lib/pujaSlots", async () => {
@@ -19,8 +31,30 @@ vi.mock("@/lib/pujaSlots", async () => {
   return {
     ...actual,
     fetchAllSlotConfigs: vi.fn(async () => ({ configs: [], source: "campaigns" as const })),
-    fetchSlotReservations: vi.fn(async () => []),
-    fetchPujaSlotAvailability: vi.fn(async () => []),
+    fetchSlotReservations: vi.fn(async () => [
+      {
+        id: "res-1",
+        puja_id: "p-1",
+        booking_date: "2026-12-10",
+        slot_time: "08:00",
+        reservation_type: "offline_booking",
+        slots_taken: 1,
+        devotee_name: "Mahesh",
+        notes: "Offline Lock",
+      },
+    ]),
+    fetchPujaSlotAvailability: vi.fn(async () => [
+      {
+        slotTime: "08:00",
+        label: "8:00 AM",
+        status: "available",
+        bookedCount: 0,
+        maxCapacity: 1,
+        availableSeats: 1,
+        isDayBlocked: false,
+      },
+    ]),
+    createOfflineBookingOrBlock: createOfflineMock,
     saveSlotConfig: saveSlotConfigMock,
   };
 });
@@ -38,12 +72,12 @@ describe("Dynamic Slots (Custom Slot Add + Offline Overlap) & Database-Wired Ser
     vi.clearAllMocks();
   });
 
-  it("blocks overlapping slots for multi-hour offline bookings cleanly", () => {
+  it("locks ONLY the exact single slot for offline booking without locking 5-6 neighboring slots", () => {
     const slots = computeSlotAvailability({
       pujaId: "laghu-rudra",
       bookingDate: "2026-12-10",
       pujaDurationMinutes: 180,
-      config: { available_slots: ["08:00", "09:00", "11:00"], max_bookings_per_slot: 1 },
+      config: { available_slots: ["07:00", "07:30", "08:00", "08:30", "09:00", "11:00"], max_bookings_per_slot: 1 },
       reservations: [
         {
           puja_id: "laghu-rudra",
@@ -57,9 +91,65 @@ describe("Dynamic Slots (Custom Slot Add + Offline Overlap) & Database-Wired Ser
     });
 
     const byTime = Object.fromEntries(slots.map((s) => [s.slotTime, s]));
+    expect(byTime["07:00"].status).toBe("available");
+    expect(byTime["07:30"].status).toBe("available");
     expect(byTime["08:00"].status).toBe("offline_booked");
-    expect(byTime["09:00"].status).toBe("offline_booked");
+    expect(byTime["08:30"].status).toBe("available");
+    expect(byTime["09:00"].status).toBe("available");
     expect(byTime["11:00"].status).toBe("available");
+  });
+
+  it("keeps offline payment amount optional (OFF by default) and restricts slot deletion strictly to Super Admin", async () => {
+    const chain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn(async () => ({ data: [], error: null })),
+    };
+    chain.order = vi.fn().mockImplementation((col: string) => {
+      if (col === "name") {
+        return Promise.resolve({
+          data: [{ id: "p-1", name: "Rudrabhishek", price: 2100, duration_minutes: 90 }],
+          error: null,
+        });
+      }
+      return chain;
+    });
+    fromMock.mockReturnValue(chain);
+
+    // 1. Offline booking submits amount_paid = 0 & syncToBookingsTable = false by default
+    render(<AdminSlotManagement />);
+    const slotBtn = await screen.findByRole("button", { name: /8:00 AM/i }, { timeout: 5000 });
+    fireEvent.click(slotBtn);
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Ramesh Sharma/i), {
+      target: { value: "Ramesh Dev" },
+    });
+    expect(screen.queryByLabelText(/Amount Received/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Offline Booking/i }));
+
+    await waitFor(() => {
+      expect(createOfflineMock).toHaveBeenCalledTimes(1);
+      const payload = createOfflineMock.mock.calls[0][0];
+      expect(payload.amount_paid).toBe(0);
+      expect(payload.syncToBookingsTable).toBe(false);
+    });
+
+    // 2. Non-super-admin cannot delete booked slots
+    cleanup();
+    useUserRoleMock.mockReturnValue({
+      role: "admin",
+      isAdmin: true,
+      isSuperAdmin: false,
+      isPriest: false,
+      loading: false,
+    });
+    render(<AdminSlotManagement />);
+    const blocksTab = await screen.findByRole("tab", { name: /Block Slots/i });
+    fireEvent.mouseDown(blocksTab);
+    fireEvent.click(blocksTab);
+
+    expect(await screen.findByText(/Super Admin Only/i)).toBeTruthy();
+    expect(screen.queryByTitle(/Super Admin: Release \/ Unblock slot/i)).toBeNull();
   });
 
   it("renders newly added custom slots in AdminSlotManagement and saves them to DB", async () => {

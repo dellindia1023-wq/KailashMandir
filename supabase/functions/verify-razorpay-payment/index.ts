@@ -321,6 +321,42 @@ serve(async (req: Request) => {
       updatedPaymentStatus: "paid",
     });
 
+    // Mirror anonymized public online slot lock so no devotee sees this slot available across RLS
+    try {
+      const { data: confirmedRow } = await supabase
+        .from("puja_bookings")
+        .select("id, puja_id, booking_date, booking_time")
+        .eq("id", confirmedBookingId)
+        .maybeSingle();
+
+      if (confirmedRow?.booking_date && confirmedRow?.booking_time) {
+        const cleanTime = String(confirmedRow.booking_time).slice(0, 5);
+        await supabase.from("campaigns").insert({
+          name: `Online Slot Lock ${confirmedRow.booking_date} ${cleanTime}`,
+          slug: `online-slot-lock-${confirmedRow.id}`,
+          type: "puja_slot_lock",
+          status: "running",
+          priority: 999,
+          is_active: true,
+          locations: [],
+          targeting_rules: { internal_slot_store: true },
+          content: {
+            source_booking_id: confirmedRow.id,
+            online_booking: true,
+            puja_id: null,
+            booking_date: confirmedRow.booking_date,
+            slot_time: cleanTime,
+            reservation_type: "offline_booking",
+            slots_taken: 1,
+            notes: "Online paid slot reservation",
+          },
+          ctas: [],
+        });
+      }
+    } catch (lockMirrorErr) {
+      console.warn("[verify-razorpay-payment] online slot lock mirror skipped:", lockMirrorErr);
+    }
+
     // Send confirmation email
     if (typeof couponCode === "string" && couponCode.trim().length > 0) {
       try {
