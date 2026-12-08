@@ -253,19 +253,69 @@ export async function saveUserFollowedSocials(
   userId: string,
   followed: OfficialSocialFollowState
 ): Promise<void> {
-  // Always persist in user auth metadata so it survives before and after SQL migrations
-  const { error: authErr } = await supabase.auth.updateUser({
-    data: { official_socials_followed: followed },
-  });
-  if (authErr) throw authErr;
+  const cleanFollowed: OfficialSocialFollowState = {
+    ...(followed.facebook ? { facebook: true } : {}),
+    ...(followed.instagram ? { instagram: true } : {}),
+    ...(followed.youtube ? { youtube: true } : {}),
+    ...(followed.x ? { x: true } : {}),
+  };
 
-  // Also sync to profiles.official_socials_followed when column exists
+  // Always persist in user auth metadata so it survives before and after SQL migrations
+  if (typeof supabase?.auth?.updateUser === "function") {
+    const { error: authErr } = await supabase.auth.updateUser({
+      data: { official_socials_followed: cleanFollowed },
+    });
+    if (authErr) throw authErr;
+  }
+
+  // Preserve any extended _details stored in profiles.official_socials_followed and upsert cleanly
+  let existingDetails: Record<string, unknown> | undefined;
+  let hasOfficialSocialsColumn = true;
+  try {
+    const { data: existingRow } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (existingRow && !("official_socials_followed" in existingRow)) {
+      hasOfficialSocialsColumn = false;
+    }
+    const raw = (existingRow as any)?.official_socials_followed;
+    if (raw && typeof raw === "object" && raw._details) {
+      existingDetails = raw._details;
+    }
+  } catch {
+    // ignore
+  }
+
+  if (!hasOfficialSocialsColumn) {
+    return;
+  }
+
+  const nextJson: Record<string, unknown> = {
+    ...cleanFollowed,
+    ...(existingDetails ? { _details: existingDetails } : {}),
+  };
+
   const { error: profErr } = await supabase
     .from("profiles")
-    .update({ official_socials_followed: followed } as any)
-    .eq("user_id", userId);
+    .upsert(
+      {
+        user_id: userId,
+        official_socials_followed: nextJson,
+        updated_at: new Date().toISOString(),
+      } as any,
+      { onConflict: "user_id" }
+    );
 
-  if (profErr && profErr.code !== "42703" && !String(profErr.message || "").includes("column")) {
-    console.warn("Could not sync profiles.official_socials_followed:", profErr);
+  const errMsg = String(profErr?.message || "").toLowerCase();
+  if (
+    profErr &&
+    profErr.code !== "42703" &&
+    profErr.code !== "PGRST204" &&
+    !errMsg.includes("column") &&
+    !errMsg.includes("schema cache")
+  ) {
+    throw profErr;
   }
 }

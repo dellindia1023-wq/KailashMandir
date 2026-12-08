@@ -93,7 +93,18 @@ const SERVICE_META: Record<TempleServiceType, ServiceMeta> = {
   },
 };
 
-export default function TempleServicePage({ serviceType }: { serviceType: TempleServiceType }) {
+import {
+  mergeProfileWithAuthDefaults,
+  type DevoteeProfile,
+} from "@/lib/devoteeProfile";
+
+export default function TempleServicePage({
+  serviceType,
+  embedded = false,
+}: {
+  serviceType: TempleServiceType;
+  embedded?: boolean;
+}) {
   const { user, loading: authLoading } = useAuth();
   const meta = SERVICE_META[serviceType];
   const Icon = meta.icon;
@@ -138,10 +149,40 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
   const [submittedRef, setSubmittedRef] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
-    if (user) {
-      setEmail((curr) => curr || user.email || "");
-      const metaName = (user.user_metadata?.full_name as string | undefined) || "";
-      if (metaName) setFullName((curr) => curr || metaName);
+    if (!user) return;
+    const defaults = mergeProfileWithAuthDefaults(null, user);
+    setEmail((curr) => curr || defaults.email || "");
+    if (defaults.full_name) setFullName((curr) => curr || defaults.full_name || "");
+    if (defaults.phone) setPhone((curr) => curr || defaults.phone || "");
+    if (defaults.gotra) setGotra((curr) => curr || defaults.gotra || "");
+    if (defaults.city) setCity((curr) => curr || defaults.city || "");
+    if (defaults.pincode) setPincode((curr) => curr || defaults.pincode || "");
+    if (defaults.address) setAddress((curr) => curr || defaults.address || "");
+    if (defaults.avatar_url) setVolunteerPhotoUrl((curr) => curr || defaults.avatar_url || "");
+
+    if (typeof supabase?.from === "function") {
+      try {
+        const resPromise = supabase
+          .from("profiles")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (resPromise && typeof resPromise.then === "function") {
+          void resPromise.then(({ data }: { data?: Partial<DevoteeProfile> | null }) => {
+            if (!data) return;
+            const merged = mergeProfileWithAuthDefaults(data, user);
+            if (merged.full_name) setFullName((curr) => curr || merged.full_name || "");
+            if (merged.phone) setPhone((curr) => curr || merged.phone || "");
+            if (merged.gotra) setGotra((curr) => curr || merged.gotra || "");
+            if (merged.city) setCity((curr) => curr || merged.city || "");
+            if (merged.pincode) setPincode((curr) => curr || merged.pincode || "");
+            if (merged.address) setAddress((curr) => curr || merged.address || "");
+            if (merged.avatar_url) setVolunteerPhotoUrl((curr) => curr || merged.avatar_url || "");
+          });
+        }
+      } catch {
+        // Ignore in bare test mocks
+      }
     }
   }, [user]);
 
@@ -338,35 +379,41 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
   const volunteerRequiresAuth = serviceType === "volunteer" && !authLoading && !user;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <SEOHead
-        title={meta.seoTitle}
-        description={meta.seoDescription}
-        canonical={meta.canonical}
-        breadcrumbLabel={meta.title}
-      />
-      <Header />
+    <div className={embedded ? "space-y-6" : "min-h-screen bg-background flex flex-col"}>
+      {!embedded && (
+        <>
+          <SEOHead
+            title={meta.seoTitle}
+            description={meta.seoDescription}
+            canonical={meta.canonical}
+            breadcrumbLabel={meta.title}
+          />
+          <Header />
+        </>
+      )}
 
-      <main className="flex-1 pt-24 pb-16">
-        <div className="container mx-auto px-4 max-w-5xl space-y-8">
+      <main className={embedded ? "space-y-6" : "flex-1 pt-24 pb-16"}>
+        <div className={embedded ? "space-y-6" : "container mx-auto px-4 max-w-5xl space-y-8"}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <Link
-                to="/"
-                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary mb-4"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back to Temple Home
-              </Link>
-              <div className="space-y-3">
+              {!embedded && (
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary mb-4"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back to Temple Home
+                </Link>
+              )}
+              <div className="space-y-2.5">
                 <Badge className="bg-primary/10 text-primary border-primary/20">
                   <Icon className="h-3.5 w-3.5 mr-1.5" />
                   {meta.badge}
                 </Badge>
-                <h1 className="font-heading text-3xl md:text-4xl font-bold text-foreground">
+                <h1 className={embedded ? "font-heading text-2xl md:text-3xl font-bold text-foreground" : "font-heading text-3xl md:text-4xl font-bold text-foreground"}>
                   {meta.title}
                 </h1>
-                <p className="text-muted-foreground max-w-3xl">{meta.subtitle}</p>
+                <p className="text-muted-foreground max-w-3xl text-sm md:text-base">{meta.subtitle}</p>
               </div>
             </div>
 
@@ -908,7 +955,7 @@ export default function TempleServicePage({ serviceType }: { serviceType: Temple
         </div>
       </main>
 
-      <Footer />
+      {!embedded && <Footer />}
     </div>
   );
 }

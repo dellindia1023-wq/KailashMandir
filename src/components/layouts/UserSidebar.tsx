@@ -1,8 +1,23 @@
 import {
-  LayoutDashboard, Calendar, Heart, CreditCard, User,
-  BookOpen, Megaphone, CalendarDays, Home, Bell, Sparkles,
+  LayoutDashboard,
+  Calendar,
+  Heart,
+  CreditCard,
+  User,
+  BookOpen,
+  Megaphone,
+  CalendarDays,
+  Home,
+  Bell,
+  Clock,
+  Radio,
+  Package,
+  Compass,
+  HandHeart,
+  HeartHandshake,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
+import TempleLogo from "@/components/TempleLogo";
 import {
   Sidebar,
   SidebarContent,
@@ -13,58 +28,68 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarHeader,
+  SidebarFooter,
   useSidebar,
 } from "@/components/ui/sidebar";
 
 const mainNav = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { title: "My Bookings", url: "/dashboard/bookings", icon: Calendar },
-  { title: "Notifications", url: "/dashboard/notifications", icon: Bell },
   { title: "Favorite Pujas", url: "/dashboard/favorites", icon: Heart },
   { title: "Donations", url: "/dashboard/donations", icon: CreditCard },
-  { title: "My Kundlis", url: "/dashboard/kundlis", icon: Sparkles },
-  { title: "Profile", url: "/dashboard/profile", icon: User },
+  { title: "Notifications", url: "/dashboard/notifications", icon: Bell },
+  { title: "Profile & Settings", url: "/dashboard/profile", icon: User },
 ];
 
 const exploreNav = [
-  { title: "Browse Pujas", url: "/pujas", icon: BookOpen },
-  { title: "Events", url: "/events", icon: CalendarDays },
-  { title: "Notice Board", url: "/notice-board", icon: Megaphone },
-  { title: "Temple Home", url: "/", icon: Home },
+  { title: "Book a Puja", url: "/dashboard/pujas", icon: BookOpen },
+  { title: "Prasad Delivery", url: "/dashboard/services/prasad-delivery", icon: Package },
+  { title: "Temple Tours", url: "/dashboard/services/temple-tours", icon: Compass },
+  { title: "Volunteer Seva", url: "/dashboard/services/volunteer-registration", icon: HandHeart },
+  { title: "Offer Donation", url: "/dashboard/donate", icon: HeartHandshake },
+  { title: "Live Darshan", url: "/dashboard/live-darshan", icon: Radio },
+  { title: "Darshan Timings", url: "/dashboard/darshan-timings", icon: Clock },
+  { title: "Events", url: "/dashboard/events", icon: CalendarDays },
+  { title: "Notice Board", url: "/dashboard/notice-board", icon: Megaphone },
+  { title: "Public Site Home", url: "/", icon: Home },
 ];
 
 export function UserSidebar() {
   const { open } = useSidebar();
 
   return (
-    <Sidebar collapsible="icon" className="border-r border-border">
-      <SidebarHeader className="p-4 border-b border-border">
+    <Sidebar collapsible="icon" className="border-r border-border/70 bg-card/60 backdrop-blur-md">
+      <SidebarHeader className="p-4 border-b border-border/70 bg-gradient-to-r from-primary/10 via-gold/10 to-transparent">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-gradient-saffron flex items-center justify-center flex-shrink-0">
-            <span className="text-primary-foreground font-heading text-sm">ॐ</span>
-          </div>
+          <TempleLogo sizeClass="w-10 h-10" />
           {open && (
             <div className="overflow-hidden">
-              <h2 className="font-heading text-sm font-semibold truncate">My Account</h2>
-              <p className="text-xs text-muted-foreground truncate">Kailash Mahadev</p>
+              <h2 className="font-heading text-sm font-bold text-foreground truncate">
+                Devotee Portal
+              </h2>
+              <p className="text-[11px] text-muted-foreground truncate">
+                Kailash Mahadev · Agra
+              </p>
             </div>
           )}
         </div>
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent className="px-2 py-2">
         <SidebarGroup>
-          <SidebarGroupLabel>My Temple</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-[11px] uppercase tracking-wider text-muted-foreground/80 font-semibold px-2">
+            My Sanctuary
+          </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="space-y-0.5">
               {mainNav.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild tooltip={item.title}>
                     <NavLink
                       to={item.url}
                       end={item.url === "/dashboard"}
-                      className="flex items-center gap-2 hover:bg-sidebar-accent"
-                      activeClassName="bg-sidebar-accent text-primary font-medium"
+                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground"
+                      activeClassName="bg-gradient-to-r from-primary/15 to-gold/10 text-primary font-semibold border border-primary/20 shadow-xs"
                     >
                       <item.icon className="h-4 w-4 flex-shrink-0" />
                       <span>{item.title}</span>
@@ -76,17 +101,19 @@ export function UserSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <SidebarGroup>
-          <SidebarGroupLabel>Explore</SidebarGroupLabel>
+        <SidebarGroup className="mt-1">
+          <SidebarGroupLabel className="text-[11px] uppercase tracking-wider text-muted-foreground/80 font-semibold px-2">
+            Temple Seva & Darshan
+          </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="space-y-0.5">
               {exploreNav.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild tooltip={item.title}>
                     <NavLink
                       to={item.url}
-                      className="flex items-center gap-2 hover:bg-sidebar-accent"
-                      activeClassName="bg-sidebar-accent text-primary font-medium"
+                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground"
+                      activeClassName="bg-primary/10 text-primary font-medium"
                     >
                       <item.icon className="h-4 w-4 flex-shrink-0" />
                       <span>{item.title}</span>
@@ -98,6 +125,17 @@ export function UserSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+
+      {open && (
+        <SidebarFooter className="p-3 border-t border-border/60">
+          <div className="rounded-xl bg-gradient-to-br from-maroon/10 via-primary/5 to-gold/10 border border-primary/15 px-3 py-2.5 text-center">
+            <p className="text-[11px] font-medium text-foreground">हर हर महादेव</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Sikandra · Agra · Yamuna Bank
+            </p>
+          </div>
+        </SidebarFooter>
+      )}
     </Sidebar>
   );
 }

@@ -18,7 +18,7 @@ const PriestNotices = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetch = async () => {
+    const fetchNotices = async () => {
       const { data } = await supabase
         .from("notices")
         .select("id, title, description, priority, publish_date")
@@ -27,43 +27,55 @@ const PriestNotices = () => {
       setNotices(data || []);
       setLoading(false);
     };
-    fetch();
+    void fetchNotices();
   }, []);
 
-  const getPriorityColor = (p: string) => {
-    if (p === "urgent") return "bg-destructive/10 text-destructive border-destructive/30";
-    if (p === "important") return "bg-saffron/10 text-saffron border-saffron/30";
-    return "bg-muted text-muted-foreground";
+  const getPriorityBadge = (p: string) => {
+    if (p === "urgent") return "bg-destructive/15 text-destructive border-destructive/30";
+    if (p === "important") return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
+    return "bg-muted text-muted-foreground border-border";
   };
 
-  if (loading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+  if (loading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <div className="mb-6">
-        <h1 className="font-heading text-2xl font-bold">Notice Board</h1>
-        <p className="text-muted-foreground text-sm mt-1">Temple announcements</p>
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs">
+        <h2 className="font-heading text-2xl font-bold text-foreground">Temple Notice Board</h2>
+        <p className="text-muted-foreground text-sm mt-1">
+          Active announcements, festival dates, and priest duty instructions from Temple Administration.
+        </p>
       </div>
       <div className="space-y-4">
         {notices.length === 0 ? (
-          <Card className="text-center py-12">
+          <Card className="rounded-3xl border border-border/70 text-center py-14 shadow-sm">
             <CardContent>
               <Megaphone className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-              <p className="text-muted-foreground">No active notices</p>
+              <p className="text-muted-foreground">No active notices right now.</p>
             </CardContent>
           </Card>
         ) : (
           notices.map((n) => (
-            <Card key={n.id} className={`border ${getPriorityColor(n.priority)}`}>
+            <Card key={n.id} className="rounded-2xl border border-border/70 hover:border-primary/30 transition-colors shadow-xs">
               <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <CardTitle className="font-heading text-lg">{n.title}</CardTitle>
-                  <Badge className={getPriorityColor(n.priority)}>{n.priority}</Badge>
+                  <Badge variant="outline" className={`capitalize ${getPriorityBadge(n.priority)}`}>
+                    {n.priority}
+                  </Badge>
                 </div>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-muted-foreground mb-2">{n.description}</p>
-                <p className="text-xs text-muted-foreground">{format(new Date(n.publish_date), "dd MMM yyyy")}</p>
+                <p className="text-sm text-foreground/90 whitespace-pre-wrap mb-3">{n.description}</p>
+                <p className="text-xs text-muted-foreground">
+                  Published: {format(new Date(n.publish_date), "dd MMM yyyy")}
+                </p>
               </CardContent>
             </Card>
           ))

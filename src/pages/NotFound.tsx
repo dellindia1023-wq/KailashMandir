@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import SEOHead from "@/components/SEOHead";
 import { Button } from "@/components/ui/button";
 import { Home, ArrowLeft } from "lucide-react";
+import TempleLogo from "@/components/TempleLogo";
 
 const NotFound = () => {
   const location = useLocation();
@@ -20,9 +21,7 @@ const NotFound = () => {
       />
       <div className="absolute inset-0 temple-pattern opacity-20" />
       <div className="relative z-10 text-center px-4">
-        <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-gold/20 flex items-center justify-center">
-          <span className="text-5xl font-heading text-gold">ॐ</span>
-        </div>
+        <TempleLogo sizeClass="w-24 h-24" highRes className="mx-auto mb-6 glow-gold" />
         <h1 className="mb-2 text-6xl font-heading font-bold text-primary-foreground">404</h1>
         <p className="mb-2 text-xl text-primary-foreground/90 font-heading">Page Not Found</p>
         <p className="mb-8 text-primary-foreground/70 max-w-md mx-auto">

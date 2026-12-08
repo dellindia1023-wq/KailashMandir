@@ -7,6 +7,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useVisitorCounter } from "@/hooks/useVisitorCounter";
 import { SOCIAL_LINKS } from "@/constants/seo";
 import { subscribeTempleUpdates } from "@/lib/newsletter";
+import TempleLogo from "@/components/TempleLogo";
 
 const Footer = forwardRef<HTMLElement>((_, ref) => {
   const [email, setEmail] = useState("");
@@ -80,9 +81,7 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="lg:col-span-1">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-12 h-12 rounded-full bg-gradient-saffron flex items-center justify-center">
-                <span className="text-primary-foreground font-heading text-xl">ॐ</span>
-              </div>
+              <TempleLogo sizeClass="w-12 h-12" />
               <div>
                 <h3 className="font-heading font-bold text-lg">Kailash Mahadev</h3>
                 <p className="text-sm text-primary-foreground/70">Temple Agra</p>

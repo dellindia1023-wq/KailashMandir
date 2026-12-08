@@ -46,12 +46,14 @@ const UserDonations = () => {
 
   if (donations.length === 0) {
     return (
-      <Card className="text-center py-12">
+      <Card className="rounded-3xl border border-border/70 text-center py-14 shadow-sm">
         <CardContent>
-          <CreditCard className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+          <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
+            <CreditCard className="h-7 w-7" />
+          </div>
           <h3 className="font-heading text-xl font-semibold mb-2">No Donations Yet</h3>
-          <p className="text-muted-foreground mb-4">Support the temple and receive divine blessings</p>
-          <Link to="/#donate"><Button className="bg-gradient-saffron hover:opacity-90 text-primary-foreground">Make a Donation <ArrowRight className="ml-2 h-4 w-4" /></Button></Link>
+          <p className="text-muted-foreground max-w-md mx-auto mb-5">Support daily Annadan, temple maintenance, and sacred festivals.</p>
+          <Link to="/dashboard/donate"><Button className="bg-gradient-saffron hover:opacity-90 text-primary-foreground">Make a Donation <ArrowRight className="ml-2 h-4 w-4" /></Button></Link>
         </CardContent>
       </Card>
     );
@@ -59,7 +61,18 @@ const UserDonations = () => {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-heading text-2xl font-bold">Donation History</h2>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs">
+        <div>
+          <h2 className="font-heading text-2xl font-bold text-foreground">Donation & Seva History</h2>
+          <p className="text-sm text-muted-foreground">Download official donation receipts and share your experience with the temple.</p>
+        </div>
+        <Link to="/dashboard/donate">
+          <Button className="bg-gradient-saffron hover:opacity-90 text-primary-foreground">
+            <Heart className="h-4 w-4 mr-2" />
+            Make a Donation
+          </Button>
+        </Link>
+      </div>
 
       {/* Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -139,7 +152,7 @@ const UserDonations = () => {
       </div>
 
       <div className="text-center pt-2">
-        <Link to="/#donate"><Button variant="outline" className="border-primary/30 text-primary hover:bg-primary/5"><Heart className="h-4 w-4 mr-2" />Make Another Donation</Button></Link>
+        <Link to="/dashboard/donate"><Button variant="outline" className="border-primary/30 text-primary hover:bg-primary/5"><Heart className="h-4 w-4 mr-2" />Make Another Donation</Button></Link>
       </div>
 
       <DevoteeExperienceDialog

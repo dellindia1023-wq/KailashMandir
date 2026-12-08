@@ -17,12 +17,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Loader2, User } from "lucide-react";
+import { Loader2, User, Phone } from "lucide-react";
+import { extractProfileRowDetails } from "@/lib/devoteeProfile";
 
 interface Priest {
   user_id: string;
   profiles: {
     full_name: string | null;
+    phone?: string | null;
+    specialization?: string | null;
   } | null;
 }
 
@@ -78,13 +81,23 @@ export const AssignPriestDialog = ({
       // Fetch profiles separately
       const { data: profilesData, error: profilesError } = await supabase
         .from("profiles")
-        .select("user_id, full_name")
+        .select("*")
         .in("user_id", priestIds);
 
       if (profilesError) throw profilesError;
 
       const profilesMap = new Map(
-        (profilesData || []).map((p) => [p.user_id, p])
+        (profilesData || []).map((p: any) => {
+          const extracted = extractProfileRowDetails(p);
+          return [
+            p.user_id,
+            {
+              full_name: extracted.full_name || p.full_name,
+              phone: extracted.phone || p.phone,
+              specialization: extracted.specialization || null,
+            },
+          ];
+        })
       );
 
       const enrichedPriests: Priest[] = priestIds.map((uid) => ({
@@ -106,20 +119,52 @@ export const AssignPriestDialog = ({
     setLoading(true);
 
     try {
-      // Call Edge Function to perform update + notify priest
       const priestUserId = selectedPriest === "unassign" ? null : selectedPriest;
-      const { data, error } = await supabase.functions.invoke("assign-priest", {
+      const { error } = await supabase.functions.invoke("assign-priest", {
         body: { bookingId: booking.id, priestUserId },
       });
 
-      if (error) throw error;
+      if (error) {
+        // Fallback: update booking directly + create notification + phone push
+        const { error: dbErr } = await supabase
+          .from("puja_bookings")
+          .update({ assigned_priest_id: priestUserId, updated_at: new Date().toISOString() })
+          .eq("id", booking.id);
+        if (dbErr) throw dbErr;
 
-      toast.success(priestUserId ? "Priest assigned successfully" : "Priest unassigned");
+        if (priestUserId) {
+          const msg = `${booking.pujas.name} for ${booking.devotee_name} has been assigned to you.`;
+          await supabase.from("notifications").insert({
+            user_id: priestUserId,
+            role: "priest",
+            title: "New Puja Assignment 🙏",
+            message: msg,
+            type: "booking",
+            metadata: { booking_id: booking.id, url: "/priest" },
+          } as any);
+
+          void supabase.functions.invoke("send-push-notification", {
+            body: {
+              user_ids: [priestUserId],
+              title: "New Puja Assignment 🙏",
+              body: msg,
+              type: "booking",
+              data: { url: "/priest", booking_id: booking.id },
+            },
+          });
+        }
+      }
+
+      toast.success(
+        priestUserId
+          ? "Priest assigned & notified (in-app & phone push)"
+          : "Priest unassigned"
+      );
       onSuccess();
       onOpenChange(false);
     } catch (error: any) {
       console.error("Error assigning priest:", error);
-      toast.error("Failed to assign priest");
+      toast.error(error?.message || "Failed to assign priest");
     } finally {
       setLoading(false);
     }
@@ -164,7 +209,14 @@ export const AssignPriestDialog = ({
                   </SelectItem>
                   {priests.map((priest) => (
                     <SelectItem key={priest.user_id} value={priest.user_id}>
-                      {priest.profiles?.full_name || "Unknown Priest"}
+                      <span className="flex items-center gap-2">
+                        <span>{priest.profiles?.full_name || "Unknown Priest"}</span>
+                        {priest.profiles?.phone && (
+                          <span className="text-xs text-muted-foreground inline-flex items-center gap-0.5">
+                            <Phone className="h-3 w-3" /> {priest.profiles.phone}
+                          </span>
+                        )}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>

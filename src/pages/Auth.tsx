@@ -15,6 +15,7 @@ import { isPinSetup, hasStoredCredentials } from "@/hooks/useBiometricAuth";
 import PinSetupDialog from "@/components/PinSetupDialog";
 import PinUnlockScreen from "@/components/PinUnlockScreen";
 import SEOHead from "@/components/SEOHead";
+import TempleLogo from "@/components/TempleLogo";
 
 const emailSchema = z.string().email("Please enter a valid email address");
 const passwordSchema = z.string().min(6, "Password must be at least 6 characters");
@@ -212,9 +213,7 @@ const Auth = () => {
 
         <Card className="border-2 border-gold/30 shadow-2xl">
           <CardHeader className="text-center pb-2">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-saffron flex items-center justify-center glow-saffron">
-              <span className="text-3xl text-primary-foreground font-heading">ॐ</span>
-            </div>
+            <TempleLogo sizeClass="w-16 h-16" className="mx-auto mb-4 glow-saffron" />
             <Badge className="mb-2 mx-auto bg-primary/10 text-primary">
               Devotee Account
             </Badge>

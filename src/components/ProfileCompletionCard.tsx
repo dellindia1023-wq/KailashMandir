@@ -24,10 +24,17 @@ import {
 
 interface ProfileCompletionCardProps {
   userId: string;
+  mode?: "devotee" | "priest";
   profile: {
     full_name?: string | null;
     phone?: string | null;
     avatar_url?: string | null;
+    gotra?: string | null;
+    city?: string | null;
+    address?: string | null;
+    date_of_birth?: string | null;
+    specialization?: string | null;
+    languages?: string | null;
     official_socials_followed?: OfficialSocialFollowState | null;
   } | null;
   fallbackSocials?: OfficialSocialFollowState | null;
@@ -74,6 +81,7 @@ const CHANNELS: Array<{
 
 export default function ProfileCompletionCard({
   userId,
+  mode = "devotee",
   profile,
   fallbackSocials,
   onEditProfileClick,
@@ -98,17 +106,25 @@ export default function ProfileCompletionCard({
   const hasName = Boolean(profile?.full_name?.trim());
   const hasPhone = Boolean(profile?.phone?.trim());
   const hasPhoto = Boolean(profile?.avatar_url?.trim());
+  const hasSpecialization = Boolean(profile?.specialization?.trim());
   const socialCount = getSocialFollowCount(socials);
 
-  const totalSteps = 7; // 3 profile details + 4 mandatory official social channels
-  const completedSteps = Number(hasName) + Number(hasPhone) + Number(hasPhoto) + socialCount;
+  const isPriestMode = mode === "priest";
+  const totalSteps = isPriestMode ? 8 : 7; // devotee: 3 details + 4 socials; priest: 4 details + 4 socials
+  const completedSteps =
+    Number(hasName) +
+    Number(hasPhone) +
+    Number(hasPhoto) +
+    (isPriestMode ? Number(hasSpecialization) : 0) +
+    socialCount;
   const percent = Math.round((completedSteps / totalSteps) * 100);
   const isComplete = completedSteps === totalSteps;
 
   const missingItems = [
     !hasName && "Full Name",
-    !hasPhone && "Mobile / WhatsApp Number",
+    !hasPhone && "Mobile / WhatsApp Number (for Alerts)",
     !hasPhoto && "Profile Photo",
+    isPriestMode && !hasSpecialization && "Vedic Specialization",
     socialCount < 4 && `Follow / Subscribe all 4 official temple channels (${socialCount}/4 done)`,
   ].filter(Boolean) as string[];
 
@@ -155,13 +171,19 @@ export default function ProfileCompletionCard({
             <div>
               <CardTitle className="font-heading text-lg">
                 {isComplete
-                  ? "Devotee Profile & Social Verification Complete"
-                  : "Complete Your Devotee Profile & Follow Official Channels"}
+                  ? isPriestMode
+                    ? "Acharya Profile & Social Verification Complete"
+                    : "Devotee Profile & Social Verification Complete"
+                  : isPriestMode
+                    ? "Complete Your Priest Profile & Official Channels"
+                    : "Complete Your Devotee Profile & Follow Official Channels"}
               </CardTitle>
               <CardDescription className="text-xs">
                 {isComplete
                   ? "All profile fields and official temple social channels are verified."
-                  : "Profile details and following/subscribing to all official Kailash Mahadev social pages are required to complete your profile."}
+                  : isPriestMode
+                    ? "Keep your phone number, Vedic specialization & photo updated to receive Puja Assignment notifications."
+                    : "Profile details and following/subscribing to all official Kailash Mahadev social pages are required to complete your profile."}
               </CardDescription>
             </div>
           </div>
@@ -181,9 +203,9 @@ export default function ProfileCompletionCard({
               <strong className="text-foreground">Recommended Pending:</strong>{" "}
               {missingItems.join(" · ")}
             </div>
-            {(!hasName || !hasPhone || !hasPhoto) && onEditProfileClick && (
+            {onEditProfileClick && (
               <Button size="sm" onClick={onEditProfileClick} className="bg-gradient-saffron text-primary-foreground">
-                Complete Profile Now
+                {!hasName || !hasPhone || !hasPhoto ? "Complete Profile Now" : "Update Profile Details"}
               </Button>
             )}
           </div>

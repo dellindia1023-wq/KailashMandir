@@ -26,7 +26,7 @@ interface Notice {
   created_at: string;
 }
 
-const NoticeBoard = () => {
+const NoticeBoard = ({ embedded = false }: { embedded?: boolean }) => {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -128,8 +128,10 @@ const NoticeBoard = () => {
     .join(" | ");
 
   return (
-    <div className="min-h-screen bg-background">
-      <SEOHead
+    <div className={embedded ? "space-y-6" : "min-h-screen bg-background"}>
+      {!embedded && (
+        <>
+          <SEOHead
         title="Kailash Mandir Agra Notice Board | Live Temple Announcements & Updates"
         description={
           latestSummary
@@ -197,21 +199,37 @@ const NoticeBoard = () => {
         ]}
       />
       <Header />
+        </>
+      )}
       <main>
-        <PageHeroBanner
-          image={sanctumOverview}
-          title="Official"
-          highlight="Notice Board"
-          subtitle="Stay updated with important announcements, festival alerts, and schedule revisions."
-          mantra="सूचना एवं महत्वपूर्ण निर्देश"
-          badge={
-            <Badge className="bg-primary/20 text-gold-light border-gold/30 text-xs px-3 py-1 font-medium">
+        {embedded ? (
+          <div className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs mb-4">
+            <Badge className="mb-2 bg-primary/10 text-primary border-primary/20 text-xs">
               मंदिर सूचना पट्ट · Live Announcements
             </Badge>
-          }
-        />
+            <h2 className="font-heading text-2xl font-bold text-foreground">
+              Official Temple Notice Board
+            </h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              Stay updated with important announcements, festival alerts, and schedule revisions.
+            </p>
+          </div>
+        ) : (
+          <PageHeroBanner
+            image={sanctumOverview}
+            title="Official"
+            highlight="Notice Board"
+            subtitle="Stay updated with important announcements, festival alerts, and schedule revisions."
+            mantra="सूचना एवं महत्वपूर्ण निर्देश"
+            badge={
+              <Badge className="bg-primary/20 text-gold-light border-gold/30 text-xs px-3 py-1 font-medium">
+                मंदिर सूचना पट्ट · Live Announcements
+              </Badge>
+            }
+          />
+        )}
 
-        <div className="container mx-auto px-4 py-8 md:py-12 space-y-8">
+        <div className={embedded ? "space-y-6" : "container mx-auto px-4 py-8 md:py-12 space-y-8"}>
           {/* Email Alert Subscription Strip */}
           <Card className="max-w-3xl mx-auto border-primary/25 bg-primary/5">
             <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -324,7 +342,7 @@ const NoticeBoard = () => {
           )}
         </div>
       </main>
-      <Footer />
+      {!embedded && <Footer />}
     </div>
   );
 };

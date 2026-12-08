@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { syncProfileFromAuthUser } from "@/lib/devoteeProfile";
 
 interface AuthContextType {
   user: User | null;
@@ -17,6 +18,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const syncedUserIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const syncAuthState = (nextSession: Session | null) => {
@@ -36,7 +38,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           prev.id === nextUser.id &&
           prev.email === nextUser.email &&
           prev.updated_at === nextUser.updated_at &&
-          prev.role === nextUser.role
+          prev.role === nextUser.role &&
+          JSON.stringify(prev.user_metadata || {}) === JSON.stringify(nextUser.user_metadata || {})
         ) {
           // Keep the existing user reference across TOKEN_REFRESHED / window focus
           // so layout guards and forms do not flicker or reset.
@@ -44,6 +47,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
         return nextUser;
       });
+      if (nextUser?.id && !syncedUserIdsRef.current.has(nextUser.id)) {
+        syncedUserIdsRef.current.add(nextUser.id);
+        void syncProfileFromAuthUser(nextUser);
+      }
       setLoading(false);
     };
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Download, ExternalLink, FileDown, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import TempleLogo from "@/components/TempleLogo";
 import type {
   TempleServiceRequest,
   VolunteerCardAccent,
@@ -138,9 +139,7 @@ export default function VolunteerIdCard({
         <div className={`relative bg-gradient-to-br ${theme.headerBg} px-5 pt-4 pb-10 text-white`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-[#3B0B0B] flex items-center justify-center font-heading text-lg font-bold shadow">
-                ॐ
-              </div>
+              <TempleLogo sizeClass="w-10 h-10" className="shadow" />
               <div className="min-w-0">
                 <p className="font-heading font-bold text-sm tracking-wide leading-tight truncate">
                   {settings.temple_name}

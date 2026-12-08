@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Fingerprint, Lock, LogIn, Loader2, X, KeyRound, ArrowLeft } from "lucide-react";
 import { useBiometricAuth, isBiometricEnabled, clearBiometricData } from "@/hooks/useBiometricAuth";
 import { supabase } from "@/integrations/supabase/client";
+import TempleLogo from "@/components/TempleLogo";
 
 interface PinUnlockScreenProps {
   onUnlock: (email: string, password: string) => void;
@@ -81,9 +82,7 @@ const PinUnlockScreen = ({ onUnlock, onSwitchToLogin, loading }: PinUnlockScreen
       <div className="relative z-10 w-full max-w-md">
         <Card className="border-2 border-gold/30 shadow-2xl">
           <CardHeader className="text-center pb-2">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-saffron flex items-center justify-center glow-saffron">
-              <span className="text-3xl text-primary-foreground font-heading">ॐ</span>
-            </div>
+            <TempleLogo sizeClass="w-16 h-16" className="mx-auto mb-4 glow-saffron" />
             <Badge className="mb-2 mx-auto bg-primary/10 text-primary">
               Quick Unlock
             </Badge>

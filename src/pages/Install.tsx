@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SEOHead from "@/components/SEOHead";
+import TempleLogo from "@/components/TempleLogo";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -76,9 +77,7 @@ const Install = () => {
         <div className="container mx-auto px-4 py-12">
           {/* Hero Section */}
           <div className="text-center mb-12">
-            <div className="w-24 h-24 mx-auto mb-6 rounded-2xl bg-gradient-saffron flex items-center justify-center shadow-lg glow-saffron">
-              <span className="text-5xl text-primary-foreground font-heading">ॐ</span>
-            </div>
+            <TempleLogo sizeClass="w-24 h-24" highRes className="mx-auto mb-6 shadow-lg glow-saffron" />
             
             <Badge className="mb-4 bg-primary/10 text-primary">
               <Smartphone className="h-3 w-3 mr-1" />

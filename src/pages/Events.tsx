@@ -20,7 +20,7 @@ interface Event {
   id: string; event_name: string; description: string | null; start_date: string; end_date: string | null; location: string | null; image_url: string | null;
 }
 
-const Events = () => {
+const Events = ({ embedded = false }: { embedded?: boolean }) => {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const { t } = useLanguage();
@@ -72,8 +72,10 @@ const Events = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background">
-      <SEOHead
+    <div className={embedded ? "space-y-6" : "min-h-screen bg-background"}>
+      {!embedded && (
+        <>
+          <SEOHead
         title="Kailash Mandir Agra Events & Festivals"
         description="Festivals and celebrations at Kailash mandir agra (Kailash Mahadev Temple) — Mahashivratri, Shravan Somvar, special darshan days and temple events in Agra."
         canonical="/events"
@@ -117,27 +119,43 @@ const Events = () => {
         }}
       />
       <Header />
+        </>
+      )}
       <main>
-        <PageHeroBanner
-          image={festivalImg}
-          title="Sacred"
-          highlight="Festivals & Events"
-          subtitle={t("events.subtitle")}
-          mantra="शिव उत्सव एवं महापर्व"
-          badge={
-            <Badge className="bg-gold/20 text-gold-dark dark:text-gold-light border-gold/40 text-xs px-3 py-1 font-medium">
+        {embedded ? (
+          <div className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs mb-4">
+            <Badge className="mb-2 bg-gold/15 text-amber-700 dark:text-gold-light border-gold/30 text-xs">
               शिव उत्सव · Temple Celebrations
             </Badge>
-          }
-        />
-
-        <section className="py-8 md:py-12 bg-background">
-          <div className="container mx-auto px-4">
-            <CampaignSlot locationKey="events.top" pageType="events" />
+            <h2 className="font-heading text-2xl font-bold text-foreground">
+              Sacred Festivals &amp; Events
+            </h2>
+            <p className="text-sm text-muted-foreground mt-1">{t("events.subtitle")}</p>
           </div>
-        </section>
+        ) : (
+          <>
+            <PageHeroBanner
+              image={festivalImg}
+              title="Sacred"
+              highlight="Festivals & Events"
+              subtitle={t("events.subtitle")}
+              mantra="शिव उत्सव एवं महापर्व"
+              badge={
+                <Badge className="bg-gold/20 text-gold-dark dark:text-gold-light border-gold/40 text-xs px-3 py-1 font-medium">
+                  शिव उत्सव · Temple Celebrations
+                </Badge>
+              }
+            />
 
-        <TempleDivider />
+            <section className="py-8 md:py-12 bg-background">
+              <div className="container mx-auto px-4">
+                <CampaignSlot locationKey="events.top" pageType="events" />
+              </div>
+            </section>
+
+            <TempleDivider />
+          </>
+        )}
 
         {loading ? (
           <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
@@ -197,31 +215,33 @@ const Events = () => {
 
         <TempleDivider />
 
-        <section ref={revealCta.ref} className={`relative py-14 md:py-24 overflow-hidden ${revealCta.className}`}>
-          <div className="absolute inset-0">
-            <img src={festivalImg} alt="Celebrations" className="w-full h-full object-cover" style={{ transform: "scale(1.1)" }} />
-            <div className="absolute inset-0 bg-gradient-divine" />
-          </div>
-          <div className="relative z-10 container mx-auto px-4 text-center">
-            <p className="text-gold font-heading text-sm md:text-lg mb-2 tracking-wider">हर हर महादेव</p>
-            <h2 className="font-heading text-2xl md:text-4xl font-bold text-primary-foreground mb-3">
-              {t("events.dontMiss")} <span className="text-gold-light">{t("events.celebration")}</span>
-            </h2>
-            <p className="text-primary-foreground/80 max-w-md mx-auto mb-6 text-sm md:text-base">{t("events.stayUpdatedCta")}</p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link to="/notice-board">
-                <Button size="lg" className="bg-gold hover:bg-gold-light text-accent-foreground font-semibold px-8 glow-gold">{t("events.viewNoticeBoard")}</Button>
-              </Link>
-              <Link to="/pujas">
-                <Button size="lg" variant="outline" className="border-2 border-primary-foreground/50 text-primary-foreground hover:bg-primary-foreground/10 px-8">
-                  {t("common.bookAPuja")} <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              </Link>
+        {!embedded && (
+          <section ref={revealCta.ref} className={`relative py-14 md:py-24 overflow-hidden ${revealCta.className}`}>
+            <div className="absolute inset-0">
+              <img src={festivalImg} alt="Celebrations" className="w-full h-full object-cover" style={{ transform: "scale(1.1)" }} />
+              <div className="absolute inset-0 bg-gradient-divine" />
             </div>
-          </div>
-        </section>
+            <div className="relative z-10 container mx-auto px-4 text-center">
+              <p className="text-gold font-heading text-sm md:text-lg mb-2 tracking-wider">हर हर महादेव</p>
+              <h2 className="font-heading text-2xl md:text-4xl font-bold text-primary-foreground mb-3">
+                {t("events.dontMiss")} <span className="text-gold-light">{t("events.celebration")}</span>
+              </h2>
+              <p className="text-primary-foreground/80 max-w-md mx-auto mb-6 text-sm md:text-base">{t("events.stayUpdatedCta")}</p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <Link to="/notice-board">
+                  <Button size="lg" className="bg-gold hover:bg-gold-light text-accent-foreground font-semibold px-8 glow-gold">{t("events.viewNoticeBoard")}</Button>
+                </Link>
+                <Link to="/pujas">
+                  <Button size="lg" variant="outline" className="border-2 border-primary-foreground/50 text-primary-foreground hover:bg-primary-foreground/10 px-8">
+                    {t("common.bookAPuja")} <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
-      <Footer />
+      {!embedded && <Footer />}
     </div>
   );
 };

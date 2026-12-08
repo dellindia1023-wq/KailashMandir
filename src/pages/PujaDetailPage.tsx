@@ -54,7 +54,7 @@ import { lookupAndValidateCoupon, type AppliedCouponResult } from "@/lib/coupons
 import { fetchPujaSlotAvailability, type SlotAvailabilityItem } from "@/lib/pujaSlots";
 import { BASE_URL, mergeKeywords } from "@/constants/seo";
 
-const PujaDetailPage = () => {
+const PujaDetailPage = ({ embedded = false }: { embedded?: boolean }) => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -298,21 +298,21 @@ const PujaDetailPage = () => {
 
   if (!puja) {
     return (
-      <div className="min-h-screen bg-background flex flex-col">
-        <Header />
-        <main className="flex-1 flex flex-col items-center justify-center px-4 py-24 text-center">
+      <div className={embedded ? "py-16 text-center" : "min-h-screen bg-background flex flex-col"}>
+        {!embedded && <Header />}
+        <main className={embedded ? "flex flex-col items-center justify-center px-4 text-center" : "flex-1 flex flex-col items-center justify-center px-4 py-24 text-center"}>
           <h1 className="font-heading text-3xl font-bold mb-3">Puja Not Found</h1>
           <p className="text-muted-foreground mb-6 max-w-md">
             The sacred puja you are looking for could not be found or is currently unavailable.
           </p>
           <Button asChild className="bg-gradient-saffron">
-            <Link to="/pujas">
+            <Link to={embedded ? "/dashboard/pujas" : "/pujas"}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Browse All Pujas
             </Link>
           </Button>
         </main>
-        <Footer />
+        {!embedded && <Footer />}
       </div>
     );
   }
@@ -408,34 +408,40 @@ const PujaDetailPage = () => {
       : 0;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <SEOHead
-        title={seoTitle}
-        description={seoDescription}
-        keywords={seoKeywords}
-        canonical={`/puja/${puja.slug}`}
-        ogImage={activeMedia?.url}
-        ogType="product"
-        breadcrumbLabel={displayName}
-        jsonLd={[serviceSchema, faqSchema]}
-      />
-      <Header />
+    <div className={embedded ? "space-y-6" : "min-h-screen bg-background flex flex-col"}>
+      {!embedded && (
+        <>
+          <SEOHead
+            title={seoTitle}
+            description={seoDescription}
+            keywords={seoKeywords}
+            canonical={`/puja/${puja.slug}`}
+            ogImage={activeMedia?.url}
+            ogType="product"
+            breadcrumbLabel={displayName}
+            jsonLd={[serviceSchema, faqSchema]}
+          />
+          <Header />
+        </>
+      )}
 
-      <main className="flex-1 pt-20 md:pt-24 pb-16">
-        <div className="container mx-auto px-4 max-w-6xl space-y-8 md:space-y-10">
+      <main className={embedded ? "pb-6" : "flex-1 pt-20 md:pt-24 pb-16"}>
+        <div className={embedded ? "space-y-8" : "container mx-auto px-4 max-w-6xl space-y-8 md:space-y-10"}>
           {/* Breadcrumb & Back */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
-                    <Link to="/">Home</Link>
+                    <Link to={embedded ? "/dashboard" : "/"}>
+                      {embedded ? "Dashboard" : "Home"}
+                    </Link>
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
-                    <Link to="/pujas">Pujas</Link>
+                    <Link to={embedded ? "/dashboard/pujas" : "/pujas"}>Pujas</Link>
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
@@ -981,13 +987,17 @@ const PujaDetailPage = () => {
             <section className="space-y-6 pt-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-heading text-2xl font-bold">Other Sacred Pujas</h2>
-                <Link to="/pujas" className="text-sm font-medium text-primary hover:underline">
+                <Link to={embedded ? "/dashboard/pujas" : "/pujas"} className="text-sm font-medium text-primary hover:underline">
                   View all →
                 </Link>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
                 {relatedPujas.map((item) => (
-                  <Link key={item.id} to={`/puja/${item.slug}`} className="group block">
+                  <Link
+                    key={item.id}
+                    to={embedded ? `/dashboard/pujas/${item.slug}` : `/puja/${item.slug}`}
+                    className="group block"
+                  >
                     <Card className="h-full overflow-hidden border-border/60 transition hover:-translate-y-1 hover:shadow-lg">
                       <div className="aspect-[16/10] bg-muted overflow-hidden">
                         <img
@@ -1017,7 +1027,7 @@ const PujaDetailPage = () => {
         </div>
       </main>
 
-      <Footer />
+      {!embedded && <Footer />}
 
       <PujaBookingDialog
         puja={{ ...puja, name: displayName }}

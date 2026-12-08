@@ -16,6 +16,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
+import TempleLogo from "@/components/TempleLogo";
 
 const mainNav = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
@@ -74,13 +75,7 @@ export function AdminSidebar({
     <Sidebar collapsible="icon" className="border-r border-border">
       <SidebarHeader className="p-4 border-b border-border">
         <div className="flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${isSuperAdmin ? 'bg-gradient-to-br from-gold to-saffron' : 'bg-gradient-saffron'}`}>
-            {isSuperAdmin ? (
-              <Crown className="h-4 w-4 text-primary-foreground" />
-            ) : (
-              <Shield className="h-4 w-4 text-primary-foreground" />
-            )}
-          </div>
+          <TempleLogo sizeClass="w-9 h-9" />
           {open && (
             <div className="overflow-hidden">
               <div className="flex items-center gap-1.5">

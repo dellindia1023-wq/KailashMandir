@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import LanguageToggle from "@/components/LanguageToggle";
+import TempleLogo from "@/components/TempleLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -229,9 +230,7 @@ const Header = () => {
         <div className="flex items-center justify-between h-16 md:h-20">
           {/* Logo */}
           <Link to="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-gradient-saffron flex items-center justify-center glow-saffron">
-              <span className="text-primary-foreground font-heading text-lg md:text-xl">ॐ</span>
-            </div>
+            <TempleLogo sizeClass="w-10 h-10 md:w-12 md:h-12" className="glow-saffron" />
             <div className="hidden sm:block">
               <h1 className="font-heading text-sm md:text-base font-semibold text-foreground">
                 Kailash Mahadev
@@ -458,9 +457,7 @@ const Header = () => {
               <SheetContent side="right" className="w-80 bg-background">
                 <div className="flex flex-col gap-6 mt-8">
                   <div className="flex items-center gap-3 pb-6 border-b border-border">
-                    <div className="w-12 h-12 rounded-full bg-gradient-saffron flex items-center justify-center">
-                      <span className="text-primary-foreground font-heading text-xl">ॐ</span>
-                    </div>
+                    <TempleLogo sizeClass="w-12 h-12" />
                     <div>
                       <h2 className="font-heading font-semibold">Kailash Mahadev</h2>
                       <p className="text-sm text-muted-foreground">Temple Agra</p>

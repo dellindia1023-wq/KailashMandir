@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { X, Download, Share, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import TempleLogo from "@/components/TempleLogo";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -62,9 +63,7 @@ export default function PWAInstallBanner() {
   return (
     <div className="fixed bottom-4 inset-x-4 z-50 p-2 sm:p-0">
       <div className="bg-white/95 border border-slate-200 shadow-2xl backdrop-blur-xl rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4 max-w-4xl mx-auto">
-        <div className="flex items-center justify-center w-14 h-14 rounded-3xl bg-primary/10 text-primary text-2xl font-bold shrink-0">
-          ॐ
-        </div>
+        <TempleLogo sizeClass="w-14 h-14" />
 
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-foreground">Install Kailash Mahadev Temple App</p>

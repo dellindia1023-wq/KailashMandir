@@ -9,7 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Check, Crown, Loader2, Search, ShieldCheck, ShieldAlert, UserCheck, Users, X, Clock, Shield, Trash2 } from "lucide-react";
+import { Check, Crown, Loader2, Search, ShieldCheck, ShieldAlert, UserCheck, Users, X, Clock, Shield, Trash2, Eye, MapPin, Sparkles, Phone, Mail, Calendar } from "lucide-react";
+import { extractProfileRowDetails, type DevoteeProfile } from "@/lib/devoteeProfile";
+import { getSocialFollowCount } from "@/lib/socialFeed";
 import { format } from "date-fns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -26,7 +28,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
 
-interface UserProfile {
+interface UserProfile extends Partial<DevoteeProfile> {
   user_id: string;
   full_name: string | null;
   phone: string | null;
@@ -65,6 +67,7 @@ const AdminUsers = () => {
     open: false, userId: "", newRole: "",
   });
   const [roleReason, setRoleReason] = useState("");
+  const [viewUser, setViewUser] = useState<UserProfile | null>(null);
   const [deleteUser, setDeleteUser] = useState<UserProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -78,7 +81,7 @@ const AdminUsers = () => {
     try {
       const { data: profiles, error: profilesError } = await supabase
         .from("profiles")
-        .select("user_id, full_name, phone, created_at")
+        .select("*")
         .order("created_at", { ascending: false });
 
       if (profilesError) throw profilesError;
@@ -92,13 +95,17 @@ const AdminUsers = () => {
       const roleMap = new Map<string, string>();
       roles?.forEach((r) => roleMap.set(r.user_id, r.role));
 
-      const userList: UserProfile[] = (profiles || []).map((p) => ({
-        user_id: p.user_id,
-        full_name: p.full_name,
-        phone: p.phone,
-        created_at: p.created_at,
-        role: roleMap.get(p.user_id) || "user",
-      }));
+      const userList: UserProfile[] = (profiles || []).map((p: any) => {
+        const extracted = extractProfileRowDetails(p);
+        return {
+          ...extracted,
+          user_id: p.user_id,
+          full_name: extracted.full_name || p.full_name,
+          phone: extracted.phone || p.phone,
+          created_at: p.created_at,
+          role: roleMap.get(p.user_id) || "user",
+        };
+      });
 
       setUsers(userList);
     } catch (error) {
@@ -484,6 +491,11 @@ const AdminUsers = () => {
                               {u.full_name || "—"}
                               {u.role === "super_admin" && <Crown className="h-3.5 w-3.5 text-gold" />}
                             </div>
+                            {(u.gotra || u.city || u.specialization) && (
+                              <p className="text-[11px] text-muted-foreground mt-0.5 truncate max-w-[220px]">
+                                {[u.gotra ? `Gotra: ${u.gotra}` : null, u.city, u.specialization].filter(Boolean).join(" · ")}
+                              </p>
+                            )}
                           </TableCell>
                           <TableCell>{u.phone || "—"}</TableCell>
                           <TableCell>{getRoleBadge(u.role)}</TableCell>
@@ -512,18 +524,27 @@ const AdminUsers = () => {
                           </TableCell>
                           {isSuperAdmin && (
                             <TableCell className="text-right">
-                              {u.role !== "super_admin" && u.user_id !== user?.id ? (
+                              <div className="flex items-center justify-end gap-1">
                                 <Button
                                   variant="ghost"
-                                  size="icon"
-                                  className="text-destructive hover:bg-destructive/10"
-                                  onClick={() => setDeleteUser(u)}
+                                  size="sm"
+                                  className="text-primary hover:bg-primary/10 h-8 px-2.5 text-xs"
+                                  onClick={() => setViewUser(u)}
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Eye className="h-3.5 w-3.5 mr-1" />
+                                  View
                                 </Button>
-                              ) : (
-                                <span className="text-xs text-muted-foreground">—</span>
-                              )}
+                                {u.role !== "super_admin" && u.user_id !== user?.id && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-destructive hover:bg-destructive/10 h-8 w-8"
+                                    onClick={() => setDeleteUser(u)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
+                              </div>
                             </TableCell>
                           )}
                         </TableRow>
@@ -636,6 +657,109 @@ const AdminUsers = () => {
             <Button variant="outline" onClick={() => setRoleDialog({ open: false, userId: "", newRole: "" })}>Cancel</Button>
             <Button onClick={submitRoleRequest} disabled={!roleReason.trim()}>Submit Request</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Full User Profile Details Dialog (Super Admin Only) */}
+      <Dialog open={!!viewUser} onOpenChange={(open) => !open && setViewUser(null)}>
+        <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
+          {viewUser && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="font-heading flex items-center gap-2">
+                  <Eye className="h-5 w-5 text-primary" />
+                  Full Profile Details — {viewUser.full_name || "Devotee"}
+                </DialogTitle>
+                <DialogDescription>
+                  Complete saved devotee / priest details recorded in the database.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-5 pt-2">
+                <div className="flex items-center gap-4 rounded-xl border border-border/70 bg-muted/25 p-4">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-saffron flex items-center justify-center text-primary-foreground text-xl font-heading overflow-hidden shrink-0">
+                    {viewUser.avatar_url ? (
+                      <img src={viewUser.avatar_url} alt={viewUser.full_name || "User"} className="w-full h-full object-cover" />
+                    ) : (
+                      viewUser.full_name?.[0]?.toUpperCase() || "U"
+                    )}
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-heading font-bold text-base">{viewUser.full_name || "Not provided"}</p>
+                      {getRoleBadge(viewUser.role)}
+                    </div>
+                    {viewUser.email && (
+                      <p className="text-xs text-muted-foreground flex items-center gap-1">
+                        <Mail className="h-3.5 w-3.5" /> {viewUser.email}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                      <Phone className="h-3.5 w-3.5" /> {viewUser.phone || "No phone saved"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-lg border border-border/60 p-3">
+                    <p className="text-xs text-muted-foreground">Gender</p>
+                    <p className="font-medium capitalize mt-0.5">{viewUser.gender?.replace(/_/g, " ") || "—"}</p>
+                  </div>
+                  <div className="rounded-lg border border-border/60 p-3">
+                    <p className="text-xs text-muted-foreground">Date of Birth</p>
+                    <p className="font-medium mt-0.5 flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                      {viewUser.date_of_birth || "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border/60 p-3">
+                    <p className="text-xs text-muted-foreground">Gotra</p>
+                    <p className="font-medium mt-0.5 flex items-center gap-1">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      {viewUser.gotra || "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border/60 p-3">
+                    <p className="text-xs text-muted-foreground">Rashi</p>
+                    <p className="font-medium mt-0.5">{viewUser.rashi || "—"}</p>
+                  </div>
+                  <div className="rounded-lg border border-border/60 p-3 sm:col-span-2">
+                    <p className="text-xs text-muted-foreground">City, State &amp; Address</p>
+                    <p className="font-medium mt-0.5 flex items-start gap-1.5">
+                      <MapPin className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      <span>
+                        {[viewUser.address, viewUser.city, viewUser.state, viewUser.pincode]
+                          .filter(Boolean)
+                          .join(", ") || "—"}
+                      </span>
+                    </p>
+                  </div>
+                  {(viewUser.role === "priest" || viewUser.specialization || viewUser.languages) && (
+                    <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 sm:col-span-2 space-y-1">
+                      <p className="text-xs font-semibold text-primary uppercase tracking-wider">Acharya / Priest Details</p>
+                      <p className="text-xs"><strong>Specialization:</strong> {viewUser.specialization || "—"}</p>
+                      <p className="text-xs"><strong>Experience:</strong> {viewUser.experience_years || "—"} · <strong>Languages:</strong> {viewUser.languages || "—"}</p>
+                      {viewUser.bio && <p className="text-xs text-muted-foreground pt-1">{viewUser.bio}</p>}
+                    </div>
+                  )}
+                  <div className="rounded-lg border border-border/60 p-3 sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Official Social Follow Status</p>
+                      <p className="font-medium text-xs mt-0.5">
+                        {getSocialFollowCount(viewUser.official_socials_followed)}/4 channels verified
+                      </p>
+                    </div>
+                    <Badge variant={viewUser.whatsapp_opt_in !== false ? "default" : "secondary"}>
+                      WhatsApp Alerts: {viewUser.whatsapp_opt_in !== false ? "On" : "Off"}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setViewUser(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

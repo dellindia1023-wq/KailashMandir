@@ -22,7 +22,7 @@ import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage, normalizePuja
 
 interface Puja extends NormalizedPuja {}
 
-const Pujas = () => {
+const Pujas = ({ embedded = false }: { embedded?: boolean }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -152,71 +152,93 @@ const Pujas = () => {
     );
   }
 
+  const pujaBasePath = embedded ? "/dashboard/pujas" : "/puja";
+
   return (
-    <div className="min-h-screen bg-background">
-      <SEOHead
-        title="Kailash Mandir Agra Puja Booking | Sacred Rituals"
-        description="Book pujas at Kailash mandir agra (Kailash Mahadev Temple) — Rudrabhishek, Maha Mrityunjaya Jaap, Shiv Chalisa and more by Vedic priests in Agra."
-        canonical="/pujas"
-        breadcrumbLabel="Pujas & Rituals"
-        jsonLd={{
-          "@context": "https://schema.org",
-          "@type": "ItemList",
-          "name": "Sacred Pujas & Rituals at Kailash Mahadev Temple",
-          "description": "Book sacred pujas and rituals performed by experienced Vedic priests at Kailash Mahadev Temple Agra.",
-          "url": "https://kailashmahadev.in/pujas",
-          "numberOfItems": pujas.length,
-          "itemListElement": pujas.slice(0, 10).map((puja, index) => ({
-            "@type": "ListItem",
-            "position": index + 1,
-            "item": {
-              "@type": "Service",
-              "name": puja.name,
-              "description": puja.description || `${puja.name} at Kailash Mahadev Temple`,
-              "provider": {
-                "@type": "Organization",
-                "name": "Kailash Mahadev Temple Trust"
-              },
-              "areaServed": {
-                "@type": "Place",
-                "name": "Kailash Mahadev Temple, Agra"
-              },
-              "offers": {
-                "@type": "Offer",
-                "price": puja.price,
-                "priceCurrency": "INR",
-                "availability": "https://schema.org/InStock"
-              }
-            }
-          }))
-        }}
-      />
-      <Header />
+    <div className={embedded ? "space-y-6" : "min-h-screen bg-background"}>
+      {!embedded && (
+        <>
+          <SEOHead
+            title="Kailash Mandir Agra Puja Booking | Sacred Rituals"
+            description="Book pujas at Kailash mandir agra (Kailash Mahadev Temple) — Rudrabhishek, Maha Mrityunjaya Jaap, Shiv Chalisa and more by Vedic priests in Agra."
+            canonical="/pujas"
+            breadcrumbLabel="Pujas & Rituals"
+            jsonLd={{
+              "@context": "https://schema.org",
+              "@type": "ItemList",
+              "name": "Sacred Pujas & Rituals at Kailash Mahadev Temple",
+              "description": "Book sacred pujas and rituals performed by experienced Vedic priests at Kailash Mahadev Temple Agra.",
+              "url": "https://kailashmahadev.in/pujas",
+              "numberOfItems": pujas.length,
+              "itemListElement": pujas.slice(0, 10).map((puja, index) => ({
+                "@type": "ListItem",
+                "position": index + 1,
+                "item": {
+                  "@type": "Service",
+                  "name": puja.name,
+                  "description": puja.description || `${puja.name} at Kailash Mahadev Temple`,
+                  "provider": {
+                    "@type": "Organization",
+                    "name": "Kailash Mahadev Temple Trust"
+                  },
+                  "areaServed": {
+                    "@type": "Place",
+                    "name": "Kailash Mahadev Temple, Agra"
+                  },
+                  "offers": {
+                    "@type": "Offer",
+                    "price": puja.price,
+                    "priceCurrency": "INR",
+                    "availability": "https://schema.org/InStock"
+                  }
+                }
+              }))
+            }}
+          />
+          <Header />
+        </>
+      )}
       
       <main>
-        {/* Consistent Sacred Page Header */}
-        <PageHeroBanner
-          image={aartiImg}
-          title={t("pujas.pageTitle") || "Sacred"}
-          highlight="Pujas & Rituals"
-          subtitle={t("pujas.pageSubtitle") || "Vedic pujas and abhishek performed by learned priests at Kailash Mahadev Temple Agra"}
-          mantra="ॐ नमः शिवाय · वैदिक अनुष्ठान"
-          badge={
-            <Badge className="bg-primary/20 text-gold-light border-gold/30 text-xs px-3 py-1 font-medium">
+        {embedded ? (
+          <div className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs mb-4">
+            <Badge className="mb-2 bg-primary/10 text-primary border-primary/20">
               वैदिक अनुष्ठान · Vedic Temple Rituals
             </Badge>
-          }
-        />
-
-        <section className="py-10 md:py-12 bg-background">
-          <div className="container mx-auto px-4 max-w-6xl">
-            <CampaignSlot locationKey="pujas.hero" pageType="pujas" />
+            <h2 className="font-heading text-2xl font-bold text-foreground">
+              Book a Sacred Puja &amp; Sankalp
+            </h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              Select a Vedic ritual, choose an auspicious date &amp; live temple slot, and complete booking right inside your Devotee Portal.
+            </p>
           </div>
-        </section>
+        ) : (
+          <>
+            {/* Consistent Sacred Page Header */}
+            <PageHeroBanner
+              image={aartiImg}
+              title={t("pujas.pageTitle") || "Sacred"}
+              highlight="Pujas & Rituals"
+              subtitle={t("pujas.pageSubtitle") || "Vedic pujas and abhishek performed by learned priests at Kailash Mahadev Temple Agra"}
+              mantra="ॐ नमः शिवाय · वैदिक अनुष्ठान"
+              badge={
+                <Badge className="bg-primary/20 text-gold-light border-gold/30 text-xs px-3 py-1 font-medium">
+                  वैदिक अनुष्ठान · Vedic Temple Rituals
+                </Badge>
+              }
+            />
+
+            <section className="py-10 md:py-12 bg-background">
+              <div className="container mx-auto px-4 max-w-6xl">
+                <CampaignSlot locationKey="pujas.hero" pageType="pujas" />
+              </div>
+            </section>
+          </>
+        )}
 
         {/* Search and Filter */}
-        <section className="py-6 md:py-8 bg-background border-b border-border/30">
-        <div className="container mx-auto px-4 max-w-6xl">
+        <section className={embedded ? "py-2 border-b border-border/30" : "py-6 md:py-8 bg-background border-b border-border/30"}>
+        <div className={embedded ? "w-full pb-4" : "container mx-auto px-4 max-w-6xl"}>
           <div className="flex flex-col gap-5 animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
             {/* Search Bar */}
             <div className="relative group">
@@ -264,8 +286,8 @@ const Pujas = () => {
         </section>
 
         {/* Pujas Grid */}
-        <section className="py-10 md:py-16 bg-background">
-        <div className="container mx-auto px-4 max-w-6xl">
+        <section className={embedded ? "py-4" : "py-10 md:py-16 bg-background"}>
+        <div className={embedded ? "w-full" : "container mx-auto px-4 max-w-6xl"}>
           {filteredPujas.length === 0 ? (
             <Card className="text-center py-16 border-2 border-dashed border-primary/20 bg-primary/5 animate-in fade-in zoom-in duration-500">
               <CardContent>
@@ -283,7 +305,7 @@ const Pujas = () => {
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+              <div className={`grid grid-cols-1 md:grid-cols-2 ${embedded ? "xl:grid-cols-3 gap-5" : "lg:grid-cols-3 gap-6 lg:gap-8"}`}>
                 {filteredPujas.map((puja, index) => {
                   const pujaImage = getPujaImage(puja, "");
                   const hasSamagri = Boolean(puja.additionalCharges && puja.additionalCharges.length > 0);
@@ -296,7 +318,7 @@ const Pujas = () => {
                         <div>
                           {/* Image Section - 16:10 aspect ratio */}
                           <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                            <Link to={`/puja/${puja.slug}`} className="block w-full h-full">
+                            <Link to={`${pujaBasePath}/${puja.slug}`} className="block w-full h-full">
                               <img 
                                 src={pujaImage} 
                                 alt={cleanPujaDisplayText(puja.name)} 
@@ -337,7 +359,7 @@ const Pujas = () => {
                           {/* Card Body */}
                           <div className="p-5 sm:p-6 space-y-3">
                             {/* Title with uniform 2-line height */}
-                            <Link to={`/puja/${puja.slug}`} className="block">
+                            <Link to={`${pujaBasePath}/${puja.slug}`} className="block">
                               <h3 className="font-heading text-lg sm:text-xl font-bold text-foreground group-hover:text-primary transition-colors min-h-[3rem] line-clamp-2 leading-snug">
                                 {cleanPujaDisplayText(puja.name)}
                               </h3>
@@ -383,11 +405,11 @@ const Pujas = () => {
                         </div>
 
                         {/* Footer / Price & Actions */}
-                        <div className="px-5 sm:px-6 pb-5 pt-3 border-t border-border/50 flex items-center justify-between gap-3">
-                          <div>
+                        <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-border/50 flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="min-w-0">
                             <span className="text-[11px] text-muted-foreground uppercase tracking-wider block">Offering</span>
                             <div className="flex items-baseline gap-2">
-                              <span className="font-heading font-bold text-xl sm:text-2xl text-primary">
+                              <span className="font-heading font-bold text-xl text-primary">
                                 ₹{puja.price.toLocaleString("en-IN")}
                               </span>
                               {puja.discountPrice > puja.price && (
@@ -398,14 +420,14 @@ const Pujas = () => {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <Button 
                               asChild
                               variant="outline"
                               size="sm"
-                              className="h-9 px-3 rounded-xl border-border/70 hover:bg-muted font-medium text-xs sm:text-sm"
+                              className="h-9 px-3 rounded-xl border-border/70 hover:bg-muted font-medium text-xs sm:text-sm whitespace-nowrap"
                             >
-                              <Link to={`/puja/${puja.slug}`}>
+                              <Link to={`${pujaBasePath}/${puja.slug}`}>
                                 <Info className="mr-1 h-3.5 w-3.5 text-primary" />
                                 Details
                               </Link>
@@ -413,7 +435,7 @@ const Pujas = () => {
                             <Button 
                               size="sm"
                               disabled={!puja.bookingEnabled}
-                              className="h-9 px-3.5 bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-primary-foreground font-semibold rounded-xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all"
+                              className="h-9 px-3.5 bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-primary-foreground font-semibold rounded-xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all whitespace-nowrap"
                               onClick={() => {
                                 if (!user) {
                                   toast.error(t("pujas.signInToBook"));
@@ -440,6 +462,7 @@ const Pujas = () => {
         </section>
 
         {/* CTA Section */}
+        {!embedded && (
         <section className="relative py-20 md:py-32 overflow-hidden">
           <div className="absolute inset-0">
             <img src={aartiImg} alt="Aarti Ceremony" className="w-full h-full object-cover" />
@@ -484,9 +507,10 @@ const Pujas = () => {
             </div>
           </div>
         </section>
+        )}
       </main>
 
-      <Footer />
+      {!embedded && <Footer />}
 
       <PujaBookingDialog
         puja={selectedPuja}

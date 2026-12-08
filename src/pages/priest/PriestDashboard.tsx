@@ -1,19 +1,43 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import PriestCompletionPanel from "@/components/priest/PriestCompletionPanel";
 import { fetchCompletionForBooking } from "@/lib/pujaCompletion";
+import ProfileCompletionCard from "@/components/ProfileCompletionCard";
+import { EditProfileDialog } from "@/components/EditProfileDialog";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { mergeProfileWithAuthDefaults, type DevoteeProfile } from "@/lib/devoteeProfile";
+import { formatTime as formatAartiTime, getNextAarti, type AartiTiming } from "@/hooks/useAartiTimings";
 import {
-  Loader2, Calendar, Clock, User,
-  CheckCircle2, Circle, RefreshCw, BookOpen, AlertCircle
+  Loader2,
+  Calendar,
+  Clock,
+  User,
+  CheckCircle2,
+  Circle,
+  RefreshCw,
+  BookOpen,
+  AlertCircle,
+  Pencil,
+  Flame,
+  BellRing,
+  Search,
+  Copy,
+  Sparkles,
+  Megaphone,
+  ArrowRight,
+  Phone,
 } from "lucide-react";
 
 interface AssignedBooking {
@@ -25,8 +49,10 @@ interface AssignedBooking {
   amount: number;
   booking_status: string;
   special_instructions: string | null;
-  pujas: { name: string; category: string };
+  pujas: { name: string; category: string } | null;
 }
+
+type StatusFilter = "all" | "today" | "pending" | "in_progress" | "completed";
 
 const BOOKING_STATUSES = [
   { value: "pending", label: "Pending", icon: Circle },
@@ -34,42 +60,133 @@ const BOOKING_STATUSES = [
   { value: "completed", label: "Completed", icon: CheckCircle2 },
 ];
 
+const formatSlotTime = (t: string) => {
+  if (!t || !t.includes(":")) return t || "";
+  const [h, m] = t.split(":");
+  const hour = parseInt(h, 10);
+  if (Number.isNaN(hour)) return t;
+  return `${hour % 12 || 12}:${m} ${hour >= 12 ? "PM" : "AM"}`;
+};
+
+const getDateLabel = (d: string) => {
+  const date = new Date(d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  date.setHours(0, 0, 0, 0);
+  if (date < today) return "past";
+  if (date.getTime() === today.getTime()) return "today";
+  return "upcoming";
+};
+
 const PriestDashboard = () => {
   const { user } = useAuth();
+  const [profile, setProfile] = useState<DevoteeProfile | null>(null);
   const [bookings, setBookings] = useState<AssignedBooking[]>([]);
+  const [nextAarti, setNextAarti] = useState<AartiTiming | null>(null);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [loading, setLoading] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
 
-  useEffect(() => {
-    if (user) fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     try {
-      const { data } = await supabase
-        .from("puja_bookings")
-        .select("id, devotee_name, devotee_gotra, booking_date, booking_time, amount, booking_status, special_instructions, pujas (name, category)")
-        .eq("assigned_priest_id", user.id)
-        .eq("payment_status", "paid")
-        .order("booking_date", { ascending: true });
+      const [bookingsRes, profileRes, aartiRes, unreadRes] = await Promise.allSettled([
+        supabase
+          .from("puja_bookings")
+          .select("id, devotee_name, devotee_gotra, booking_date, booking_time, amount, booking_status, special_instructions, pujas (name, category)")
+          .eq("assigned_priest_id", user.id)
+          .eq("payment_status", "paid")
+          .order("booking_date", { ascending: true }),
+        supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle(),
+        supabase
+          .from("aarti_schedule")
+          .select("id, name, start_time, end_time, description, is_special, order, is_active")
+          .eq("is_active", true)
+          .order("order", { ascending: true }),
+        supabase
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("is_read", false),
+      ]);
 
-      setBookings((data as unknown as AssignedBooking[]) || []);
+      if (bookingsRes.status === "fulfilled" && bookingsRes.value.data) {
+        setBookings((bookingsRes.value.data as unknown as AssignedBooking[]) || []);
+      }
+      const rawProfile =
+        profileRes.status === "fulfilled"
+          ? (profileRes.value.data as Partial<DevoteeProfile> | null)
+          : null;
+      setProfile(mergeProfileWithAuthDefaults(rawProfile, user));
+
+      const aartiRows =
+        aartiRes.status === "fulfilled" ? ((aartiRes.value.data as AartiTiming[]) || []) : [];
+      setNextAarti(getNextAarti(aartiRows));
+
+      setUnreadAlerts(
+        unreadRes.status === "fulfilled" ? unreadRes.value.count || 0 : 0
+      );
     } catch (error) {
-      console.error("Error fetching data:", error);
-      toast.error("Failed to load bookings");
+      console.error("Error fetching priest dashboard data:", error);
+      toast.error("Failed to load priest dashboard");
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    if (user) void fetchData();
+  }, [user, fetchData]);
+
+  // Real-time listener for newly assigned pujas & alerts
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel(`priest-realtime-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "puja_bookings",
+          filter: `assigned_priest_id=eq.${user.id}`,
+        },
+        (payload) => {
+          if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
+            toast.success("Puja assignment updated! Refreshing schedule... 🙏");
+          }
+          void fetchData();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const title = (payload.new as any)?.title || "New Temple Notification";
+          toast.info(title);
+          void fetchData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user, fetchData]);
 
   const updateBookingStatus = async (bookingId: string, newStatus: string) => {
     setUpdatingStatus(bookingId);
     try {
-      // Prevent marking completed unless completion workflow has been saved
       if (newStatus === "completed") {
         const { record } = await fetchCompletionForBooking(bookingId);
         if (!record || !record.completed_at) {
@@ -88,8 +205,10 @@ const PriestDashboard = () => {
       if (!data || (Array.isArray(data) && data.length === 0)) {
         throw new Error("No booking was updated. Please refresh and try again.");
       }
-      setBookings(bookings.map(b => b.id === bookingId ? { ...b, booking_status: newStatus } : b));
-      toast.success("Status updated");
+      setBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, booking_status: newStatus } : b))
+      );
+      toast.success("Puja status updated");
     } catch (error) {
       console.error("Error:", error);
       toast.error("Failed to update status");
@@ -98,133 +217,338 @@ const PriestDashboard = () => {
     }
   };
 
-  const formatTime = (t: string) => {
-    const [h, m] = t.split(":");
-    const hour = parseInt(h);
-    return `${hour % 12 || 12}:${m} ${hour >= 12 ? "PM" : "AM"}`;
+  const copySankalp = async (booking: AssignedBooking) => {
+    const summary = [
+      `Puja: ${booking.pujas?.name || "Sacred Puja"}`,
+      `Devotee: ${booking.devotee_name}`,
+      booking.devotee_gotra ? `Gotra: ${booking.devotee_gotra}` : null,
+      `Date: ${format(new Date(booking.booking_date), "dd MMM yyyy")} at ${formatSlotTime(booking.booking_time)}`,
+      booking.special_instructions ? `Notes: ${booking.special_instructions}` : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+    try {
+      await navigator.clipboard.writeText(summary);
+      toast.success("Sankalp details copied");
+    } catch {
+      toast.error("Could not copy details");
+    }
   };
 
-  const getDateLabel = (d: string) => {
-    const date = new Date(d);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    date.setHours(0, 0, 0, 0);
-    if (date < today) return "past";
-    if (date.getTime() === today.getTime()) return "today";
-    return "upcoming";
-  };
+  const todayCount = bookings.filter((b) => getDateLabel(b.booking_date) === "today").length;
+  const completedCount = bookings.filter((b) => b.booking_status === "completed").length;
+  const inProgressCount = bookings.filter((b) => b.booking_status === "in_progress").length;
+  const pendingCount = bookings.filter((b) => b.booking_status === "pending").length;
 
-  const todayCount = bookings.filter(b => getDateLabel(b.booking_date) === "today").length;
-  const completedCount = bookings.filter(b => b.booking_status === "completed").length;
-  const pendingCount = bookings.filter(b => b.booking_status === "pending").length;
+  const filteredBookings = useMemo(() => {
+    return bookings.filter((b) => {
+      const matchesFilter =
+        statusFilter === "all"
+          ? true
+          : statusFilter === "today"
+            ? getDateLabel(b.booking_date) === "today"
+            : b.booking_status === statusFilter;
+
+      const q = search.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        b.devotee_name.toLowerCase().includes(q) ||
+        (b.devotee_gotra || "").toLowerCase().includes(q) ||
+        (b.pujas?.name || "").toLowerCase().includes(q);
+
+      return matchesFilter && matchesSearch;
+    });
+  }, [bookings, statusFilter, search]);
 
   if (loading) {
     return (
-      <div className="space-y-6 py-16 px-4 lg:px-0">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Skeleton className="h-28 rounded-3xl" />
-          <Skeleton className="h-28 rounded-3xl" />
-          <Skeleton className="h-28 rounded-3xl" />
-          <Skeleton className="h-28 rounded-3xl" />
+      <div className="space-y-6 py-2">
+        <Skeleton className="h-48 rounded-3xl" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
         </div>
-        <Skeleton className="h-[420px] rounded-3xl" />
+        <Skeleton className="h-[420px] rounded-2xl" />
       </div>
     );
   }
 
+  const displayName = profile?.full_name?.trim() || "Acharya";
+
   return (
-    <div>
-      <div className="mb-6">
-        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm text-muted-foreground">
-          <BookOpen className="h-4 w-4" />
-          Priest Dashboard
+    <div className="space-y-6">
+      {/* Sacred Acharya Welcome Hero */}
+      <section className="relative overflow-hidden rounded-3xl border border-gold/30 bg-gradient-to-br from-[#2a0e18] via-[#4a1626] to-[#732a12] text-white shadow-xl">
+        <div className="pointer-events-none absolute -top-20 -right-16 h-64 w-64 rounded-full bg-amber-400/15 blur-3xl" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-6 bottom-2 text-[110px] leading-none font-heading font-bold text-white/[0.05] select-none hidden md:block"
+        >
+          ॐ
         </div>
-        <h1 className="font-heading text-3xl md:text-4xl font-bold text-foreground mt-4">Assigned Pujas & Schedule</h1>
-        <p className="text-muted-foreground text-sm mt-2 max-w-2xl">A premium overview of your upcoming rituals, status updates, and daily activity.</p>
-      </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Card className="rounded-3xl border border-primary/10 bg-gradient-to-br from-primary/10 to-saffron/5 shadow-sm">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="rounded-2xl bg-primary/10 p-3 text-primary">
-                <BookOpen className="h-5 w-5" />
-              </div>
+        <div className="relative z-10 p-6 sm:p-8 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="w-20 h-20 rounded-2xl bg-gradient-saffron flex items-center justify-center text-white text-3xl font-heading font-bold overflow-hidden shadow-lg ring-2 ring-gold/60 shrink-0">
+              {profile?.avatar_url ? (
+                <img src={profile.avatar_url} alt={displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                displayName[0]?.toUpperCase() || "A"
+              )}
             </div>
-            <p className="text-3xl font-heading font-bold">{bookings.length}</p>
-            <p className="text-sm text-muted-foreground mt-2">Total Assigned</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-3xl border border-blue-200 bg-gradient-to-br from-blue-50 to-blue-100 shadow-sm">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="rounded-2xl bg-blue-100 p-3 text-blue-600">
-                <Calendar className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-3xl font-heading font-bold">{todayCount}</p>
-            <p className="text-sm text-muted-foreground mt-2">Today's Pujas</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-3xl border border-yellow-200 bg-gradient-to-br from-yellow-50 to-yellow-100 shadow-sm">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="rounded-2xl bg-yellow-100 p-3 text-yellow-600">
-                <Circle className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-3xl font-heading font-bold">{pendingCount}</p>
-            <p className="text-sm text-muted-foreground mt-2">Pending</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-emerald-100 shadow-sm">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="rounded-2xl bg-emerald-100 p-3 text-emerald-600">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-3xl font-heading font-bold">{completedCount}</p>
-            <p className="text-sm text-muted-foreground mt-2">Completed</p>
-          </CardContent>
-        </Card>
-      </div>
 
-      {/* Bookings Table */}
-      <Card className="rounded-3xl border border-border shadow-sm">
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="font-heading text-2xl">My Assigned Pujas</CardTitle>
-            <CardDescription className="max-w-2xl">Review your upcoming rituals and update the status with one click.</CardDescription>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge className="bg-white/15 text-amber-100 border border-white/20 backdrop-blur-xs">
+                  <Sparkles className="h-3 w-3 mr-1 text-gold" />
+                  Acharya / Priest Sanctuary
+                </Badge>
+                <Badge
+                  className={
+                    profile?.is_available !== false
+                      ? "bg-emerald-500/25 text-emerald-100 border border-emerald-400/30"
+                      : "bg-amber-500/25 text-amber-100 border border-amber-400/30"
+                  }
+                >
+                  {profile?.is_available !== false ? "On Temple Duty" : "Away / Leave"}
+                </Badge>
+              </div>
+              <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                Namaste, {displayName}
+              </h1>
+              <p className="text-sm text-amber-100/85 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{profile?.specialization || "Vedic Puja & Rituals Acharya"}</span>
+                {profile?.phone && (
+                  <span className="inline-flex items-center gap-1">
+                    · <Phone className="h-3 w-3" /> {profile.phone}
+                  </span>
+                )}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                <Button
+                  size="sm"
+                  className="bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md"
+                  onClick={() => setEditProfileOpen(true)}
+                >
+                  <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                  Complete / Edit Profile
+                </Button>
+                <Link to="/priest/notifications">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs"
+                  >
+                    <BellRing className="h-4 w-4 mr-1.5 text-amber-300" />
+                    Alerts {unreadAlerts > 0 ? `(${unreadAlerts})` : ""}
+                  </Button>
+                </Link>
+                <Link to="/priest/profile">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
+                  >
+                    View Profile
+                  </Button>
+                </Link>
+              </div>
+            </div>
           </div>
-          <Button variant="outline" size="sm" onClick={fetchData}>
+
+          {/* Right Live Aarti Highlight Box */}
+          <div className="rounded-2xl bg-black/25 backdrop-blur-md border border-white/15 p-4 sm:p-5 xl:min-w-[260px] space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-amber-300">
+              <Flame className="h-3.5 w-3.5" />
+              Next Temple Ceremony
+            </span>
+            {nextAarti ? (
+              <div>
+                <p className="font-heading text-lg font-bold text-white leading-snug">
+                  {nextAarti.name}
+                </p>
+                <p className="text-xs text-amber-100/85 flex items-center gap-1.5 mt-1">
+                  <Clock className="h-3.5 w-3.5 text-gold" />
+                  {formatAartiTime(nextAarti.start_time)} – {formatAartiTime(nextAarti.end_time)}
+                </p>
+              </div>
+            ) : (
+              <div>
+                <p className="font-heading text-lg font-bold text-white">Daily Darshan Schedule</p>
+                <p className="text-xs text-amber-100/80 mt-1">Kailash Mahadev Temple</p>
+              </div>
+            )}
+            <div className="pt-1 flex items-center justify-between border-t border-white/10">
+              <Link
+                to="/priest/darshan-timings"
+                className="text-xs font-medium text-amber-200 hover:text-white inline-flex items-center gap-1"
+              >
+                Full Schedule <ArrowRight className="h-3 w-3" />
+              </Link>
+              <Link
+                to="/priest/notices"
+                className="text-xs font-medium text-white/90 hover:text-white inline-flex items-center gap-1"
+              >
+                <Megaphone className="h-3 w-3" /> Notices
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Priest Profile Completion & Phone Alert Toggle */}
+      {user && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div className="xl:col-span-8">
+            <ProfileCompletionCard
+              userId={user.id}
+              mode="priest"
+              profile={profile}
+              fallbackSocials={user.user_metadata?.official_socials_followed}
+              onEditProfileClick={() => setEditProfileOpen(true)}
+              onUpdated={(nextSocials) =>
+                setProfile((curr) =>
+                  curr ? { ...curr, official_socials_followed: nextSocials } : curr
+                )
+              }
+            />
+          </div>
+          <div className="xl:col-span-4">
+            <PushNotificationToggle />
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <button type="button" onClick={() => setStatusFilter("all")} className="text-left group">
+          <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "all" ? "border-primary/50 bg-primary/5" : "border-border/70"}`}>
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                <BookOpen className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-2xl font-heading font-bold text-foreground">{bookings.length}</p>
+                <p className="text-sm font-medium text-foreground/90">Total Assigned</p>
+              </div>
+            </CardContent>
+          </Card>
+        </button>
+
+        <button type="button" onClick={() => setStatusFilter("today")} className="text-left group">
+          <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "today" ? "border-sky-500/50 bg-sky-500/5" : "border-border/70"}`}>
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Calendar className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-2xl font-heading font-bold text-foreground">{todayCount}</p>
+                <p className="text-sm font-medium text-foreground/90">Today's Pujas</p>
+              </div>
+            </CardContent>
+          </Card>
+        </button>
+
+        <button type="button" onClick={() => setStatusFilter("pending")} className="text-left group">
+          <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "pending" ? "border-amber-500/50 bg-amber-500/5" : "border-border/70"}`}>
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Circle className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-2xl font-heading font-bold text-foreground">{pendingCount + inProgressCount}</p>
+                <p className="text-sm font-medium text-foreground/90">Pending / Active</p>
+              </div>
+            </CardContent>
+          </Card>
+        </button>
+
+        <button type="button" onClick={() => setStatusFilter("completed")} className="text-left group">
+          <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "completed" ? "border-emerald-500/50 bg-emerald-500/5" : "border-border/70"}`}>
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-2xl font-heading font-bold text-foreground">{completedCount}</p>
+                <p className="text-sm font-medium text-foreground/90">Completed</p>
+              </div>
+            </CardContent>
+          </Card>
+        </button>
+      </div>
+
+      {/* Assigned Pujas Workspace */}
+      <Card className="rounded-2xl border border-border/70 shadow-sm">
+        <CardHeader className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pb-4">
+          <div>
+            <CardTitle className="font-heading text-xl flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-primary" />
+              My Assigned Pujas &amp; Sankalp Desk
+            </CardTitle>
+            <CardDescription>
+              Review devotee Gotra &amp; instructions, copy Sankalp details, update live ritual status, and record completion media.
+            </CardDescription>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void fetchData()}>
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
           </Button>
         </CardHeader>
-        <CardContent>
-          {bookings.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-border bg-muted/50 p-10 text-center">
-              <BookOpen className="h-14 w-14 mx-auto text-muted-foreground mb-4" />
-              <h3 className="font-heading text-xl font-semibold mb-2">No Pujas Assigned Yet</h3>
-              <p className="text-sm text-muted-foreground">When admin assigns pujas to you, they will appear here.</p>
+
+        <CardContent className="space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+              <TabsList className="flex-wrap h-auto">
+                <TabsTrigger value="all">All ({bookings.length})</TabsTrigger>
+                <TabsTrigger value="today">Today ({todayCount})</TabsTrigger>
+                <TabsTrigger value="pending">Pending ({pendingCount})</TabsTrigger>
+                <TabsTrigger value="in_progress">In Progress ({inProgressCount})</TabsTrigger>
+                <TabsTrigger value="completed">Completed ({completedCount})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="relative w-full lg:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search devotee, gotra, or puja..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          {filteredBookings.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center">
+              <BookOpen className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
+              <h3 className="font-heading text-lg font-semibold mb-1">
+                {bookings.length === 0 ? "No Pujas Assigned Yet" : "No Matching Pujas Found"}
+              </h3>
+              <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                {bookings.length === 0
+                  ? "When Temple Administration assigns a puja to you, you will receive an in-app & phone notification and see it here immediately."
+                  : "Try switching filter tabs or clearing your search query."}
+              </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-3xl border border-border bg-background shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-border/70 bg-background">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date & Time</TableHead>
+                    <TableHead>Date &amp; Time</TableHead>
                     <TableHead>Puja</TableHead>
-                    <TableHead>Devotee</TableHead>
+                    <TableHead>Devotee &amp; Gotra</TableHead>
                     <TableHead>Instructions</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Completion</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {bookings.map((booking) => {
+                  {filteredBookings.map((booking) => {
                     const dateLabel = getDateLabel(booking.booking_date);
                     return (
                       <TableRow key={booking.id} className={dateLabel === "today" ? "bg-primary/5" : ""}>
@@ -238,35 +562,43 @@ const PriestDashboard = () => {
                                 <p className={dateLabel === "today" ? "font-semibold text-primary" : "font-medium text-foreground"}>
                                   {format(new Date(booking.booking_date), "dd MMM yyyy")}
                                 </p>
-                                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                                <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                                   <Clock className="h-3 w-3" />
-                                  {formatTime(booking.booking_time)}
+                                  {formatSlotTime(booking.booking_time)}
                                 </p>
                               </div>
                             </div>
                             {dateLabel === "today" && (
-                              <Badge className="mt-2 inline-flex bg-primary/10 text-primary text-xs">Today</Badge>
+                              <Badge className="mt-1.5 inline-flex bg-primary/10 text-primary text-[11px]">Today</Badge>
                             )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <p className="font-medium">{booking.pujas?.name}</p>
-                          <Badge variant="secondary" className="text-xs mt-1">{booking.pujas?.category}</Badge>
+                          <p className="font-medium text-foreground">{booking.pujas?.name || "Puja"}</p>
+                          {booking.pujas?.category && (
+                            <Badge variant="secondary" className="text-xs mt-1">
+                              {booking.pujas.category}
+                            </Badge>
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-muted-foreground" />
+                            <User className="h-4 w-4 text-muted-foreground shrink-0" />
                             <div>
-                              <p className="font-medium">{booking.devotee_name}</p>
+                              <p className="font-medium text-foreground">{booking.devotee_name}</p>
                               {booking.devotee_gotra && (
-                                <p className="text-xs text-muted-foreground">Gotra: {booking.devotee_gotra}</p>
+                                <p className="text-xs text-primary/90 font-medium">
+                                  Gotra: {booking.devotee_gotra}
+                                </p>
                               )}
                             </div>
                           </div>
                         </TableCell>
                         <TableCell>
                           {booking.special_instructions ? (
-                            <p className="text-sm text-muted-foreground max-w-[200px] truncate">{booking.special_instructions}</p>
+                            <p className="text-sm text-muted-foreground max-w-[200px] truncate" title={booking.special_instructions}>
+                              {booking.special_instructions}
+                            </p>
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}
@@ -274,7 +606,7 @@ const PriestDashboard = () => {
                         <TableCell>
                           <Select
                             value={booking.booking_status}
-                            onValueChange={(value) => updateBookingStatus(booking.id, value)}
+                            onValueChange={(value) => void updateBookingStatus(booking.id, value)}
                             disabled={updatingStatus === booking.id}
                           >
                             <SelectTrigger className="w-[140px]">
@@ -296,10 +628,25 @@ const PriestDashboard = () => {
                             </SelectContent>
                           </Select>
                         </TableCell>
-                        <TableCell>
-                          <Button variant="outline" size="sm" onClick={() => setSelectedBookingId(booking.id)}>
-                            Open workflow
-                          </Button>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Copy Sankalp Details"
+                              onClick={() => void copySankalp(booking)}
+                              className="h-8 w-8"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant={selectedBookingId === booking.id ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => setSelectedBookingId(booking.id)}
+                            >
+                              Completion
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -312,9 +659,27 @@ const PriestDashboard = () => {
       </Card>
 
       {selectedBookingId && (
-        <div className="mt-8">
-          <PriestCompletionPanel bookingId={selectedBookingId} bookingLabel={selectedBookingId.slice(0, 8).toUpperCase()} onSaved={() => fetchData()} />
-        </div>
+        <PriestCompletionPanel
+          bookingId={selectedBookingId}
+          bookingLabel={selectedBookingId.slice(0, 8).toUpperCase()}
+          onSaved={() => void fetchData()}
+        />
+      )}
+
+      {user && (
+        <EditProfileDialog
+          open={editProfileOpen}
+          onOpenChange={setEditProfileOpen}
+          profile={profile}
+          userId={user.id}
+          isPriest={true}
+          onProfileUpdate={(updated) => {
+            if (updated) {
+              setProfile((prev) => ({ ...(prev || {}), ...updated }));
+            }
+            void fetchData();
+          }}
+        />
       )}
     </div>
   );

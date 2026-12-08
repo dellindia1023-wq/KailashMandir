@@ -101,12 +101,14 @@ const UserBookings = () => {
 
   if (bookings.length === 0) {
     return (
-      <Card className="text-center py-12">
+      <Card className="rounded-3xl border border-border/70 text-center py-14 shadow-sm">
         <CardContent>
-          <Calendar className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+          <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
+            <Calendar className="h-7 w-7" />
+          </div>
           <h3 className="font-heading text-xl font-semibold mb-2">No Bookings Yet</h3>
-          <p className="text-muted-foreground mb-4">Book a puja to receive divine blessings</p>
-          <Link to="/pujas">
+          <p className="text-muted-foreground max-w-md mx-auto mb-5">Book a sacred puja to reserve your sankalp and receive divine blessings.</p>
+          <Link to="/dashboard/pujas">
             <Button className="bg-gradient-saffron hover:opacity-90 text-primary-foreground">
               Browse Pujas <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
@@ -117,8 +119,20 @@ const UserBookings = () => {
   }
 
   return (
-    <div className="space-y-4">
-      <h2 className="font-heading text-2xl font-bold">My Bookings</h2>
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs">
+        <div>
+          <h2 className="font-heading text-2xl font-bold text-foreground">My Puja Bookings</h2>
+          <p className="text-sm text-muted-foreground">
+            Download receipts, view completion updates, reschedule upcoming slots, or share your experience.
+          </p>
+        </div>
+        <Link to="/dashboard/pujas">
+          <Button className="bg-gradient-saffron hover:opacity-90 text-primary-foreground">
+            Book New Puja <ArrowRight className="ml-2 h-4 w-4" />
+          </Button>
+        </Link>
+      </div>
       {bookings.map((booking) => {
         const status = getBookingStatus(booking);
         const paymentStatus = getPaymentStatusConfig(booking.payment_status);
@@ -126,7 +140,7 @@ const UserBookings = () => {
         const completionSummary = getCompletionWorkflowSummary(completionData?.record ?? null, completionData?.media ?? []);
         const visibleMedia = getVisibleCompletionMedia(completionData?.media ?? []);
         return (
-          <Card key={booking.id} className="hover:shadow-md transition-shadow">
+          <Card key={booking.id} className="rounded-2xl border border-border/70 hover:border-primary/30 hover:shadow-md transition-all">
             <CardContent className="p-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-start gap-4">

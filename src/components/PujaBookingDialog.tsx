@@ -36,6 +36,7 @@ import {
   slotToMinutes,
   type SlotAvailabilityItem,
 } from "@/lib/pujaSlots";
+import { mergeProfileWithAuthDefaults, type DevoteeProfile } from "@/lib/devoteeProfile";
 
 interface Puja {
   id: string;
@@ -118,6 +119,38 @@ export const PujaBookingDialog = ({
     if (initialDate) setDate(initialDate);
     if (initialTime) setTime(initialTime);
   }, [open, initialDate, initialTime]);
+
+  // Pre-fill Devotee Name & Gotra automatically from saved Devotee Profile / Auth metadata
+  useEffect(() => {
+    if (!open || !user) return;
+    const defaults = mergeProfileWithAuthDefaults(null, user);
+    if (defaults.full_name) setDevoteeName((curr) => curr || defaults.full_name || "");
+    if (defaults.gotra) setDevoteeGotra((curr) => curr || defaults.gotra || "");
+
+    if (typeof supabase?.from === "function") {
+      let active = true;
+      try {
+        const resPromise = supabase
+          .from("profiles")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (resPromise && typeof resPromise.then === "function") {
+          void resPromise.then(({ data }: { data?: Partial<DevoteeProfile> | null }) => {
+            if (!active || !data) return;
+            const merged = mergeProfileWithAuthDefaults(data, user);
+            if (merged.full_name) setDevoteeName((curr) => curr || merged.full_name || "");
+            if (merged.gotra) setDevoteeGotra((curr) => curr || merged.gotra || "");
+          });
+        }
+      } catch {
+        // Ignore in bare test mocks
+      }
+      return () => {
+        active = false;
+      };
+    }
+  }, [open, user]);
 
   useEffect(() => {
     if (!open || !puja) return;
