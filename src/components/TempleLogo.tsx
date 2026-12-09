@@ -1,4 +1,4 @@
-New rt { cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 interface TempleLogoProps {
   className?: string;
@@ -19,7 +19,7 @@ export function TempleLogo({
 }: TempleLogoProps) {
   return (
     <img
-      src={highRes ? "/logo.png" : "/icons/icon-192x192.png"}
+      src={highRes ? "/logo.png?v=4" : "/icons/icon-192x192.png?v=4"}
       alt={alt}
       className={cn(
         "rounded-full object-cover shrink-0 shadow-sm ring-1 ring-gold/40 bg-[#1a0b0e]",

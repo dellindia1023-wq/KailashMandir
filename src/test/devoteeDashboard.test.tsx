@@ -105,7 +105,7 @@ describe("Devotee Panel UI Redesign, Embedded Navigation & Profile Saving", () =
     expect(screen.getByRole("link", { name: /^Offer Donation$/i }).getAttribute("href")).toBe("/dashboard/donate");
     expect(
       screen.getByRole("img", { name: /Kailash Mahadev Mandir Agra Official Logo/i }).getAttribute("src")
-    ).toBe("/icons/icon-192x192.png");
+    ).toBe("/icons/icon-192x192.png?v=4");
 
     expect(screen.queryByText(/Kundli/i)).toBeNull();
     expect(document.querySelector('a[href="/dashboard/kundlis"]')).toBeNull();

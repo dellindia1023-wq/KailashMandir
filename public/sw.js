@@ -1,12 +1,13 @@
-/* Service worker — network-first for HTML & JS/CSS so deploys never break the site */
-const CACHE_NAME = "kailash-temple-pwa-v3";
+/* Service worker — network-first for HTML, JS/CSS, icons & manifest so logo/deploy updates apply immediately */
+const CACHE_NAME = "kailash-temple-pwa-v4";
 
-/** Only cache static files that rarely change — never cache index.html or /assets/* */
 const PRECACHE_ASSETS = [
-  "/manifest.json",
-  "/favicon.png",
-  "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
+  "/manifest.json?v=4",
+  "/favicon.png?v=4",
+  "/apple-touch-icon.png?v=4",
+  "/logo.png?v=4",
+  "/icons/icon-192x192.png?v=4",
+  "/icons/icon-512x512.png?v=4",
 ];
 
 self.addEventListener("install", (event) => {
@@ -44,7 +45,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
 
-  // HTML / SPA routes — always fetch fresh (fixes 404 after new deploy)
+  // HTML / SPA routes — always fetch fresh
   if (isNavigation(event.request)) {
     event.respondWith(
       fetch(event.request).catch(() =>
@@ -54,24 +55,37 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Vite hashed bundles — never serve stale cache (filename changes each build)
+  // Vite hashed bundles — never serve stale cache
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(fetch(event.request));
     return;
   }
 
-  // Icons & manifest — cache first is fine
-  event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).then((response) => {
-          if (response.ok && PRECACHE_ASSETS.includes(url.pathname)) {
+  // Icons, logos & manifest — network-first so updated brand assets take effect immediately
+  const isBrandAsset =
+    url.pathname.startsWith("/icons/") ||
+    url.pathname === "/favicon.png" ||
+    url.pathname === "/apple-touch-icon.png" ||
+    url.pathname === "/logo.png" ||
+    url.pathname === "/manifest.json";
+
+  if (isBrandAsset) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return response;
         })
-    )
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Other static requests — network with cache fallback
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
   );
 });
