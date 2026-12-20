@@ -36,7 +36,9 @@ import {
   slotToMinutes,
   type SlotAvailabilityItem,
 } from "@/lib/pujaSlots";
-import { mergeProfileWithAuthDefaults, type DevoteeProfile } from "@/lib/devoteeProfile";
+import { mergeProfileWithAuthDefaults, RASHI_OPTIONS, type DevoteeProfile } from "@/lib/devoteeProfile";
+import { NAKSHATRA_OPTIONS } from "@/lib/panchang";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Puja {
   id: string;
@@ -82,6 +84,10 @@ export const PujaBookingDialog = ({
 
   const [devoteeName, setDevoteeName] = useState("");
   const [devoteeGotra, setDevoteeGotra] = useState("");
+  const [nakshatra, setNakshatra] = useState("");
+  const [rashi, setRashi] = useState("");
+  const [familyMembers, setFamilyMembers] = useState("");
+  const [sankalpWish, setSankalpWish] = useState("");
   const [specialInstructions, setSpecialInstructions] = useState("");
   const [selectedChargeStates, setSelectedChargeStates] = useState<Record<number, boolean>>(initialSelectedCharges || {});
   const [couponInput, setCouponInput] = useState(initialCouponCode || "");
@@ -96,6 +102,10 @@ export const PujaBookingDialog = ({
     setSlots([]);
     setDevoteeName("");
     setDevoteeGotra("");
+    setNakshatra("");
+    setRashi("");
+    setFamilyMembers("");
+    setSankalpWish("");
     setSpecialInstructions("");
     setSelectedChargeStates({});
     setCouponInput("");
@@ -126,6 +136,10 @@ export const PujaBookingDialog = ({
     const defaults = mergeProfileWithAuthDefaults(null, user);
     if (defaults.full_name) setDevoteeName((curr) => curr || defaults.full_name || "");
     if (defaults.gotra) setDevoteeGotra((curr) => curr || defaults.gotra || "");
+    if (defaults.nakshatra) setNakshatra((curr) => curr || defaults.nakshatra || "");
+    if (defaults.rashi) setRashi((curr) => curr || defaults.rashi || "");
+    if (defaults.family_members) setFamilyMembers((curr) => curr || defaults.family_members || "");
+    if (defaults.sankalp_wish) setSankalpWish((curr) => curr || defaults.sankalp_wish || "");
 
     if (typeof supabase?.from === "function") {
       let active = true;
@@ -141,6 +155,10 @@ export const PujaBookingDialog = ({
             const merged = mergeProfileWithAuthDefaults(data, user);
             if (merged.full_name) setDevoteeName((curr) => curr || merged.full_name || "");
             if (merged.gotra) setDevoteeGotra((curr) => curr || merged.gotra || "");
+            if (merged.nakshatra) setNakshatra((curr) => curr || merged.nakshatra || "");
+            if (merged.rashi) setRashi((curr) => curr || merged.rashi || "");
+            if (merged.family_members) setFamilyMembers((curr) => curr || merged.family_members || "");
+            if (merged.sankalp_wish) setSankalpWish((curr) => curr || merged.sankalp_wish || "");
           });
         }
       } catch {
@@ -305,6 +323,14 @@ export const PujaBookingDialog = ({
 
       const activeCouponCode = appliedCoupon?.valid ? appliedCoupon.code : undefined;
 
+      const sankalpParts = [
+        nakshatra.trim() ? `Nakshatra: ${nakshatra.trim()}` : null,
+        rashi.trim() ? `Rashi: ${rashi.trim()}` : null,
+        familyMembers.trim() ? `Family: ${familyMembers.trim()}` : null,
+        sankalpWish.trim() ? `Sankalp Wish: ${sankalpWish.trim()}` : null,
+        specialInstructions.trim() || null,
+      ].filter(Boolean);
+
       const { data: orderData, error: orderError } = await supabase.functions.invoke(
         "create-razorpay-order",
         {
@@ -315,7 +341,11 @@ export const PujaBookingDialog = ({
             bookingTime: time,
             devoteeName: devoteeName.trim(),
             devoteeGotra: devoteeGotra || undefined,
-            specialInstructions: specialInstructions || undefined,
+            nakshatra: nakshatra.trim() || undefined,
+            rashi: rashi.trim() || undefined,
+            familyMembers: familyMembers.trim() || undefined,
+            sankalpWish: sankalpWish.trim() || undefined,
+            specialInstructions: sankalpParts.length > 0 ? sankalpParts.join(" | ") : undefined,
             additionalCharges: chargesPayload.length > 0 ? chargesPayload : undefined,
             ...(activeCouponCode ? { couponCode: activeCouponCode } : {}),
           },
@@ -676,12 +706,60 @@ export const PujaBookingDialog = ({
               />
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label>Gotra (Optional)</Label>
+                <Input
+                  placeholder="Enter gotra if known"
+                  value={devoteeGotra}
+                  onChange={(e) => setDevoteeGotra(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Nakshatra (Optional)</Label>
+                <Select value={nakshatra} onValueChange={setNakshatra}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Nakshatra" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NAKSHATRA_OPTIONS.map((nak) => (
+                      <SelectItem key={nak} value={nak}>{nak}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Rashi (Optional)</Label>
+                <Select value={rashi} onValueChange={setRashi}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Rashi" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RASHI_OPTIONS.map((item) => (
+                      <SelectItem key={item} value={item}>{item}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Family Members (Optional)</Label>
+                <Input
+                  placeholder="e.g. Parents, Spouse, Children"
+                  value={familyMembers}
+                  onChange={(e) => setFamilyMembers(e.target.value)}
+                />
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <Label>Gotra (Optional)</Label>
+              <Label>Sankalp Wish (Optional)</Label>
               <Input
-                placeholder="Enter gotra if known"
-                value={devoteeGotra}
-                onChange={(e) => setDevoteeGotra(e.target.value)}
+                placeholder="e.g. Peace, Health & Spiritual Prosperity"
+                value={sankalpWish}
+                onChange={(e) => setSankalpWish(e.target.value)}
               />
             </div>
 

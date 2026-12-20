@@ -12,6 +12,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useFeaturedPujas } from "@/hooks/usePujas";
 import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage } from "@/lib/pujaCms";
+import { getUpcomingShivaFestivalsFallback } from "@/lib/sanctumDefaults";
 import useEmblaCarousel from "embla-carousel-react";
 
 import festival from "@/assets/gallery/shivling-flowers-3.jpg";
@@ -27,6 +28,7 @@ const quickActions = [
 ];
 
 const moreCards = [
+  { title: "Online Puja", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10" },
   { title: "Blogs", icon: BookMarked, href: "/blogs", color: "text-primary", bg: "bg-primary/10" },
   { title: "Knowledge Hub", icon: BookOpen, href: "/knowledge", color: "text-gold", bg: "bg-gold/10" },
   { title: "Events", icon: CalendarDays, href: "/events", color: "text-maroon", bg: "bg-maroon/10" },
@@ -36,11 +38,10 @@ const moreCards = [
   { title: "Contact", icon: Phone, href: "/contact", color: "text-maroon", bg: "bg-maroon/10" },
 ];
 
-const fallbackEvents = [
-  { id: "1", event_name: "Maha Shivaratri", start_date: "2026-02-26", image_url: null, location: "Temple Premises", fallbackImg: festival },
-  { id: "2", event_name: "Shravan Somvar", start_date: "2026-07-15", image_url: null, location: "Temple Premises", fallbackImg: aartiCeremony },
-  { id: "3", event_name: "Navratri", start_date: "2026-10-01", image_url: null, location: "Temple Premises", fallbackImg: festival },
-];
+const fallbackEvents = getUpcomingShivaFestivalsFallback(3).map((ev, idx) => ({
+  ...ev,
+  fallbackImg: idx % 2 === 0 ? festival : aartiCeremony,
+}));
 
 const fallbackGallery = [
   { id: "1", title: "Sacred Shivling", image: shivaLingam, category: "Temple" },
@@ -153,12 +154,13 @@ const MobileHomeCards = () => {
 
   useEffect(() => {
     const fetchData = async () => {
+      const todayStr = new Date().toISOString().split("T")[0];
       const [eventsRes, galleryRes] = await Promise.all([
         supabase
           .from("events")
-          .select("id, event_name, start_date, image_url, location")
+          .select("id, event_name, start_date, end_date, image_url, location")
           .eq("is_active", true)
-          .gte("start_date", new Date().toISOString())
+          .gte("start_date", todayStr)
           .order("start_date", { ascending: true })
           .limit(5),
         supabase

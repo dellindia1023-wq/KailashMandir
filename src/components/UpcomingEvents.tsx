@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
 import festivalImg from "@/assets/gallery/shivling-flowers-3.jpg";
+import { getUpcomingShivaFestivalsFallback } from "@/lib/sanctumDefaults";
 
 interface Event {
   id: string;
@@ -32,7 +33,12 @@ const UpcomingEvents = () => {
         .gte("start_date", today)
         .order("start_date", { ascending: true })
         .limit(3);
-      setEvents((data as Event[]) || []);
+      const futureEvents = ((data as Event[]) || []).filter(
+        (ev) => (ev.end_date || ev.start_date).slice(0, 10) >= today
+      );
+      setEvents(
+        futureEvents.length > 0 ? futureEvents : getUpcomingShivaFestivalsFallback(3)
+      );
       setLoading(false);
     };
     fetchEvents();

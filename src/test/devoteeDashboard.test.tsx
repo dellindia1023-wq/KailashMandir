@@ -98,6 +98,9 @@ describe("Devotee Panel UI Redesign, Embedded Navigation & Profile Saving", () =
     );
 
     expect(screen.getByRole("link", { name: /^Dashboard$/i }).getAttribute("href")).toBe("/dashboard");
+    expect(screen.getByRole("link", { name: /^Online Puja & Abhishek$/i }).getAttribute("href")).toBe(
+      "/dashboard/online-puja"
+    );
     expect(screen.getByRole("link", { name: /^Book a Puja$/i }).getAttribute("href")).toBe("/dashboard/pujas");
     expect(screen.getByRole("link", { name: /^Temple Tours$/i }).getAttribute("href")).toBe("/dashboard/services/temple-tours");
     expect(screen.getByRole("link", { name: /^Prasad Delivery$/i }).getAttribute("href")).toBe("/dashboard/services/prasad-delivery");
@@ -181,7 +184,14 @@ describe("Devotee Panel UI Redesign, Embedded Navigation & Profile Saving", () =
       if (table === "donations") {
         return {
           select: () => ({
-            eq: async () => ({ data: [{ amount: 501 }, { amount: 1100 }] }),
+            eq: async () => ({
+              data: [
+                { amount: 501, status: "completed" },
+                { amount: 1100, status: "completed" },
+                { amount: 2500, status: "pending" },
+                { amount: 5000, status: "failed" },
+              ],
+            }),
           }),
         };
       }
@@ -249,6 +259,9 @@ describe("Devotee Panel UI Redesign, Embedded Navigation & Profile Saving", () =
     expect(screen.getByText("KMT-SEVA-2026-0042")).toBeTruthy();
     expect(screen.getByText("Pradosh Vrat Mahapuja Registration Open")).toBeTruthy();
     expect(screen.getByText("₹1,601")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Online Puja Karein/i }).getAttribute("href")).toBe(
+      "/dashboard/online-puja"
+    );
 
     expect(fromMock).not.toHaveBeenCalledWith("saved_kundlis");
     expect(screen.queryByText(/Kundli/i)).toBeNull();
@@ -488,9 +501,9 @@ describe("Devotee Panel UI Redesign, Embedded Navigation & Profile Saving", () =
 
     expect(screen.getByText("Rudrabhishek & Laghu Rudra")).toBeTruthy();
     expect(screen.getByText(/Complete Your Priest Profile/i)).toBeTruthy();
-    expect(screen.getByText("Laghu Rudra")).toBeTruthy();
-    expect(screen.getByText("Akash Singh")).toBeTruthy();
-    expect(screen.getByText(/Gotra: Bharadwaj/i)).toBeTruthy();
+    expect(screen.getAllByText("Laghu Rudra").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Akash Singh").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Gotra: Bharadwaj/i).length).toBeGreaterThan(0);
     expect(screen.getByText("Mangla Aarti")).toBeTruthy();
   });
 

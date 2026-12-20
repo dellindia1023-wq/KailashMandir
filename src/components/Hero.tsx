@@ -6,6 +6,9 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { supabase } from "@/integrations/supabase/client";
 import templeHero from "@/assets/gallery/devotees-prayer.jpg";
 import { buildHeroSlides, type HeroMediaItem } from "@/lib/homeHeroMedia";
+import { HERITAGE_YEARS_FALLBACK, readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+
+const HERO_SETTINGS_CACHE_KEY = "kailash_homepage_settings_swr";
 
 const INTERVAL = 5000;
 
@@ -15,15 +18,18 @@ const Hero = () => {
   const [isPaused, setIsPaused] = useState(false);
   const [touchStart, setTouchStart] = useState<number | null>(null);
 
-  // Dynamic content from database
-  const [settings, setSettings] = useState({
-    hero_title: "",
-    hero_subtitle: "",
-    hero_button_text: "Book Puja",
-    hero_button_link: "/pujas",
-    years_of_heritage: 200,
-    daily_devotees: 5000,
-    days_open: 365,
+  // Dynamic content from database (with zero-latency SWR fallback)
+  const [settings, setSettings] = useState(() => {
+    const cached = readSwrCache<any>(HERO_SETTINGS_CACHE_KEY);
+    return {
+      hero_title: cached?.hero_title || "",
+      hero_subtitle: cached?.hero_subtitle || "",
+      hero_button_text: cached?.hero_button_text || "Book Puja",
+      hero_button_link: cached?.hero_button_link || "/pujas",
+      years_of_heritage: cached?.years_of_heritage || HERITAGE_YEARS_FALLBACK,
+      daily_devotees: cached?.daily_devotees || 5000,
+      days_open: cached?.days_open || 365,
+    };
   });
   const [slides, setSlides] = useState<HeroMediaItem[]>(() => buildHeroSlides(null, templeHero));
   const [hasLoadedRemoteSettings, setHasLoadedRemoteSettings] = useState(false);
@@ -52,12 +58,13 @@ const Hero = () => {
       }
 
       if (data) {
+        writeSwrCache(HERO_SETTINGS_CACHE_KEY, data);
         setSettings({
           hero_title: data.hero_title || "",
           hero_subtitle: data.hero_subtitle || "",
           hero_button_text: data.hero_button_text || "Book Puja",
           hero_button_link: data.hero_button_link || "/pujas",
-          years_of_heritage: data.years_of_heritage || 200,
+          years_of_heritage: data.years_of_heritage || HERITAGE_YEARS_FALLBACK,
           daily_devotees: data.daily_devotees || 5000,
           days_open: data.days_open || 365,
         });

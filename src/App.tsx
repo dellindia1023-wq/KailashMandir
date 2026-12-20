@@ -23,6 +23,7 @@ const Events = lazy(() => import("./pages/Events"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const GalleryPage = lazy(() => import("./pages/GalleryPage"));
 const LiveDarshanPage = lazy(() => import("./pages/LiveDarshanPage"));
+const OnlinePujaPage = lazy(() => import("./pages/OnlinePujaPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DarshanTimingsPage = lazy(() => import("./pages/DarshanTimingsPage"));
 const DonatePage = lazy(() => import("./pages/DonatePage"));
@@ -124,6 +125,8 @@ const routeDefinitions: RouteObject[] = [
   { path: "/about", element: <AboutPage /> },
   { path: "/gallery", element: <GalleryPage /> },
   { path: "/live-darshan", element: <LiveDarshanPage /> },
+  { path: "/online-puja", element: <OnlinePujaPage /> },
+  { path: "/abhishek", element: <OnlinePujaPage /> },
   { path: "/contact", element: <ContactPage /> },
   { path: "/darshan-timings", element: <DarshanTimingsPage /> },
   { path: "/donate", element: <DonatePage /> },
@@ -164,6 +167,7 @@ const routeDefinitions: RouteObject[] = [
       { path: "services/volunteer-registration", element: <TempleServicePage serviceType="volunteer" embedded /> },
       { path: "donate", element: <DonatePage embedded /> },
       { path: "live-darshan", element: <LiveDarshanPage embedded /> },
+      { path: "online-puja", element: <OnlinePujaPage embedded /> },
       { path: "darshan-timings", element: <DarshanTimingsPage embedded /> },
       { path: "events", element: <Events embedded /> },
       { path: "notice-board", element: <NoticeBoard embedded /> },

@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync, statSync } from "fs";
+import path from "path";
+import { getAgraDailyPanchang } from "@/lib/panchang";
+import {
+  FALLBACK_AARTI_TIMINGS,
+  getUpcomingShivaFestivalsFallback,
+  HERITAGE_YEARS_FALLBACK,
+} from "@/lib/sanctumDefaults";
+import { mergeProfileWithAuthDefaults } from "@/lib/devoteeProfile";
+import { createFestivalDarshanPass, isDarshanPassExpired } from "@/lib/sevaPlatform";
+import { DEFAULT_SEED_YATRA_ITEMS } from "@/lib/yatraGuide";
+import { DEFAULT_SANCTUM_SETTINGS, DEFAULT_TEMPLE_DEITIES } from "@/lib/sanctumDeities";
+import { isConfirmedDonationStatus } from "@/pages/user/UserDashboardHome";
+
+describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
+  it("provides instant future Shiva festival fallbacks with no expired dates", () => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const events = getUpcomingShivaFestivalsFallback(3);
+    expect(events.length).toBeGreaterThan(0);
+    for (const ev of events) {
+      expect(ev.start_date >= todayStr).toBe(true);
+    }
+  });
+
+  it("provides complete fallback Aarti schedule for zero-freeze countdowns", () => {
+    expect(FALLBACK_AARTI_TIMINGS.length).toBeGreaterThanOrEqual(4);
+    expect(FALLBACK_AARTI_TIMINGS.some((a) => a.name.includes("Mangla"))).toBe(true);
+    expect(FALLBACK_AARTI_TIMINGS.some((a) => a.name.includes("Sandhya"))).toBe(true);
+  });
+
+  it("maintains consistent 500+ heritage fallback stat", () => {
+    expect(HERITAGE_YEARS_FALLBACK).toBe(500);
+  });
+
+  it("computes 100% dynamic Agra Panchang including Samvat, Maas, Yoga, Sunrise/Sunset & Muhurat", () => {
+    const winter = getAgraDailyPanchang(new Date("2026-12-20T06:00:00Z"));
+    const summer = getAgraDailyPanchang(new Date("2026-06-21T06:00:00Z"));
+
+    expect(winter.vikramSamvat).toBe(2083);
+    expect(winter.hinduMaas).toBeTruthy();
+    expect(winter.yoga).toBeTruthy();
+    expect(winter.abhijitMuhurat).toContain("PM");
+    expect(winter.pradoshKaal).toContain("PM");
+    // Agra winter sunset (~5:30 PM) vs summer sunset (~7:00 PM) differ dynamically
+    expect(winter.sunrise).not.toBe(summer.sunrise);
+    expect(winter.sunset).not.toBe(summer.sunset);
+  });
+
+  it("supports Admin Festival Override merged dynamically into Agra Panchang", () => {
+    const today = getAgraDailyPanchang();
+    const withOverride = getAgraDailyPanchang(new Date(), {
+      override_date: today.dateIso,
+      festival_note: "Shravan Somwar Special",
+      special_muhurat: "6:30 PM Rudrabhishek",
+      is_active: true,
+    });
+    expect(withOverride.adminFestivalNote).toBe("Shravan Somwar Special");
+    expect(withOverride.adminSpecialMuhurat).toBe("6:30 PM Rudrabhishek");
+  });
+
+  it("enforces booking-locked QR Darshan Pass creation and expiry after Puja date", async () => {
+    expect(isDarshanPassExpired("2020-01-01")).toBe(true);
+    expect(isDarshanPassExpired("2099-12-31")).toBe(false);
+
+    await expect(
+      createFestivalDarshanPass({
+        userId: "u-1",
+        bookingId: "",
+        devoteeName: "Raghav",
+        festivalName: "Rudrabhishek",
+        visitDate: "2099-12-31",
+        timeSlot: "07:00 AM",
+        devoteeCount: 2,
+      })
+    ).rejects.toThrow();
+
+    await expect(
+      createFestivalDarshanPass({
+        userId: "u-1",
+        bookingId: "bk-1",
+        devoteeName: "Raghav",
+        festivalName: "Rudrabhishek",
+        visitDate: "2020-01-01",
+        timeSlot: "07:00 AM",
+        devoteeCount: 2,
+      })
+    ).rejects.toThrow();
+  });
+
+  it("seeds authentic Sikandra/Agra Yatra Guide entries", () => {
+    expect(DEFAULT_SEED_YATRA_ITEMS.length).toBeGreaterThanOrEqual(5);
+    expect(DEFAULT_SEED_YATRA_ITEMS.some((i) => i.title.includes("Sikandra"))).toBe(true);
+    expect(DEFAULT_SEED_YATRA_ITEMS.some((i) => i.title.includes("Agra Cantt"))).toBe(true);
+  });
+
+  it("merges nakshatra, family_members, and sankalp_wish in Devotee profile", () => {
+    const merged = mergeProfileWithAuthDefaults(
+      {
+        full_name: "Priyanshu Gautam",
+        gotra: "Bharadwaj",
+        nakshatra: "Rohini",
+        family_members: "Parents & Sister",
+        sankalp_wish: "Family harmony & health",
+      },
+      null
+    );
+    expect(merged.nakshatra).toBe("Rohini");
+    expect(merged.family_members).toBe("Parents & Sister");
+    expect(merged.sankalp_wish).toBe("Family harmony & health");
+  });
+
+  it("contains zero 80G tax-exemption claims in receipts, navbar, and translations", () => {
+    const root = process.cwd();
+    const filesToCheck = [
+      "src/lib/generateReceipt.ts",
+      "src/components/Header.tsx",
+      "src/translations/en.ts",
+      "src/translations/hi.ts",
+      "src/components/DigitalSevaReceiptModal.tsx",
+    ];
+    for (const relPath of filesToCheck) {
+      const content = readFileSync(path.join(root, relPath), "utf8");
+      expect(content).not.toMatch(/\b80G\b/i);
+    }
+  });
+
+  it("includes CMS-ready multi-deity shrines and auto-playing Sanctum audio defaults", () => {
+    const slugs = DEFAULT_TEMPLE_DEITIES.map((d) => d.slug);
+    expect(slugs).toContain("kailash-mahadev");
+    expect(slugs).toContain("maa-laxmi");
+    expect(slugs).toContain("ganesh-ji");
+    expect(slugs).toContain("hanuman-ji");
+
+    for (const deity of DEFAULT_TEMPLE_DEITIES) {
+      expect(deity.left_target_x).toBeGreaterThan(0);
+      expect(deity.left_target_x).toBeLessThanOrEqual(1);
+      expect(deity.left_target_y).toBeGreaterThan(0);
+      expect(deity.left_target_y).toBeLessThanOrEqual(1);
+    }
+
+    expect(DEFAULT_SANCTUM_SETTINGS.auto_play_audio).toBe(true);
+    expect(DEFAULT_SANCTUM_SETTINGS.daily_darshan_heading).toBeTruthy();
+  });
+
+  it("configures PWA manifest with dedicated any and maskable safe-zone icons", () => {
+    const root = process.cwd();
+    const manifest = JSON.parse(readFileSync(path.join(root, "public/manifest.json"), "utf8"));
+    const icons: Array<{ src: string; purpose?: string }> = manifest.icons || [];
+
+    expect(icons.some((i) => i.purpose === "any")).toBe(true);
+    expect(icons.some((i) => i.purpose === "maskable")).toBe(true);
+    expect(icons.some((i) => i.purpose === "any maskable")).toBe(false);
+
+    const maskablePath = path.join(root, "public/icons/icon-maskable-512x512.png");
+    expect(existsSync(maskablePath)).toBe(true);
+    expect(statSync(maskablePath).size).toBeGreaterThan(1000);
+  });
+
+  it("counts contributions only after confirmed final payment and places Abhishek / Aarti between Darshan and Pujas in mobile nav", () => {
+    expect(isConfirmedDonationStatus("completed")).toBe(true);
+    expect(isConfirmedDonationStatus("paid")).toBe(true);
+    expect(isConfirmedDonationStatus("verified")).toBe(true);
+    expect(isConfirmedDonationStatus("captured")).toBe(true);
+    expect(isConfirmedDonationStatus("pending")).toBe(false);
+    expect(isConfirmedDonationStatus("failed")).toBe(false);
+    expect(isConfirmedDonationStatus("cancelled")).toBe(false);
+    expect(isConfirmedDonationStatus(null)).toBe(false);
+
+    const root = process.cwd();
+    const bottomNavSrc = readFileSync(path.join(root, "src/components/MobileBottomNav.tsx"), "utf8");
+    const darshanIdx = bottomNavSrc.indexOf('"/live-darshan"');
+    const abhishekIdx = bottomNavSrc.indexOf('"/online-puja"');
+    const pujaIdx = bottomNavSrc.indexOf('"/pujas"');
+    expect(darshanIdx).toBeGreaterThan(-1);
+    expect(abhishekIdx).toBeGreaterThan(darshanIdx);
+    expect(pujaIdx).toBeGreaterThan(abhishekIdx);
+    expect(bottomNavSrc).toContain("Abhishek / Aarti");
+  });
+});
+

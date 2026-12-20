@@ -8,6 +8,8 @@ import HLSVideoPlayer from "@/components/HLSVideoPlayer";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { DarshanScheduleSlot, formatScheduleTime, getDarshanWindowStatus, DarshanWindowStatus } from "@/lib/liveDarshanSchedule";
 import { fetchLiveStreamSettings, normalizeLiveStreamSettings, resolveLiveStreamState } from "@/lib/liveStreamSettings";
+import { FALLBACK_DARSHAN_SLOTS } from "@/lib/sanctumDefaults";
+import VirtualGarbhagrihaSeva from "@/components/VirtualGarbhagrihaSeva";
 
 type LiveStreamType = "hls" | "youtube" | "upload" | "mobile" | "rtmp" | "rtsp" | "webrtc";
 
@@ -45,59 +47,67 @@ const LiveDarshan = ({ simple = false }: LiveDarshanProps) => {
     manual_live: false,
   });
   const [copied, setCopied] = useState(false);
-  const [scheduleSlots, setScheduleSlots] = useState<DarshanScheduleSlot[]>([]);
-  const [scheduleStatus, setScheduleStatus] = useState<DarshanWindowStatus | null>(null);
+  const [scheduleSlots, setScheduleSlots] = useState<DarshanScheduleSlot[]>(FALLBACK_DARSHAN_SLOTS);
+  const [scheduleStatus, setScheduleStatus] = useState<DarshanWindowStatus | null>(() =>
+    getDarshanWindowStatus(new Date(), FALLBACK_DARSHAN_SLOTS)
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
     const fetchSettings = async () => {
-      const { data, error } = await fetchLiveStreamSettings();
+      try {
+        const { data, error } = await fetchLiveStreamSettings();
 
-      if (!isMounted) return;
-      if (error) {
-        setLoadError("Unable to load live stream settings.");
-        return;
-      }
+        if (!isMounted) return;
+        if (error) {
+          return;
+        }
 
-      setLoadError(null);
-      if (data) {
-        const normalized = normalizeLiveStreamSettings(data as any);
-        setSettings({
-          stream_url: normalized.streamUrl,
-          is_live: normalized.isLive,
-          title: normalized.title,
-          description: normalized.description,
-          viewer_count: normalized.viewerCount,
-          stream_type: normalized.streamType as any,
-          source_name: normalized.sourceName,
-          backup_stream_url: normalized.backupStreamUrl,
-          source_notes: normalized.sourceNotes,
-          manual_override: normalized.manualOverride,
-          manual_live: normalized.manualLive,
-        });
+        setLoadError(null);
+        if (data) {
+          const normalized = normalizeLiveStreamSettings(data as any);
+          setSettings({
+            stream_url: normalized.streamUrl,
+            is_live: normalized.isLive,
+            title: normalized.title,
+            description: normalized.description,
+            viewer_count: normalized.viewerCount,
+            stream_type: normalized.streamType as any,
+            source_name: normalized.sourceName,
+            backup_stream_url: normalized.backupStreamUrl,
+            source_notes: normalized.sourceNotes,
+            manual_override: normalized.manualOverride,
+            manual_live: normalized.manualLive,
+          });
+        }
+      } catch {
+        // Silent failover to Sanctum Darshan view
       }
     };
 
     const fetchSchedule = async () => {
-      const { data, error } = await supabase
-        .from("darshan_schedule")
-        .select("day_of_week, start_time, end_time, is_active, label")
-        .eq("is_active", true)
-        .order("day_of_week", { ascending: true })
-        .order("start_time", { ascending: true });
+      try {
+        const { data, error } = await supabase
+          .from("darshan_schedule")
+          .select("day_of_week, start_time, end_time, is_active, label")
+          .eq("is_active", true)
+          .order("day_of_week", { ascending: true })
+          .order("start_time", { ascending: true });
 
-      if (!isMounted) return;
-      if (error) {
-        setLoadError("Unable to load darshan schedule.");
-        return;
+        if (!isMounted) return;
+        const slots = !error && Array.isArray(data) && data.length > 0
+          ? (data as DarshanScheduleSlot[])
+          : FALLBACK_DARSHAN_SLOTS;
+        setLoadError(null);
+        setScheduleSlots(slots);
+        setScheduleStatus(getDarshanWindowStatus(new Date(), slots));
+      } catch {
+        if (!isMounted) return;
+        setScheduleSlots(FALLBACK_DARSHAN_SLOTS);
+        setScheduleStatus(getDarshanWindowStatus(new Date(), FALLBACK_DARSHAN_SLOTS));
       }
-
-      setLoadError(null);
-      const slots = (data || []) as DarshanScheduleSlot[];
-      setScheduleSlots(slots);
-      setScheduleStatus(getDarshanWindowStatus(new Date(), slots));
     };
 
     const refreshData = () => {
@@ -249,7 +259,7 @@ const LiveDarshan = ({ simple = false }: LiveDarshanProps) => {
             </div>
           )}
 
-          {/* Single Focused Player Window with Refined Temple Border & Sacred Aura */}
+          {/* Single Focused Player Window with Interactive Virtual Garbhagriha Seva */}
           <div className="relative max-w-4xl mx-auto">
             {/* Subtle sacred ambient glow behind player window - respectful of reduced motion */}
             <div
@@ -257,19 +267,20 @@ const LiveDarshan = ({ simple = false }: LiveDarshanProps) => {
               aria-hidden="true"
             />
 
-            {/* Sacred gradient border frame with restrained gold/saffron accents */}
-            <div className="relative p-1.5 sm:p-2 rounded-[1.8rem] bg-gradient-to-tr from-gold/60 via-saffron/40 to-gold/70 dark:from-gold/70 dark:via-amber-500/40 dark:to-gold/80 shadow-[0_20px_50px_rgba(212,143,24,0.14)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.7)] border border-gold/30">
-              <div className="relative rounded-[1.35rem] overflow-hidden bg-black aspect-video ring-1 ring-black/20">
-                <HLSVideoPlayer
-                  streamUrl={effectiveStreamUrl}
-                  backupStreamUrl={effectiveBackupStreamUrl}
-                  isLive={displayIsLive}
-                  title={effectiveTitle}
-                  viewerCount={settings.viewer_count}
-                  streamType={effectiveStreamType}
-                />
+            <VirtualGarbhagrihaSeva viewerCount={settings.viewer_count}>
+              <div className="relative p-1.5 sm:p-2 rounded-[1.8rem] bg-gradient-to-tr from-gold/60 via-saffron/40 to-gold/70 dark:from-gold/70 dark:via-amber-500/40 dark:to-gold/80 shadow-[0_20px_50px_rgba(212,143,24,0.14)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.7)] border border-gold/30">
+                <div className="relative rounded-[1.35rem] overflow-hidden bg-black aspect-video ring-1 ring-black/20">
+                  <HLSVideoPlayer
+                    streamUrl={effectiveStreamUrl}
+                    backupStreamUrl={effectiveBackupStreamUrl}
+                    isLive={displayIsLive}
+                    title={effectiveTitle}
+                    viewerCount={settings.viewer_count}
+                    streamType={effectiveStreamType}
+                  />
+                </div>
               </div>
-            </div>
+            </VirtualGarbhagrihaSeva>
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import SEOHead from "@/components/SEOHead";
 import Footer from "@/components/Footer";
 import CampaignSlot from "@/components/campaigns/CampaignSlot";
 import LiveDarshan from "@/components/LiveDarshan";
+import VirtualSanctumDarshan from "@/components/darshan/VirtualSanctumDarshan";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import shivaLingam from "@/assets/gallery/shivling-chandan.jpg";
 import { Button } from "@/components/ui/button";
@@ -73,10 +74,13 @@ const LiveDarshanPage = ({ embedded = false }: { embedded?: boolean }) => {
           />
         )}
 
-        {/* Live Player Section */}
+        {/* Interactive Twin-Shivling Virtual Sanctum & Live Stream */}
         <section ref={revealContent.ref} className={embedded ? `py-2 bg-background ${revealContent.className}` : `py-10 md:py-16 bg-background ${revealContent.className}`}>
           <div className={embedded ? "" : "container mx-auto px-4"}>
-            <div className="max-w-6xl mx-auto">
+            <div className="max-w-6xl mx-auto space-y-10">
+              <div className="flex flex-col items-center">
+                <VirtualSanctumDarshan />
+              </div>
               <div className="rounded-2xl overflow-hidden shadow-2xl border border-gold/10 hover:shadow-3xl transition-shadow duration-500">
                 <LiveDarshan />
               </div>

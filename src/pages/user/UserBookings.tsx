@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { useBookingEmail } from "@/hooks/useBookingEmail";
 import { openRazorpayCheckout } from "@/lib/razorpay";
 import { toast } from "sonner";
-import { generateReceipt } from "@/lib/generateReceipt";
+import { generateReceipt, type ReceiptData } from "@/lib/generateReceipt";
+import DigitalSevaReceiptModal from "@/components/DigitalSevaReceiptModal";
+import CompletionMediaPreview from "@/components/CompletionMediaPreview";
 import {
-  Calendar, Clock, ArrowRight, Loader2, Mail, CalendarClock, X, Download, MessageSquarePlus
+  Calendar, Clock, ArrowRight, Loader2, Mail, CalendarClock, X, Download, MessageSquarePlus, CheckCircle2, QrCode
 } from "lucide-react";
 import { fetchCompletionForBooking, getCompletionWorkflowSummary, getVisibleCompletionMedia } from "@/lib/pujaCompletion";
 import { DevoteeExperienceDialog } from "@/components/DevoteeExperienceDialog";
@@ -27,6 +29,8 @@ interface PujaBooking {
   booking_time: string;
   amount: number;
   payment_status: string;
+  booking_status?: string | null;
+  assigned_priest_id?: string | null;
   special_instructions: string | null;
   created_at: string;
   pujas: { id: string; name: string; category: string };
@@ -42,6 +46,7 @@ const UserBookings = () => {
   const [cancelBooking, setCancelBooking] = useState<PujaBooking | null>(null);
   const [reviewBooking, setReviewBooking] = useState<PujaBooking | null>(null);
   const [reviewedBookingIds, setReviewedBookingIds] = useState<Set<string>>(new Set());
+  const [receiptPreview, setReceiptPreview] = useState<ReceiptData | null>(null);
   const { sendReminderEmail } = useBookingEmail();
 
   const fetchBookings = useCallback(async () => {
@@ -49,7 +54,7 @@ const UserBookings = () => {
     setLoading(true);
     const { data } = await supabase
       .from("puja_bookings")
-      .select("id, puja_id, devotee_name, devotee_gotra, booking_date, booking_time, amount, payment_status, special_instructions, created_at, pujas (id, name, category)")
+      .select("id, puja_id, devotee_name, devotee_gotra, booking_date, booking_time, amount, payment_status, booking_status, assigned_priest_id, special_instructions, created_at, pujas (id, name, category)")
       .eq("user_id", user.id)
       .order("booking_date", { ascending: false });
     const bookingsData = (data as unknown as PujaBooking[]) || [];
@@ -157,23 +162,74 @@ const UserBookings = () => {
                       <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{formatDate(booking.booking_date)}</span>
                       <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatTime(booking.booking_time)}</span>
                     </div>
+
+                    {/* Visual 3-Step Sankalp Progress Tracker */}
+                    {booking.payment_status !== "cancelled" && (
+                      <div className="mt-3 rounded-xl border border-border/60 bg-muted/25 p-3 space-y-2 max-w-xl">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Live Sankalp Progress
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                          {(() => {
+                            const isPaid = booking.payment_status === "paid" || booking.payment_status === "completed";
+                            const isPriestAssigned = Boolean(booking.assigned_priest_id) || booking.booking_status === "in_progress" || booking.booking_status === "completed";
+                            const isRitualDone = booking.booking_status === "completed" || status.label === "Completed" || completionSummary.badgeLabel?.toLowerCase().includes("completed");
+                            const steps = [
+                              { label: "Booking Confirmed", done: isPaid },
+                              { label: "Assigned to Pandit Ji", done: isPriestAssigned },
+                              { label: "Sankalp & Ritual Completed", done: isRitualDone },
+                            ];
+                            return steps.map((st, idx) => (
+                              <div
+                                key={st.label}
+                                className={`rounded-lg px-2 py-1.5 border flex items-center gap-1.5 ${
+                                  st.done
+                                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold"
+                                    : "bg-background/70 border-border text-muted-foreground"
+                                }`}
+                              >
+                                {st.done ? (
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                ) : (
+                                  <span className="w-3.5 h-3.5 rounded-full border border-muted-foreground/40 text-[9px] flex items-center justify-center shrink-0">
+                                    {idx + 1}
+                                  </span>
+                                )}
+                                <span className="leading-tight truncate">{st.label}</span>
+                              </div>
+                            ));
+                          })()}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="mt-2 flex items-center gap-2">
                       <Badge variant={completionSummary.badgeVariant as any}>{completionSummary.badgeLabel}</Badge>
                       <span className="text-xs text-muted-foreground">Completion status</span>
                     </div>
                     {booking.special_instructions && <p className="text-xs text-muted-foreground italic mt-1">"{booking.special_instructions}"</p>}
                     {completionData?.record && (
-                      <div className="mt-3 rounded-2xl border border-border/70 bg-muted/40 p-3 text-sm">
+                      <div className="mt-3 rounded-2xl border border-border/70 bg-muted/40 p-3 text-sm space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant={completionSummary.badgeVariant as any}>{completionSummary.badgeLabel}</Badge>
-                          {completionData.record.prasad_dispatch_status && <span className="text-muted-foreground">Dispatch: {completionData.record.prasad_dispatch_status}</span>}
                         </div>
-                        {completionData.record.completion_notes && <p className="mt-2 text-sm text-foreground">{completionData.record.completion_notes}</p>}
-                        {completionData.record.courier_tracking_number && <p className="mt-2 text-xs text-muted-foreground">Tracking: {completionData.record.courier_tracking_number}</p>}
+                        {completionData.record.completion_notes && <p className="text-sm text-foreground">{completionData.record.completion_notes}</p>}
                         {visibleMedia.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                             {visibleMedia.map((item) => (
-                              <Badge key={item.id} variant="secondary">{item.media_type}</Badge>
+                              <div key={item.id} className="space-y-1">
+                                <CompletionMediaPreview item={item} />
+                                {item.url && (
+                                  <a
+                                    href={item.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-primary underline inline-block"
+                                  >
+                                    Open Ritual Photo / Video
+                                  </a>
+                                )}
+                              </div>
                             ))}
                           </div>
                         )}
@@ -189,11 +245,34 @@ const UserBookings = () => {
                   </div>
                   {(booking.payment_status === "completed" || booking.payment_status === "paid") && (
                     <div className="flex flex-wrap gap-2 justify-end">
-                      <Button variant="ghost" size="sm" className="text-xs" onClick={async () => await generateReceipt({
-                        type: "booking", id: booking.id, name: booking.pujas.name, date: formatDate(booking.booking_date), amount: booking.amount,
-                        details: { Devotee: booking.devotee_name, Gotra: booking.devotee_gotra || "—", Date: formatDate(booking.booking_date), Time: formatTime(booking.booking_time), Category: booking.pujas.category },
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-xs min-h-[38px]"
+                        onClick={() =>
+                          setReceiptPreview({
+                            type: "booking",
+                            id: booking.id,
+                            name: booking.devotee_name,
+                            date: formatDate(booking.booking_date),
+                            amount: booking.amount,
+                            details: {
+                              Puja: booking.pujas.name,
+                              Gotra: booking.devotee_gotra || "—",
+                              Date: formatDate(booking.booking_date),
+                              Time: formatTime(booking.booking_time),
+                              Category: booking.pujas.category,
+                            },
+                          })
+                        }
+                      >
+                        <QrCode className="h-3 w-3 mr-1" /> QR Receipt
+                      </Button>
+                      <Button variant="ghost" size="sm" className="text-xs min-h-[38px]" onClick={async () => await generateReceipt({
+                        type: "booking", id: booking.id, name: booking.devotee_name, date: formatDate(booking.booking_date), amount: booking.amount,
+                        details: { Puja: booking.pujas.name, Gotra: booking.devotee_gotra || "—", Date: formatDate(booking.booking_date), Time: formatTime(booking.booking_time), Category: booking.pujas.category },
                       })}>
-                        <Download className="h-3 w-3 mr-1" /> Receipt
+                        <Download className="h-3 w-3 mr-1" /> PDF
                       </Button>
                       {(status.label === "Completed" || completionSummary.badgeLabel?.toLowerCase().includes("completed")) && (
                         reviewedBookingIds.has(booking.id) ? (
@@ -287,6 +366,11 @@ const UserBookings = () => {
         defaultName={reviewBooking?.devotee_name}
         contextLabel={reviewBooking?.pujas?.name}
         onSubmitted={fetchBookings}
+      />
+      <DigitalSevaReceiptModal
+        open={!!receiptPreview}
+        onOpenChange={(open) => !open && setReceiptPreview(null)}
+        receipt={receiptPreview}
       />
     </div>
   );

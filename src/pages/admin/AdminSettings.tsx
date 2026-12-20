@@ -11,9 +11,13 @@ import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
 import { Video, Wifi, WifiOff, Save, Loader2, Youtube, Upload, Radio, Camera, CalendarClock, Server, ShieldCheck, HardDriveUpload, AlertCircle, CheckCircle2, PlayCircle, StopCircle } from "lucide-react";
 import DonationSettingsPanel from "@/components/admin/DonationSettingsPanel";
 import AdminDonationPermissionsPanel from "@/components/admin/AdminDonationPermissionsPanel";
+import DarshanPassVerifier from "@/components/admin/DarshanPassVerifier";
+import AdminYatraAndPanchangManager from "@/components/admin/AdminYatraAndPanchangManager";
+import AdminSanctumManager from "@/components/admin/AdminSanctumManager";
 import { DarshanScheduleSlot, DarshanWindowStatus, formatScheduleTime, getDarshanWindowStatus } from "@/lib/liveDarshanSchedule";
 import { buildLiveStreamEndpoints, fetchLiveStreamSettings, saveLiveStreamSettings, normalizeLiveStreamSettings, validateHlsStream } from "@/lib/liveStreamSettings";
 
@@ -58,6 +62,7 @@ const normalizeAdminStreamType = (value?: string | null): StreamType => {
 };
 
 const AdminSettings = () => {
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -232,6 +237,7 @@ const AdminSettings = () => {
       setIsLive(saved.is_live ?? isLive);
       setStreamStatus(nextStreamStatus);
       setHealthSummary(nextHealthSummary);
+      void queryClient.invalidateQueries();
       toast.success(settingsId ? "Live stream settings updated successfully!" : "Live stream settings created successfully!");
     }
 
@@ -260,6 +266,7 @@ const AdminSettings = () => {
         setSettingsId((saved as any).id);
       }
       setStreamStatus(checked ? "ready" : "offline");
+      void queryClient.invalidateQueries();
       toast.success(checked ? "Stream is now LIVE! 🔴" : "Stream set to offline");
     }
   };
@@ -558,6 +565,12 @@ const AdminSettings = () => {
           )}
         </CardContent>
       </Card>
+
+      <DarshanPassVerifier />
+
+      <AdminSanctumManager />
+
+      <AdminYatraAndPanchangManager />
 
       <AdminDonationPermissionsPanel />
 

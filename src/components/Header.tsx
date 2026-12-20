@@ -99,6 +99,12 @@ const Header = () => {
         heading: "Rituals & Temple Darshan",
         items: [
           {
+            title: "Online Puja & Abhishek",
+            desc: "Virtual Jal Abhishek, Belpatra, Aarti, Ghanti & Damru",
+            href: "/online-puja",
+            icon: Sparkles,
+          },
+          {
             title: t("footer.services.pujaBooking") || "Special Puja Booking",
             desc: "Rudrabhishek, Laghu Rudra & Vedic Anushthan slots",
             href: "/pujas",
@@ -106,7 +112,7 @@ const Header = () => {
           },
           {
             title: t("footer.services.onlineDonation") || "Online Donation",
-            desc: "Support temple rituals & Seva with 80G receipt",
+            desc: "Support temple rituals & Seva with QR acknowledgment receipt",
             href: "/donate",
             icon: Heart,
           },
@@ -168,6 +174,7 @@ const Header = () => {
 
   const mobileNavLinks = [
     { name: t("nav.home"), href: "/", isRoute: true },
+    { name: "Online Puja & Abhishek", href: "/online-puja", isRoute: true },
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("liveDarshan.title") || "Live Darshan", href: "/live-darshan", isRoute: true },
     { name: t("nav.darshan"), href: "/darshan-timings", isRoute: true },

@@ -1,6 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { FALLBACK_AARTI_TIMINGS, readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+
+const AARTI_SWR_KEY = "kailash_aarti_timings_swr";
 
 export interface AartiTiming {
   id: string;
@@ -36,6 +39,11 @@ export function useAartiTimings(activeOnly = false) {
 
   return useQuery<AartiTiming[]>({
     queryKey,
+    initialData: () => {
+      const cached = readSwrCache<AartiTiming[]>(AARTI_SWR_KEY);
+      const source = cached && cached.length > 0 ? cached : FALLBACK_AARTI_TIMINGS;
+      return activeOnly ? source.filter((item) => item.is_active) : source;
+    },
     queryFn: async () => {
       const query = supabase
         .from("aarti_schedule")
@@ -48,12 +56,17 @@ export function useAartiTimings(activeOnly = false) {
 
       const { data, error } = await query;
 
-      if (error) {
-        console.error("Error fetching aarti timings:", error);
-        return [];
+      if (error || !data || data.length === 0) {
+        const cached = readSwrCache<AartiTiming[]>(AARTI_SWR_KEY);
+        const fallback = cached && cached.length > 0 ? cached : FALLBACK_AARTI_TIMINGS;
+        return activeOnly ? fallback.filter((item) => item.is_active) : fallback;
       }
 
-      return (data || []) as AartiTiming[];
+      const rows = data as AartiTiming[];
+      if (!activeOnly || rows.length > 0) {
+        writeSwrCache(AARTI_SWR_KEY, rows);
+      }
+      return rows;
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes

@@ -55,6 +55,7 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
   ];
 
   const services = [
+    { label: "Online Puja & Abhishek", href: "/online-puja" },
     { label: t("footer.services.pujaBooking"), href: "/pujas" },
     { label: t("footer.services.onlineDonation"), href: "/donate" },
     { label: t("footer.services.liveDarshan"), href: "/live-darshan" },

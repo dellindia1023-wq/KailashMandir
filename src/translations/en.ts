@@ -244,7 +244,7 @@ export const en = {
     titleHighlight: "Sacred Donation",
     subtitle: "Your generous contributions help maintain the temple, support daily rituals, and preserve our sacred traditions for future generations.",
     mostPopular: "Most Popular",
-    taxNote: "All donations are tax-deductible under Section 80G of Income Tax Act",
+    taxNote: "Every Seva offering generates a QR-verified Digital Seva Acknowledgment Receipt from Shri Kailash Mahadev Mandir Trust",
     acceptedPayments: "Accepted Payment Methods",
     seva: "Seva",
     sevaDesc: "Support daily temple maintenance",

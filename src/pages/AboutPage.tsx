@@ -12,6 +12,7 @@ import Footer from "@/components/Footer";
 import About from "@/components/About";
 import PageHeroBanner from "@/components/PageHeroBanner";
 import TempleDivider from "@/components/TempleDivider";
+import AgraYatraGuideCard from "@/components/AgraYatraGuideCard";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import templeHero from "@/assets/gallery/devotees-prayer.jpg";
 import shivaLingam from "@/assets/gallery/shivling-chandan.jpg";
@@ -620,6 +621,9 @@ const AboutPage = () => {
                   <p className="text-sm text-muted-foreground">• {t("about.visitReach3")}</p>
                 </CardContent>
               </Card>
+            </div>
+            <div className="max-w-4xl mx-auto mt-8">
+              <AgraYatraGuideCard />
             </div>
           </div>
         </section>

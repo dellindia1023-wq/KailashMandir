@@ -15,6 +15,7 @@ import {
   Compass,
   HandHeart,
   HeartHandshake,
+  Sparkles,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import TempleLogo from "@/components/TempleLogo";
@@ -42,6 +43,7 @@ const mainNav = [
 ];
 
 const exploreNav = [
+  { title: "Online Puja & Abhishek", url: "/dashboard/online-puja", icon: Sparkles },
   { title: "Book a Puja", url: "/dashboard/pujas", icon: BookOpen },
   { title: "Prasad Delivery", url: "/dashboard/services/prasad-delivery", icon: Package },
   { title: "Temple Tours", url: "/dashboard/services/temple-tours", icon: Compass },

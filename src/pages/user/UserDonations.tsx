@@ -10,6 +10,7 @@ import { generateReceipt } from "@/lib/generateReceipt";
 import { CreditCard, Calendar, IndianRupee, Heart, ArrowRight, Loader2, Download, MessageSquarePlus } from "lucide-react";
 import { DevoteeExperienceDialog } from "@/components/DevoteeExperienceDialog";
 import { fetchUserTestimonials } from "@/lib/devoteeTestimonials";
+import { isConfirmedDonationStatus } from "@/pages/user/UserDashboardHome";
 
 interface Donation {
   id: string; amount: number; tier: string; status: string; created_at: string; transaction_id: string | null; payment_method: string | null;
@@ -75,29 +76,38 @@ const UserDonations = () => {
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="bg-gradient-to-br from-green-500/10 to-green-600/5 border-green-500/20">
-          <CardContent className="p-4 text-center">
-            <p className="text-sm text-muted-foreground mb-1">Completed</p>
-            <p className="text-xl font-heading font-bold text-green-700">₹{donations.filter(d => d.status === "completed").reduce((s, d) => s + d.amount, 0).toLocaleString("en-IN")}</p>
-            <p className="text-xs text-muted-foreground">{donations.filter(d => d.status === "completed").length} donations</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 border-yellow-500/20">
-          <CardContent className="p-4 text-center">
-            <p className="text-sm text-muted-foreground mb-1">Pending</p>
-            <p className="text-xl font-heading font-bold text-yellow-700">₹{donations.filter(d => d.status === "pending").reduce((s, d) => s + d.amount, 0).toLocaleString("en-IN")}</p>
-            <p className="text-xs text-muted-foreground">{donations.filter(d => d.status === "pending").length} donations</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-gold/10 to-accent/5 border-gold/20">
-          <CardContent className="p-4 text-center">
-            <p className="text-sm text-muted-foreground mb-1">Total Donated</p>
-            <p className="text-xl font-heading font-bold text-gold">₹{donations.reduce((s, d) => s + d.amount, 0).toLocaleString("en-IN")}</p>
-            <p className="text-xs text-muted-foreground">{donations.length} total</p>
-          </CardContent>
-        </Card>
-      </div>
+      {(() => {
+        const confirmedList = donations.filter((d) => isConfirmedDonationStatus(d.status));
+        const pendingList = donations.filter((d) => d.status === "pending");
+        const confirmedTotal = confirmedList.reduce((s, d) => s + (Number(d.amount) || 0), 0);
+        const pendingTotal = pendingList.reduce((s, d) => s + (Number(d.amount) || 0), 0);
+
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Card className="bg-gradient-to-br from-green-500/10 to-green-600/5 border-green-500/20">
+              <CardContent className="p-4 text-center">
+                <p className="text-sm text-muted-foreground mb-1">Completed</p>
+                <p className="text-xl font-heading font-bold text-green-700">₹{confirmedTotal.toLocaleString("en-IN")}</p>
+                <p className="text-xs text-muted-foreground">{confirmedList.length} confirmed</p>
+              </CardContent>
+            </Card>
+            <Card className="bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 border-yellow-500/20">
+              <CardContent className="p-4 text-center">
+                <p className="text-sm text-muted-foreground mb-1">Pending (Not Counted)</p>
+                <p className="text-xl font-heading font-bold text-yellow-700">₹{pendingTotal.toLocaleString("en-IN")}</p>
+                <p className="text-xs text-muted-foreground">{pendingList.length} awaiting payment</p>
+              </CardContent>
+            </Card>
+            <Card className="bg-gradient-to-br from-gold/10 to-accent/5 border-gold/20">
+              <CardContent className="p-4 text-center">
+                <p className="text-sm text-muted-foreground mb-1">Total Contributed</p>
+                <p className="text-xl font-heading font-bold text-gold">₹{confirmedTotal.toLocaleString("en-IN")}</p>
+                <p className="text-xs text-muted-foreground">{confirmedList.length} paid offerings</p>
+              </CardContent>
+            </Card>
+          </div>
+        );
+      })()}
 
       {/* List */}
       <div className="space-y-3">

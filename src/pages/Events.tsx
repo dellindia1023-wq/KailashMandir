@@ -15,6 +15,7 @@ import festivalImg from "@/assets/gallery/shivling-flowers-3.jpg";
 import { Link } from "react-router-dom";
 import CampaignSlot from "@/components/campaigns/CampaignSlot";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { getUpcomingShivaFestivalsFallback } from "@/lib/sanctumDefaults";
 
 interface Event {
   id: string; event_name: string; description: string | null; start_date: string; end_date: string | null; location: string | null; image_url: string | null;
@@ -35,8 +36,10 @@ const Events = ({ embedded = false }: { embedded?: boolean }) => {
     fetch();
   }, []);
 
-  const upcoming = events.filter((e) => !isPast(new Date(e.end_date || e.start_date)));
-  const past = events.filter((e) => isPast(new Date(e.end_date || e.start_date)));
+  const todayStr = new Date().toISOString().split("T")[0];
+  const rawUpcoming = events.filter((e) => (e.end_date || e.start_date).slice(0, 10) >= todayStr);
+  const upcoming = rawUpcoming.length > 0 ? rawUpcoming : getUpcomingShivaFestivalsFallback(4);
+  const past = events.filter((e) => (e.end_date || e.start_date).slice(0, 10) < todayStr);
 
   const EventCard = ({ event, isPastEvent = false }: { event: Event; isPastEvent?: boolean }) => (
     <Card className={`group overflow-hidden transition-all duration-500 hover:shadow-2xl hover:-translate-y-2 border-2 border-gold/20 dark:border-gold/40 backdrop-blur-sm ${isPastEvent ? "opacity-70" : ""}`}>

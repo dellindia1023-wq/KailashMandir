@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Calendar,
   Heart,
@@ -18,7 +20,6 @@ import {
   BookOpen,
   Flame,
   Radio,
-  Package,
   Compass,
   HandHeart,
   Megaphone,
@@ -26,11 +27,32 @@ import {
   ShieldCheck,
   Sparkles,
   CheckCircle2,
+  QrCode,
+  BellRing,
+  Sun,
+  Navigation,
 } from "lucide-react";
+import { toast } from "sonner";
 import ProfileCompletionCard from "@/components/ProfileCompletionCard";
 import { formatTime, getNextAarti, type AartiTiming } from "@/hooks/useAartiTimings";
 import { fetchUserVolunteerApplications, type TempleServiceRequest } from "@/lib/templeServices";
 import { mergeProfileWithAuthDefaults, type DevoteeProfile } from "@/lib/devoteeProfile";
+import { FALLBACK_AARTI_TIMINGS } from "@/lib/sanctumDefaults";
+import {
+  fetchPanchangOverride,
+  getAgraDailyPanchang,
+  isAartiReminderEnabled,
+  toggleAartiReminderPreference,
+} from "@/lib/panchang";
+import {
+  fetchUserBhaktiHistory,
+  SEVA_LABELS,
+  type VirtualSevaRecord,
+} from "@/lib/sevaPlatform";
+import InDashboardBookingDrawer from "@/components/user/InDashboardBookingDrawer";
+import InDashboardSevaDonation from "@/components/user/InDashboardSevaDonation";
+import FestivalDarshanPassCard from "@/components/user/FestivalDarshanPassCard";
+import AgraYatraGuideCard from "@/components/AgraYatraGuideCard";
 
 const QUICK_SERVICES = [
   {
@@ -41,10 +63,10 @@ const QUICK_SERVICES = [
     accent: "bg-primary/15 text-primary",
   },
   {
-    title: "Prasad Delivery",
-    subtitle: "Sacred temple prasad",
-    to: "/dashboard/services/prasad-delivery",
-    icon: Package,
+    title: "Live Sanctum Darshan",
+    subtitle: "Twin-Shivling darshan",
+    to: "/dashboard/live-darshan",
+    icon: Radio,
     accent: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
   },
   {
@@ -115,12 +137,17 @@ const getStatusBadgeStyle = (status: string) => {
   }
 };
 
+export const isConfirmedDonationStatus = (status?: string | null) =>
+  ["completed", "paid", "verified", "captured"].includes((status || "").trim().toLowerCase());
+
 interface RecentBooking {
   id: string;
   booking_date: string;
   booking_time: string;
   amount: number;
   payment_status: string;
+  booking_status?: string | null;
+  assigned_priest_id?: string | null;
   pujas: { id: string; name: string; category: string | null } | null;
 }
 
@@ -147,6 +174,12 @@ const UserDashboardHome = () => {
   const [nextAarti, setNextAarti] = useState<AartiTiming | null>(null);
   const [notices, setNotices] = useState<DashboardNotice[]>([]);
   const [volunteerApps, setVolunteerApps] = useState<TempleServiceRequest[]>([]);
+  const [bhaktiHistory, setBhaktiHistory] = useState<VirtualSevaRecord[]>([]);
+  const [panchang, setPanchang] = useState(() => getAgraDailyPanchang());
+  const [aartiAlertsEnabled, setAartiAlertsEnabled] = useState(() => isAartiReminderEnabled());
+  const [bookingDrawerOpen, setBookingDrawerOpen] = useState(false);
+  // PRIMARY DEFAULT TAB: "Aaj Ke Darshan & Abhishek" so devotee sees it immediately!
+  const [activeTab, setActiveTab] = useState("darshan");
   const [loading, setLoading] = useState(true);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
 
@@ -154,7 +187,8 @@ const UserDashboardHome = () => {
     if (!user) return;
     setLoading(true);
     try {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayPanchang = getAgraDailyPanchang();
+      const todayStr = todayPanchang.dateIso;
 
       const [
         profileRes,
@@ -165,17 +199,19 @@ const UserDashboardHome = () => {
         aartiRes,
         noticesRes,
         volunteerRes,
+        bhaktiRes,
+        overrideRes,
       ] = await Promise.allSettled([
         supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle(),
         supabase.from("puja_bookings").select("id", { count: "exact", head: true }).eq("user_id", user.id),
         supabase
           .from("puja_bookings")
-          .select("id, booking_date, booking_time, amount, payment_status, pujas (id, name, category)")
+          .select("id, booking_date, booking_time, amount, payment_status, booking_status, assigned_priest_id, pujas (id, name, category)")
           .eq("user_id", user.id)
           .order("booking_date", { ascending: false })
           .limit(3),
         supabase.from("favorite_pujas").select("id", { count: "exact", head: true }).eq("user_id", user.id),
-        supabase.from("donations").select("amount").eq("user_id", user.id),
+        supabase.from("donations").select("amount, status").eq("user_id", user.id),
         supabase
           .from("aarti_schedule")
           .select("id, name, start_time, end_time, description, is_special, order, is_active")
@@ -188,6 +224,8 @@ const UserDashboardHome = () => {
           .order("publish_date", { ascending: false })
           .limit(6),
         fetchUserVolunteerApplications(user.id),
+        fetchUserBhaktiHistory(user.id),
+        fetchPanchangOverride(todayStr),
       ]);
 
       const profileData =
@@ -205,17 +243,27 @@ const UserDashboardHome = () => {
       const donationRows =
         donationsRes.status === "fulfilled" ? donationsRes.value.data || [] : [];
       const aartiRows =
-        aartiRes.status === "fulfilled" ? ((aartiRes.value.data as AartiTiming[]) || []) : [];
+        aartiRes.status === "fulfilled" && (aartiRes.value.data as AartiTiming[])?.length > 0
+          ? ((aartiRes.value.data as AartiTiming[]) || [])
+          : FALLBACK_AARTI_TIMINGS;
       const noticeRows =
         noticesRes.status === "fulfilled" ? ((noticesRes.value.data as DashboardNotice[]) || []) : [];
       const volunteerList =
         volunteerRes.status === "fulfilled" ? volunteerRes.value || [] : [];
+      const bhaktiList =
+        bhaktiRes.status === "fulfilled" ? bhaktiRes.value || [] : [];
+      const panchangOverride =
+        overrideRes.status === "fulfilled" ? overrideRes.value : null;
 
       const upcomingCount = recentList.filter(
         (b) =>
           b.booking_date >= todayStr &&
           (b.payment_status === "paid" || b.payment_status === "completed")
       ).length;
+
+      const confirmedDonations = (
+        donationRows as Array<{ amount: number | string | null; status?: string | null }>
+      ).filter((d) => isConfirmedDonationStatus(d.status));
 
       setProfile(mergeProfileWithAuthDefaults(profileData, user));
       setRecentBookings(recentList);
@@ -224,12 +272,14 @@ const UserDashboardHome = () => {
         noticeRows.filter((n) => !n.expiry_date || n.expiry_date >= todayStr).slice(0, 3)
       );
       setVolunteerApps(volunteerList);
+      setBhaktiHistory(bhaktiList);
+      setPanchang(getAgraDailyPanchang(new Date(), panchangOverride));
       setStats({
         bookings: bookingsCount,
         upcomingBookings: upcomingCount,
         favorites: favoritesCount,
-        donations: donationRows.length,
-        totalDonated: donationRows.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
+        donations: confirmedDonations.length,
+        totalDonated: confirmedDonations.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
       });
     } finally {
       setLoading(false);
@@ -299,6 +349,9 @@ const UserDashboardHome = () => {
                   Devotee Sanctuary
                 </Badge>
                 <span className="text-xs font-medium text-amber-200/90">हर हर महादेव</span>
+                <Badge className="bg-amber-500/25 text-amber-100 border border-amber-400/30">
+                  🪔 {bhaktiHistory.length} Bhakti Punya
+                </Badge>
               </div>
               <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-white">
                 Namaste, {displayName}
@@ -309,43 +362,41 @@ const UserDashboardHome = () => {
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                <Link to="/dashboard/pujas">
-                  <Button
-                    size="sm"
-                    className="bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md"
-                  >
-                    <BookOpen className="h-4 w-4 mr-1.5" />
-                    Book a Puja
-                  </Button>
-                </Link>
-                <Link to="/dashboard/donate">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs"
-                  >
-                    <Heart className="h-4 w-4 mr-1.5 text-amber-300" />
-                    Offer Donation
-                  </Button>
-                </Link>
+                <Button
+                  size="sm"
+                  onClick={() => setBookingDrawerOpen(true)}
+                  className="min-h-[42px] bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md"
+                >
+                  <BookOpen className="h-4 w-4 mr-1.5" />
+                  Book Puja Here
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setActiveTab("seva")}
+                  className="min-h-[42px] bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs"
+                >
+                  <Heart className="h-4 w-4 mr-1.5 text-amber-300" />
+                  Offer Seva &amp; Receipt
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
+                  onClick={() => setActiveTab("pass")}
+                  className="min-h-[42px] text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
+                >
+                  <QrCode className="h-4 w-4 mr-1.5" />
+                  QR Darshan Pass
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-[42px] text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
                   onClick={() => setEditProfileOpen(true)}
                 >
                   <Pencil className="h-3.5 w-3.5 mr-1.5" />
                   Edit Profile
                 </Button>
-                <Link to="/dashboard/profile">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
-                  >
-                    View My Profile
-                  </Button>
-                </Link>
               </div>
             </div>
           </div>
@@ -450,7 +501,7 @@ const UserDashboardHome = () => {
               <div className="min-w-0">
                 <p className="text-2xl font-heading font-bold text-foreground">{stats.donations}</p>
                 <p className="text-sm font-medium text-foreground/90 truncate">Offerings Made</p>
-                <p className="text-xs text-muted-foreground truncate">Receipts & reviews</p>
+                <p className="text-xs text-muted-foreground truncate">Receipts &amp; reviews</p>
               </div>
             </CardContent>
           </Card>
@@ -467,287 +518,586 @@ const UserDashboardHome = () => {
                   ₹{stats.totalDonated.toLocaleString("en-IN")}
                 </p>
                 <p className="text-sm font-medium text-foreground/90 truncate">Total Contributed</p>
-                <p className="text-xs text-muted-foreground truncate">Temple Seva & Annadan</p>
+                <p className="text-xs text-muted-foreground truncate">Temple Seva &amp; Annadan</p>
               </div>
             </CardContent>
           </Card>
         </Link>
       </section>
 
-      {/* Main Content Two-Column Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Main Rail */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Upcoming & Recent Puja Bookings */}
-          <Card className="rounded-2xl border border-border/70 shadow-sm">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-3">
-              <div>
-                <CardTitle className="font-heading text-lg flex items-center gap-2">
-                  <Calendar className="h-5 w-5 text-primary" />
-                  Recent & Upcoming Pujas
-                </CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Track your scheduled sankalps, payment confirmations & receipts.
-                </p>
-              </div>
-              <Link to="/dashboard/bookings">
-                <Button variant="ghost" size="sm" className="text-primary hover:bg-primary/10 gap-1">
-                  View All <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
-            </CardHeader>
+      {/* Unified Tabs — PRIMARY DEFAULT TAB IS "Aaj Ke Darshan & Abhishek" */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <TabsList className="w-full justify-start overflow-x-auto h-auto p-1.5 bg-card border border-border/70 rounded-2xl flex-nowrap sm:flex-wrap gap-1">
+          <TabsTrigger value="darshan" className="min-h-[42px] px-3.5 rounded-xl text-xs sm:text-sm shrink-0 font-semibold">
+            <Sparkles className="h-3.5 w-3.5 mr-1.5 text-amber-500" /> Aaj Ke Darshan &amp; Abhishek
+          </TabsTrigger>
+          <TabsTrigger value="seva" className="min-h-[42px] px-3.5 rounded-xl text-xs sm:text-sm shrink-0">
+            <Heart className="h-3.5 w-3.5 mr-1.5" /> Offer Temple Seva
+          </TabsTrigger>
+          <TabsTrigger value="pass" className="min-h-[42px] px-3.5 rounded-xl text-xs sm:text-sm shrink-0">
+            <QrCode className="h-3.5 w-3.5 mr-1.5" /> QR Darshan Pass
+          </TabsTrigger>
+          <TabsTrigger value="bhakti" className="min-h-[42px] px-3.5 rounded-xl text-xs sm:text-sm shrink-0">
+            <Sun className="h-3.5 w-3.5 mr-1.5" /> Panchang &amp; My Bhakti History ({bhaktiHistory.length})
+          </TabsTrigger>
+          <TabsTrigger value="yatra" className="min-h-[42px] px-3.5 rounded-xl text-xs sm:text-sm shrink-0">
+            <Navigation className="h-3.5 w-3.5 mr-1.5" /> Agra Yatra Guide
+          </TabsTrigger>
+        </TabsList>
 
-            <CardContent className="space-y-3">
-              {recentBookings.length > 0 ? (
-                recentBookings.map((booking) => {
-                  const statusBadge = getStatusBadgeStyle(booking.payment_status);
-                  return (
-                    <div
-                      key={booking.id}
-                      className="rounded-xl border border-border/70 bg-muted/20 hover:bg-muted/40 transition-colors p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
-                          <Flame className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-heading font-semibold text-sm sm:text-base text-foreground truncate">
-                              {booking.pujas?.name || "Temple Puja Booking"}
-                            </h3>
-                            {booking.pujas?.category && (
-                              <Badge variant="outline" className="text-[10px]">
-                                {booking.pujas.category}
+        {/* DEFAULT VISIBLE TAB: Attractive Online Puja Banner + Panchang & Bookings */}
+        <TabsContent value="darshan" className="space-y-6 mt-0">
+          {/* Attractive Divine Online Puja & Abhishek Banner */}
+          <div className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-gradient-to-r from-[#240b13] via-[#411320] to-[#632512] p-5 sm:p-7 text-white shadow-xl">
+            <div className="pointer-events-none absolute -top-16 right-8 h-48 w-48 rounded-full bg-amber-400/20 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-16 left-12 h-40 w-40 rounded-full bg-orange-500/15 blur-2xl" />
+
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
+                <div className="relative h-20 w-20 sm:h-24 sm:w-24 rounded-2xl overflow-hidden border-2 border-amber-300/60 shadow-lg shrink-0 bg-black/50">
+                  <img
+                    src="/images/sanctum/twin-shivling-shringar.jpg"
+                    alt="Baba Kailash Mahadev Twin Shivlings Online Puja"
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute bottom-1 right-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[10px] text-amber-200 border border-amber-400/40">
+                    🔱 Live
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge className="bg-amber-400/20 text-amber-100 border border-amber-300/35 text-[11px]">
+                      <Sparkles className="h-3 w-3 mr-1 text-amber-300" />
+                      Divya Garbhagriha Experience
+                    </Badge>
+                    <span className="text-xs text-amber-200/90 font-medium">
+                      ॐ नमः शिवाय · Multi-Deity Sanctum
+                    </span>
+                  </div>
+                  <h2 className="font-heading text-xl sm:text-2xl font-bold text-white leading-snug">
+                    Online Puja &amp; Divya Abhishek Karein
+                  </h2>
+                  <p className="text-xs sm:text-sm text-amber-100/85 max-w-2xl leading-relaxed">
+                    Ghar baithe Twin Shivlings, Maa Laxmi, Ganesh Ji aur Hanuman Ji par Jal &amp; Panchamrit Abhishek, Belpatra, Pushp Arpan, rotating Aarti, Ghanti aur Damru Seva arpit karein.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+                <Link to="/dashboard/online-puja" className="w-full sm:w-auto">
+                  <Button
+                    size="lg"
+                    className="w-full sm:w-auto min-h-[46px] rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-600 hover:opacity-95 text-white font-semibold px-6 shadow-lg shadow-amber-500/25 border border-amber-200/40"
+                  >
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    Online Puja Karein
+                    <ArrowRight className="h-4 w-4 ml-2" />
+                  </Button>
+                </Link>
+                <Link to="/dashboard/live-darshan" className="w-full sm:w-auto">
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full sm:w-auto min-h-[46px] rounded-2xl border-white/25 bg-white/10 hover:bg-white/20 text-white"
+                  >
+                    <Radio className="h-4 w-4 mr-1.5 text-rose-300" />
+                    Live Darshan
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Dynamic Agra Panchang & Bookings/Seva Row */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <div className="xl:col-span-12 space-y-6">
+              {/* Dynamic Today's Agra Panchang Card */}
+              <Card className="rounded-2xl border border-gold/30 shadow-sm">
+                <CardHeader className="pb-3 border-b border-border/60 flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="font-heading text-base sm:text-lg flex items-center gap-2">
+                      <Sun className="h-5 w-5 text-amber-500" />
+                      Aaj Ka Agra Panchang · {panchang.dateLabel}
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Vikram Samvat {panchang.vikramSamvat} · {panchang.hinduMaas} Maas · Sikandra, Agra
+                    </p>
+                  </div>
+                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[11px]">
+                    Dynamic IST
+                  </Badge>
+                </CardHeader>
+                <CardContent className="p-4 space-y-3">
+                  {panchang.adminFestivalNote && (
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+                      <span>🪔 {panchang.adminFestivalNote}</span>
+                      {panchang.adminSpecialMuhurat && (
+                        <span className="text-[11px] font-normal">{panchang.adminSpecialMuhurat}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                    <div className="rounded-xl bg-muted/40 p-2.5">
+                      <p className="text-[10px] text-muted-foreground">Tithi / Paksha</p>
+                      <p className="font-semibold text-foreground">{panchang.tithi}</p>
+                    </div>
+                    <div className="rounded-xl bg-muted/40 p-2.5">
+                      <p className="text-[10px] text-muted-foreground">Nakshatra / Yoga</p>
+                      <p className="font-semibold text-foreground">{panchang.nakshatra} · {panchang.yoga}</p>
+                    </div>
+                    <div className="rounded-xl bg-muted/40 p-2.5">
+                      <p className="text-[10px] text-muted-foreground">Agra Sunrise / Sunset</p>
+                      <p className="font-semibold text-foreground">{panchang.sunrise} / {panchang.sunset}</p>
+                    </div>
+                    <div className="rounded-xl bg-muted/40 p-2.5">
+                      <p className="text-[10px] text-muted-foreground">Rahu Kaal</p>
+                      <p className="font-semibold text-rose-600 dark:text-rose-400">{panchang.rahuKaal}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Recent & Upcoming Puja Bookings with 3-Step Tracker */}
+              <Card className="rounded-2xl border border-border/70 shadow-sm">
+                <CardHeader className="pb-3 flex flex-row items-center justify-between gap-3">
+                  <div>
+                    <CardTitle className="font-heading text-lg flex items-center gap-2">
+                      <Calendar className="h-5 w-5 text-primary" />
+                      Recent &amp; Upcoming Pujas
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Track your scheduled sankalps, payment confirmations &amp; receipts.
+                    </p>
+                  </div>
+                  <Link to="/dashboard/bookings">
+                    <Button variant="ghost" size="sm" className="text-primary hover:bg-primary/10 gap-1">
+                      View All <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
+                </CardHeader>
+
+                <CardContent className="space-y-3">
+                  {recentBookings.length > 0 ? (
+                    recentBookings.map((booking) => {
+                      const statusBadge = getStatusBadgeStyle(booking.payment_status);
+                      const isPaid = booking.payment_status === "paid" || booking.payment_status === "completed";
+                      const isAssigned =
+                        Boolean(booking.assigned_priest_id) ||
+                        booking.booking_status === "in_progress" ||
+                        booking.booking_status === "completed";
+                      const isDone = booking.booking_status === "completed";
+
+                      return (
+                        <div
+                          key={booking.id}
+                          className="rounded-xl border border-border/70 bg-muted/20 hover:bg-muted/40 transition-colors p-4 space-y-3"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                                <Flame className="h-5 w-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="font-heading font-semibold text-sm sm:text-base text-foreground truncate">
+                                    {booking.pujas?.name || "Temple Puja Booking"}
+                                  </h3>
+                                  {booking.pujas?.category && (
+                                    <Badge variant="outline" className="text-[10px]">
+                                      {booking.pujas.category}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                  <span>{formatBookingDate(booking.booking_date)}</span>
+                                  {booking.booking_time && (
+                                    <span>· {formatSlotTime(booking.booking_time)}</span>
+                                  )}
+                                  <span className="font-medium text-foreground">
+                                    · ₹{Number(booking.amount || 0).toLocaleString("en-IN")}
+                                  </span>
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 sm:shrink-0">
+                              <Badge variant="outline" className={statusBadge.className}>
+                                {statusBadge.label}
                               </Badge>
-                            )}
+                              <Link to="/dashboard/bookings">
+                                <Button variant="outline" size="sm" className="h-9 text-xs">
+                                  Manage
+                                </Button>
+                              </Link>
+                            </div>
                           </div>
-                          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span>{formatBookingDate(booking.booking_date)}</span>
-                            {booking.booking_time && (
-                              <span>· {formatSlotTime(booking.booking_time)}</span>
-                            )}
-                            <span className="font-medium text-foreground">
-                              · ₹{Number(booking.amount || 0).toLocaleString("en-IN")}
+
+                          <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                            <div className={`rounded-md px-2 py-1 text-center font-medium ${isPaid ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-background text-muted-foreground"}`}>
+                              1. Confirmed
+                            </div>
+                            <div className={`rounded-md px-2 py-1 text-center font-medium ${isAssigned ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-background text-muted-foreground"}`}>
+                              2. Pandit Assigned
+                            </div>
+                            <div className={`rounded-md px-2 py-1 text-center font-medium ${isDone ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-background text-muted-foreground"}`}>
+                              3. Sankalp Done
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-border p-8 text-center bg-muted/25">
+                      <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-3">
+                        <Calendar className="h-6 w-6" />
+                      </div>
+                      <h3 className="font-heading text-base font-semibold text-foreground mb-1">
+                        No Puja Bookings Yet
+                      </h3>
+                      <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
+                        Reserve a Rudrabhishek, Laghu Rudra, or special Vedic ritual slot with Baba Kailash Mahadev.
+                      </p>
+                      <Button
+                        onClick={() => setBookingDrawerOpen(true)}
+                        className="bg-gradient-saffron hover:opacity-90 text-primary-foreground"
+                      >
+                        Explore Sacred Pujas <ArrowRight className="ml-2 h-4 w-4" />
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          {/* Lower Workspace Two-Column Rail: Services & Profile / Seva ID / Notices */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-6">
+              <Card className="rounded-2xl border border-border/70 shadow-sm">
+                <CardHeader className="pb-3">
+                  <CardTitle className="font-heading text-lg">Explore Temple Seva &amp; Services</CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Quick access to spiritual offerings, live sanctum seva, temple tours, and announcements.
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {QUICK_SERVICES.map((service) => (
+                      <Link key={service.to} to={service.to} className="group">
+                        <div className="h-full rounded-xl border border-border/70 bg-background hover:border-primary/40 hover:bg-primary/[0.03] p-4 transition-all flex flex-col justify-between gap-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${service.accent}`}>
+                              <service.icon className="h-5 w-5" />
+                            </div>
+                            <ArrowRight className="h-4 w-4 text-muted-foreground/60 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                          </div>
+                          <div>
+                            <p className="font-heading font-semibold text-sm text-foreground">{service.title}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">{service.subtitle}</p>
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="lg:col-span-5 space-y-6">
+              {user && (
+                <ProfileCompletionCard
+                  userId={user.id}
+                  profile={profile}
+                  fallbackSocials={user.user_metadata?.official_socials_followed}
+                  onEditProfileClick={() => setEditProfileOpen(true)}
+                  onUpdated={(nextSocials) =>
+                    setProfile((curr) =>
+                      curr ? { ...curr, official_socials_followed: nextSocials } : curr
+                    )
+                  }
+                />
+              )}
+
+              {/* Volunteer Seva & ID Card Status */}
+              <Card className="rounded-2xl border border-border/70 shadow-sm overflow-hidden">
+                <CardHeader className="pb-3 bg-gradient-to-r from-primary/10 via-amber-500/5 to-transparent">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="font-heading text-base flex items-center gap-2">
+                      <ShieldCheck className="h-5 w-5 text-primary" />
+                      Volunteer Seva &amp; Digital ID
+                    </CardTitle>
+                    {activeVolunteerCard ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        Active ID
+                      </Badge>
+                    ) : latestVolunteerApp ? (
+                      <Badge variant="outline" className="capitalize">
+                        {latestVolunteerApp.status}
+                      </Badge>
+                    ) : null}
+                  </div>
+                </CardHeader>
+                <CardContent className="p-5 space-y-3">
+                  {activeVolunteerCard ? (
+                    <>
+                      <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Verified Temple Volunteer
+                        </div>
+                        <p className="font-mono text-sm font-bold text-foreground">
+                          {activeVolunteerCard.card_number}
+                        </p>
+                        {activeVolunteerCard.assigned_seva_role && (
+                          <p className="text-xs text-muted-foreground">
+                            Seva Role: {activeVolunteerCard.assigned_seva_role}
+                          </p>
+                        )}
+                      </div>
+                      <Link to="/dashboard/services/volunteer-registration" className="block">
+                        <Button variant="outline" size="sm" className="w-full">
+                          View &amp; Download Seva ID Card
+                          <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+                        </Button>
+                      </Link>
+                    </>
+                  ) : latestVolunteerApp ? (
+                    <>
+                      <p className="text-sm text-muted-foreground">
+                        Your Volunteer Seva application is currently{" "}
+                        <span className="font-medium text-foreground capitalize">
+                          {latestVolunteerApp.status}
+                        </span>
+                        . Once approved by Temple Admin, your downloadable Digital Seva ID card will appear here.
+                      </p>
+                      <Link to="/dashboard/services/volunteer-registration" className="block">
+                        <Button variant="outline" size="sm" className="w-full">
+                          Check Seva Application
+                          <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+                        </Button>
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm text-muted-foreground">
+                        Join temple festival management or crowd seva and receive an official verifiable Temple Volunteer ID Card.
+                      </p>
+                      <Link to="/dashboard/services/volunteer-registration" className="block">
+                        <Button variant="outline" size="sm" className="w-full border-primary/30 text-primary hover:bg-primary/5">
+                          <HandHeart className="h-4 w-4 mr-1.5" />
+                          Apply for Volunteer Seva
+                        </Button>
+                      </Link>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Latest Temple Notices */}
+              <Card className="rounded-2xl border border-border/70 shadow-sm">
+                <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+                  <CardTitle className="font-heading text-base flex items-center gap-2">
+                    <Megaphone className="h-5 w-5 text-primary" />
+                    Temple Notice Board
+                  </CardTitle>
+                  <Link
+                    to="/dashboard/notice-board"
+                    className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    All Notices <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {notices.length > 0 ? (
+                    notices.map((notice) => (
+                      <Link key={notice.id} to="/dashboard/notice-board" className="block group">
+                        <div className="rounded-xl border border-border/60 bg-muted/20 group-hover:border-primary/30 p-3.5 transition-colors space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-sm text-foreground group-hover:text-primary transition-colors line-clamp-1">
+                              {notice.title}
                             </span>
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] capitalize shrink-0 ${
+                                notice.priority === "urgent"
+                                  ? "border-rose-500/40 text-rose-600 dark:text-rose-400"
+                                  : notice.priority === "important"
+                                    ? "border-amber-500/40 text-amber-600 dark:text-amber-400"
+                                    : "border-border text-muted-foreground"
+                              }`}
+                            >
+                              {notice.priority || "Notice"}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground line-clamp-2">
+                            {notice.description}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground/80">
+                            {formatBookingDate(notice.publish_date)}
+                          </p>
+                        </div>
+                      </Link>
+                    ))
+                  ) : (
+                    <div className="text-center py-6 rounded-xl border border-dashed border-border bg-muted/20">
+                      <p className="text-sm text-muted-foreground">No active announcements right now.</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="seva" className="space-y-6 mt-0">
+          <InDashboardSevaDonation defaultName={displayName} onSuccess={() => void fetchData()} />
+        </TabsContent>
+
+        <TabsContent value="pass" className="space-y-6 mt-0">
+          {user && (
+            <FestivalDarshanPassCard
+              userId={user.id}
+              defaultName={displayName}
+              defaultPhone={profile?.phone}
+              onBookPujaClick={() => setBookingDrawerOpen(true)}
+            />
+          )}
+        </TabsContent>
+
+        <TabsContent value="bhakti" className="space-y-6 mt-0">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <Card className="lg:col-span-6 rounded-2xl border border-gold/30 shadow-sm">
+              <CardHeader className="pb-3 border-b border-border/60">
+                <CardTitle className="font-heading text-lg flex items-center gap-2">
+                  <Sun className="h-5 w-5 text-amber-500" />
+                  Dynamic Agra Panchang · {panchang.dateLabel}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-5 space-y-4">
+                {panchang.adminFestivalNote && (
+                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                    🪔 {panchang.adminFestivalNote}
+                    {panchang.adminSpecialMuhurat ? ` — ${panchang.adminSpecialMuhurat}` : ""}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-[11px] text-muted-foreground">Samvat &amp; Maas</p>
+                    <p className="font-semibold text-foreground">VS {panchang.vikramSamvat} · {panchang.hinduMaas}</p>
+                  </div>
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-[11px] text-muted-foreground">Vaar &amp; Tithi</p>
+                    <p className="font-semibold text-foreground">{panchang.tithi}</p>
+                  </div>
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-[11px] text-muted-foreground">Nakshatra &amp; Yoga</p>
+                    <p className="font-semibold text-foreground">{panchang.nakshatra} · {panchang.yoga}</p>
+                  </div>
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-[11px] text-muted-foreground">Brahma &amp; Abhijit Muhurat</p>
+                    <p className="font-semibold text-primary text-xs">{panchang.brahmaMuhurta} | {panchang.abhijitMuhurat}</p>
+                  </div>
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-[11px] text-muted-foreground">Sunrise / Sunset (Agra)</p>
+                    <p className="font-semibold text-foreground">{panchang.sunrise} / {panchang.sunset}</p>
+                  </div>
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-[11px] text-muted-foreground">Rahu Kaal &amp; Pradosh</p>
+                    <p className="font-semibold text-rose-600 dark:text-rose-400 text-xs">{panchang.rahuKaal} | Pradosh: {panchang.pradoshKaal}</p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-gold/30 bg-amber-500/10 p-3.5 flex items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="font-heading font-semibold text-sm flex items-center gap-1.5">
+                      <BellRing className="h-4 w-4 text-primary" />
+                      Mangla &amp; Sandhya Aarti Alerts
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      1-click reminder before daily aarti broadcast begins.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={aartiAlertsEnabled}
+                    onCheckedChange={async (checked) => {
+                      const next = await toggleAartiReminderPreference(checked);
+                      setAartiAlertsEnabled(next);
+                      toast.success(next ? "Aarti reminders enabled!" : "Aarti reminders paused.");
+                    }}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-6 rounded-2xl border border-border/70 shadow-sm">
+              <CardHeader className="pb-3 border-b border-border/60 flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="font-heading text-lg flex items-center gap-2">
+                    <Flame className="h-5 w-5 text-primary" />
+                    My Bhakti History
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Saved Twin-Shivling Abhishek, Belpatra, Pushp, Aarti &amp; Deepdan offerings.
+                  </p>
+                </div>
+                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
+                  🪔 {bhaktiHistory.length} Punya
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-5 space-y-2.5 max-h-[380px] overflow-y-auto">
+                {bhaktiHistory.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border p-6 text-center space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      Perform Jal Abhishek, Belpatra Arpan, or Aarti in the first tab to build your Bhakti History!
+                    </p>
+                    <Button
+                      size="sm"
+                      onClick={() => setActiveTab("darshan")}
+                      className="bg-gradient-saffron text-primary-foreground"
+                    >
+                      Open Aaj Ke Darshan &amp; Abhishek
+                    </Button>
+                  </div>
+                ) : (
+                  bhaktiHistory.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-border/60 bg-muted/25 p-3 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-lg shrink-0">{SEVA_LABELS[item.seva_type]?.icon || "🙏"}</span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground truncate">
+                            {SEVA_LABELS[item.seva_type]?.title || item.seva_type}
+                          </p>
+                          <p className="text-muted-foreground">
+                            {formatBookingDate(item.created_at)}
                           </p>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-2 sm:shrink-0">
-                        <Badge variant="outline" className={statusBadge.className}>
-                          {statusBadge.label}
-                        </Badge>
-                        <Link to="/dashboard/bookings">
-                          <Button variant="outline" size="sm" className="h-8 text-xs">
-                            Manage
-                          </Button>
-                        </Link>
-                      </div>
+                      <Badge variant="outline" className="text-[10px] shrink-0">
+                        Completed
+                      </Badge>
                     </div>
-                  );
-                })
-              ) : (
-                <div className="rounded-2xl border border-dashed border-border p-8 text-center bg-muted/25">
-                  <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-3">
-                    <Calendar className="h-6 w-6" />
-                  </div>
-                  <h3 className="font-heading text-base font-semibold text-foreground mb-1">
-                    No Puja Bookings Yet
-                  </h3>
-                  <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
-                    Reserve a Rudrabhishek, Laghu Rudra, or special Vedic ritual slot with Baba Kailash Mahadev.
-                  </p>
-                  <Link to="/dashboard/pujas">
-                    <Button className="bg-gradient-saffron hover:opacity-90 text-primary-foreground">
-                      Explore Sacred Pujas <ArrowRight className="ml-2 h-4 w-4" />
-                    </Button>
-                  </Link>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
 
-          {/* Temple Services & Quick Actions Grid */}
-          <Card className="rounded-2xl border border-border/70 shadow-sm">
-            <CardHeader className="pb-3">
-              <CardTitle className="font-heading text-lg">Explore Temple Seva & Services</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Quick access to spiritual offerings, prasad delivery, temple tours, and announcements.
-              </p>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {QUICK_SERVICES.map((service) => (
-                  <Link key={service.to} to={service.to} className="group">
-                    <div className="h-full rounded-xl border border-border/70 bg-background hover:border-primary/40 hover:bg-primary/[0.03] p-4 transition-all flex flex-col justify-between gap-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${service.accent}`}
-                        >
-                          <service.icon className="h-5 w-5" />
-                        </div>
-                        <ArrowRight className="h-4 w-4 text-muted-foreground/60 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
-                      </div>
-                      <div>
-                        <p className="font-heading font-semibold text-sm text-foreground">
-                          {service.title}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{service.subtitle}</p>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <TabsContent value="yatra" className="space-y-6 mt-0">
+          <AgraYatraGuideCard />
+        </TabsContent>
+      </Tabs>
 
-        {/* Right Side Rail */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Persistent Profile Completion & Official Social Follow Nudge */}
-          {user && (
-            <ProfileCompletionCard
-              userId={user.id}
-              profile={profile}
-              fallbackSocials={user.user_metadata?.official_socials_followed}
-              onEditProfileClick={() => setEditProfileOpen(true)}
-              onUpdated={(nextSocials) =>
-                setProfile((curr) =>
-                  curr ? { ...curr, official_socials_followed: nextSocials } : curr
-                )
-              }
-            />
-          )}
-
-          {/* Volunteer Seva & ID Card Status */}
-          <Card className="rounded-2xl border border-border/70 shadow-sm overflow-hidden">
-            <CardHeader className="pb-3 bg-gradient-to-r from-primary/10 via-amber-500/5 to-transparent">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="font-heading text-base flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-primary" />
-                  Volunteer Seva & Digital ID
-                </CardTitle>
-                {activeVolunteerCard ? (
-                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                    Active ID
-                  </Badge>
-                ) : latestVolunteerApp ? (
-                  <Badge variant="outline" className="capitalize">
-                    {latestVolunteerApp.status}
-                  </Badge>
-                ) : null}
-              </div>
-            </CardHeader>
-            <CardContent className="p-5 space-y-3">
-              {activeVolunteerCard ? (
-                <>
-                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-1">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      Verified Temple Volunteer
-                    </div>
-                    <p className="font-mono text-sm font-bold text-foreground">
-                      {activeVolunteerCard.card_number}
-                    </p>
-                    {activeVolunteerCard.assigned_seva_role && (
-                      <p className="text-xs text-muted-foreground">
-                        Seva Role: {activeVolunteerCard.assigned_seva_role}
-                      </p>
-                    )}
-                  </div>
-                  <Link to="/dashboard/services/volunteer-registration" className="block">
-                    <Button variant="outline" size="sm" className="w-full">
-                      View & Download Seva ID Card
-                      <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-                    </Button>
-                  </Link>
-                </>
-              ) : latestVolunteerApp ? (
-                <>
-                  <p className="text-sm text-muted-foreground">
-                    Your Volunteer Seva application is currently{" "}
-                    <span className="font-medium text-foreground capitalize">
-                      {latestVolunteerApp.status}
-                    </span>
-                    . Once approved by Temple Admin, your downloadable Digital Seva ID card will appear here.
-                  </p>
-                  <Link to="/dashboard/services/volunteer-registration" className="block">
-                    <Button variant="outline" size="sm" className="w-full">
-                      Check Seva Application
-                      <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-                    </Button>
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm text-muted-foreground">
-                    Join temple festival management, prasad distribution, or crowd seva and receive an official verifiable Temple Volunteer ID Card.
-                  </p>
-                  <Link to="/dashboard/services/volunteer-registration" className="block">
-                    <Button variant="outline" size="sm" className="w-full border-primary/30 text-primary hover:bg-primary/5">
-                      <HandHeart className="h-4 w-4 mr-1.5" />
-                      Apply for Volunteer Seva
-                    </Button>
-                  </Link>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Latest Temple Notices */}
-          <Card className="rounded-2xl border border-border/70 shadow-sm">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
-              <CardTitle className="font-heading text-base flex items-center gap-2">
-                <Megaphone className="h-5 w-5 text-primary" />
-                Temple Notice Board
-              </CardTitle>
-              <Link
-                to="/dashboard/notice-board"
-                className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
-              >
-                All Notices <ArrowRight className="h-3 w-3" />
-              </Link>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {notices.length > 0 ? (
-                notices.map((notice) => (
-                  <Link key={notice.id} to="/dashboard/notice-board" className="block group">
-                    <div className="rounded-xl border border-border/60 bg-muted/20 group-hover:border-primary/30 p-3.5 transition-colors space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-sm text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                          {notice.title}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] capitalize shrink-0 ${
-                            notice.priority === "urgent"
-                              ? "border-rose-500/40 text-rose-600 dark:text-rose-400"
-                              : notice.priority === "important"
-                                ? "border-amber-500/40 text-amber-600 dark:text-amber-400"
-                                : "border-border text-muted-foreground"
-                          }`}
-                        >
-                          {notice.priority || "Notice"}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground line-clamp-2">
-                        {notice.description}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground/80">
-                        {formatBookingDate(notice.publish_date)}
-                      </p>
-                    </div>
-                  </Link>
-                ))
-              ) : (
-                <div className="text-center py-6 rounded-xl border border-dashed border-border bg-muted/20">
-                  <p className="text-sm text-muted-foreground">No active announcements right now.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      <InDashboardBookingDrawer
+        open={bookingDrawerOpen}
+        onOpenChange={setBookingDrawerOpen}
+      />
 
       {user && (
         <EditProfileDialog

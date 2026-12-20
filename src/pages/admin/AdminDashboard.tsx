@@ -12,6 +12,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, LineChart, Line, Legend
 } from "recharts";
+import AdminYatraAndPanchangManager from "@/components/admin/AdminYatraAndPanchangManager";
+import AdminSanctumManager from "@/components/admin/AdminSanctumManager";
 
 interface DashboardStats {
   totalPujas: number;
@@ -328,6 +330,12 @@ const AdminDashboard = () => {
           </ResponsiveContainer>
         </CardContent>
       </Card>
+
+      {/* Dynamic Sanctum Multi-Deity Daily Photos & Audio CMS */}
+      <AdminSanctumManager />
+
+      {/* Dynamic Agra Yatra Guide & Panchang Festival Override CMS */}
+      <AdminYatraAndPanchangManager />
     </div>
   );
 };

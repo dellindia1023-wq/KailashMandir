@@ -44,6 +44,7 @@ import {
   upsertDevoteeProfile,
   type DevoteeProfile,
 } from "@/lib/devoteeProfile";
+import { NAKSHATRA_OPTIONS } from "@/lib/panchang";
 
 const profileSchema = z.object({
   full_name: z.string().trim().min(2, "Full name must be at least 2 characters"),
@@ -58,6 +59,9 @@ const profileSchema = z.object({
   date_of_birth: z.string().optional(),
   gotra: z.string().trim().optional(),
   rashi: z.string().optional(),
+  nakshatra: z.string().optional(),
+  family_members: z.string().trim().optional(),
+  sankalp_wish: z.string().trim().optional(),
   city: z.string().trim().optional(),
   state: z.string().optional(),
   pincode: z
@@ -113,6 +117,9 @@ export const EditProfileDialog = ({
       date_of_birth: mergedInitial.date_of_birth || "",
       gotra: mergedInitial.gotra || "",
       rashi: mergedInitial.rashi || "",
+      nakshatra: mergedInitial.nakshatra || "",
+      family_members: mergedInitial.family_members || "",
+      sankalp_wish: mergedInitial.sankalp_wish || "",
       city: mergedInitial.city || "",
       state: mergedInitial.state || "",
       pincode: mergedInitial.pincode || "",
@@ -136,6 +143,9 @@ export const EditProfileDialog = ({
       date_of_birth: merged.date_of_birth || "",
       gotra: merged.gotra || "",
       rashi: merged.rashi || "",
+      nakshatra: merged.nakshatra || "",
+      family_members: merged.family_members || "",
+      sankalp_wish: merged.sankalp_wish || "",
       city: merged.city || "",
       state: merged.state || "",
       pincode: merged.pincode || "",
@@ -206,6 +216,9 @@ export const EditProfileDialog = ({
           date_of_birth: data.date_of_birth || null,
           gotra: data.gotra || null,
           rashi: data.rashi || null,
+          nakshatra: data.nakshatra || null,
+          family_members: data.family_members || null,
+          sankalp_wish: data.sankalp_wish || null,
           city: data.city || null,
           state: data.state || null,
           pincode: data.pincode || null,
@@ -466,6 +479,62 @@ export const EditProfileDialog = ({
                             ))}
                           </SelectContent>
                         </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="nakshatra"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Nakshatra (Optional)</FormLabel>
+                        <Select
+                          value={field.value || ""}
+                          onValueChange={field.onChange}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select Nakshatra" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {NAKSHATRA_OPTIONS.map((nak) => (
+                              <SelectItem key={nak} value={nak}>
+                                {nak}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="family_members"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Family Members (for Sankalp)</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Father, Mother, Spouse, Children" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="sankalp_wish"
+                    render={({ field }) => (
+                      <FormItem className="sm:col-span-2">
+                        <FormLabel>Default Sankalp Wish / Prayer (Optional)</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Family health, peace & prosperity" {...field} />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}

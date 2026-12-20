@@ -61,8 +61,8 @@ export default function PWAInstallBanner() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-4 inset-x-4 z-50 p-2 sm:p-0">
-      <div className="bg-white/95 border border-slate-200 shadow-2xl backdrop-blur-xl rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4 max-w-4xl mx-auto">
+    <div className="fixed bottom-20 md:bottom-4 inset-x-4 z-40 p-1 sm:p-0">
+      <div className="bg-background/95 border border-border shadow-2xl backdrop-blur-xl rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4 max-w-4xl mx-auto">
         <TempleLogo sizeClass="w-14 h-14" />
 
         <div className="flex-1 min-w-0">

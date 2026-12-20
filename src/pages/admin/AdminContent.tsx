@@ -1,4 +1,5 @@
 import { AdminContentManagement } from "@/components/admin/AdminContentManagement";
+import AdminSanctumManager from "@/components/admin/AdminSanctumManager";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Edit3 } from "lucide-react";
 
@@ -24,6 +25,8 @@ export default function AdminContent() {
           <AdminContentManagement />
         </CardContent>
       </Card>
+
+      <AdminSanctumManager />
     </div>
   );
 }

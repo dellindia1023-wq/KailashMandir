@@ -248,7 +248,7 @@ const SEOHead = ({
         alternateName: [...SITE_ALTERNATE_NAMES],
         url: BASE_URL,
         description:
-          "kailash mandir · kailash mahadev mandir agra · kailash mahadev temple — Shiva temple in Sikandra, Agra.",
+          "Shri Kailash Mahadev Temple is a historic Hindu Shiva temple on the banks of the Yamuna River in Sikandra, Agra, famous for its sacred Twin Shivlings.",
         sameAs: [...SAME_AS],
         address: postalAddress,
         geo: {

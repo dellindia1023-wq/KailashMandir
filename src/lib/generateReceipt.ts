@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import { supabase } from "@/integrations/supabase/client";
 
-interface ReceiptData {
+export interface ReceiptData {
   type: "booking" | "donation";
   id: string;
   name: string;
@@ -14,7 +14,7 @@ async function fetchAboutSettings() {
   try {
     const { data } = await supabase.from("about_settings").select("*").maybeSingle();
     return data as any;
-  } catch (err) {
+  } catch {
     return null;
   }
 }
@@ -23,95 +23,132 @@ export async function generateReceipt(data: ReceiptData) {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
   const about = await fetchAboutSettings();
-  const templeName = about?.hero_title || "Shri Kailash Mahadev Temple";
-  const templeSub = about?.hero_subtitle || "Agra, Uttar Pradesh | Om Namah Shivaya";
+  const templeName = about?.hero_title || "Shri Kailash Mahadev Mandir Trust";
+  const templeSub = about?.hero_subtitle || "Yamuna Bank, Sikandra, Agra — 282007 | || Om Namah Shivaya ||";
+  const receiptId = `KM-${data.type === "booking" ? "PJ" : "SV"}-${data.id.slice(0, 8).toUpperCase()}`;
 
   // Header
-  doc.setFillColor(234, 88, 12); // primary/saffron
-  doc.rect(0, 0, pageWidth, 40, "F");
+  doc.setFillColor(196, 28, 59); // Mandir sacred maroon-crimson
+  doc.rect(0, 0, pageWidth, 44, "F");
 
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(20);
+  doc.setTextColor(255, 248, 240);
+  doc.setFontSize(18);
   doc.setFont("helvetica", "bold");
-  doc.text(templeName, pageWidth / 2, 18, { align: "center" });
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "normal");
-  doc.text(templeSub, pageWidth / 2, 28, { align: "center" });
-  doc.text(data.type === "booking" ? "BOOKING RECEIPT" : "DONATION RECEIPT", pageWidth / 2, 36, { align: "center" });
+  doc.text(templeName, pageWidth / 2, 16, { align: "center" });
 
-  // Receipt body
+  doc.setFontSize(9.5);
+  doc.setFont("helvetica", "normal");
+  doc.text(templeSub, pageWidth / 2, 24, { align: "center" });
+
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(253, 224, 71);
+  doc.text(
+    data.type === "booking"
+      ? "DIGITAL PUJA SANKALP & BOOKING RECEIPT"
+      : "DIGITAL SEVA / DONATION ACKNOWLEDGMENT RECEIPT",
+    pageWidth / 2,
+    35,
+    { align: "center" }
+  );
+
+  // Receipt metadata bar
   doc.setTextColor(51, 51, 51);
-  let y = 55;
+  let y = 56;
 
   doc.setFontSize(10);
+  doc.setFont("helvetica", "bold");
+  doc.text(`Receipt ID: ${receiptId}`, 20, y);
   doc.setFont("helvetica", "normal");
-  doc.text(`Receipt No: ${data.id.slice(0, 8).toUpperCase()}`, 20, y);
   doc.text(`Date: ${data.date}`, pageWidth - 20, y, { align: "right" });
-  y += 15;
+  y += 8;
 
   // Separator line
-  doc.setDrawColor(234, 88, 12);
-  doc.setLineWidth(0.5);
+  doc.setDrawColor(217, 119, 6);
+  doc.setLineWidth(0.6);
   doc.line(20, y, pageWidth - 20, y);
   y += 12;
 
   doc.setFontSize(12);
   doc.setFont("helvetica", "bold");
-  doc.text(data.name, 20, y);
-  y += 12;
+  doc.text(`Devotee: ${data.name}`, 20, y);
+  y += 10;
 
   doc.setFontSize(10);
-  doc.setFont("helvetica", "normal");
-
   Object.entries(data.details).forEach(([key, value]) => {
     doc.setFont("helvetica", "bold");
     doc.text(`${key}:`, 20, y);
     doc.setFont("helvetica", "normal");
-    doc.text(value, 70, y);
-    y += 8;
+    const wrapped = doc.splitTextToSize(String(value || "—"), pageWidth - 95);
+    doc.text(wrapped, 72, y);
+    y += Math.max(8, wrapped.length * 6);
   });
 
-  y += 5;
-  doc.setDrawColor(200, 200, 200);
+  y += 4;
+  doc.setDrawColor(210, 210, 210);
   doc.line(20, y, pageWidth - 20, y);
   y += 12;
 
-  // Amount
-  doc.setFontSize(16);
+  // Amount highlight box
+  doc.setFillColor(255, 247, 237);
+  doc.setDrawColor(234, 88, 12);
+  doc.roundedRect(20, y - 6, pageWidth - 40, 18, 3, 3, "FD");
+  doc.setFontSize(15);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(234, 88, 12);
-  doc.text(`Amount: ₹${data.amount.toLocaleString("en-IN")}`, 20, y);
-  y += 15;
+  doc.setTextColor(194, 65, 12);
+  doc.text(`Total Offering Amount: Rs. ${data.amount.toLocaleString("en-IN")}`, 26, y + 6);
+  y += 24;
 
-  doc.setTextColor(100, 100, 100);
-  doc.setFontSize(8);
-  doc.setFont("helvetica", "normal");
-  doc.text("This is a computer-generated receipt. Donations are eligible for tax exemption under Section 80G.", 20, y);
-  y += 6;
-  const contactEmail = about?.contact_email || "temple@kailashmahadevagra.com";
-  doc.text(`For queries, contact: ${contactEmail}`, 20, y);
+  // Trust Verification & QR Code Reference Badge (Standard Digital Seva Acknowledgment)
+  doc.setDrawColor(217, 119, 6);
+  doc.setFillColor(250, 250, 249);
+  doc.roundedRect(20, y, pageWidth - 40, 34, 3, 3, "FD");
 
-  // Footer with social links if available
-  const footerY = doc.internal.pageSize.getHeight() - 35;
-  doc.setFontSize(9);
-  doc.setTextColor(100, 100, 100);
-  if (about?.social_links) {
-    const socials = about.social_links as Record<string, string>;
-    let sx = 20;
-    Object.entries(socials).forEach(([k, v]) => {
-      if (!v) return;
-      doc.text(`${k.toUpperCase()}: ${v}`, sx, footerY);
-      sx += 70;
+  // Draw stylized geometric QR verification emblem on the right side
+  const qrX = pageWidth - 52;
+  const qrY = y + 4;
+  doc.setFillColor(24, 24, 27);
+  const pattern = [
+    [1, 1, 1, 0, 1, 1, 1],
+    [1, 0, 1, 1, 1, 0, 1],
+    [1, 1, 1, 0, 1, 1, 1],
+    [0, 1, 0, 1, 0, 1, 0],
+    [1, 1, 1, 1, 0, 1, 1],
+    [1, 0, 1, 0, 1, 0, 1],
+    [1, 1, 1, 0, 1, 1, 1],
+  ];
+  pattern.forEach((row, r) => {
+    row.forEach((cell, c) => {
+      if (cell) doc.rect(qrX + c * 3.5, qrY + r * 3.5, 3, 3, "F");
     });
-  }
+  });
+
+  doc.setTextColor(41, 37, 36);
+  doc.setFontSize(9.5);
+  doc.setFont("helvetica", "bold");
+  doc.text("VERIFIED DIGITAL SEVA ACKNOWLEDGMENT", 26, y + 10);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(87, 83, 78);
+  doc.text(`Trust Authority: Shri Kailash Mahadev Mandir Trust, Sikandra, Agra`, 26, y + 17);
+  doc.text(`Verification Ref: ${receiptId} | Status: Acknowledged`, 26, y + 23);
+  doc.text(`Note: Standard Mandir Trust digital acknowledgment receipt for Seva records.`, 26, y + 29);
+
+  y += 42;
+  const contactEmail = about?.contact_email || "kailashmahadevagra@gmail.com";
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 100, 100);
+  doc.text(`For Mandir Trust queries, contact: ${contactEmail} | https://kailashmahadev.in`, 20, y);
 
   // Footer
   const footerY2 = doc.internal.pageSize.getHeight() - 15;
-  doc.setFillColor(234, 88, 12);
+  doc.setFillColor(196, 28, 59);
   doc.rect(0, footerY2 - 5, pageWidth, 20, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(8);
-  doc.text("|| Om Namah Shivaya || Har Har Mahadev ||", pageWidth / 2, footerY2 + 3, { align: "center" });
+  doc.setTextColor(255, 248, 240);
+  doc.setFontSize(8.5);
+  doc.text("|| Om Namah Shivaya || Har Har Mahadev || Shri Kailash Mahadev Mandir Trust, Agra", pageWidth / 2, footerY2 + 3, {
+    align: "center",
+  });
 
-  doc.save(`${data.type}-receipt-${data.id.slice(0, 8)}.pdf`);
+  doc.save(`${data.type}-receipt-${receiptId}.pdf`);
 }

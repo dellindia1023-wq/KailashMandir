@@ -18,6 +18,9 @@ export interface DevoteeProfile {
   pincode?: string | null;
   address?: string | null;
   rashi?: string | null;
+  nakshatra?: string | null;
+  family_members?: string | null;
+  sankalp_wish?: string | null;
   whatsapp_opt_in?: boolean | null;
   // Priest / Acharya fields
   specialization?: string | null;
@@ -41,6 +44,9 @@ export interface UpsertDevoteeProfileInput {
   pincode?: string | null;
   address?: string | null;
   rashi?: string | null;
+  nakshatra?: string | null;
+  family_members?: string | null;
+  sankalp_wish?: string | null;
   whatsapp_opt_in?: boolean;
   specialization?: string | null;
   experience_years?: string | null;
@@ -169,6 +175,9 @@ export function extractProfileRowDetails(rawRow: any): Partial<DevoteeProfile> {
     pincode: cleanString(rawRow.pincode) ?? cleanString(details.pincode),
     address: cleanString(rawRow.address) ?? cleanString(details.address),
     rashi: cleanString(rawRow.rashi) ?? cleanString(details.rashi),
+    nakshatra: cleanString(rawRow.nakshatra) ?? cleanString(details.nakshatra),
+    family_members: cleanString(rawRow.family_members) ?? cleanString(details.family_members),
+    sankalp_wish: cleanString(rawRow.sankalp_wish) ?? cleanString(details.sankalp_wish),
     whatsapp_opt_in:
       typeof rawRow.whatsapp_opt_in === "boolean"
         ? rawRow.whatsapp_opt_in
@@ -264,6 +273,9 @@ export function mergeProfileWithAuthDefaults(
     pincode: cleanString(extracted.pincode) || authDefaults.pincode,
     address: cleanString(extracted.address) || authDefaults.address,
     rashi: cleanString(extracted.rashi) || authDefaults.rashi,
+    nakshatra: cleanString(extracted.nakshatra) || authDefaults.nakshatra,
+    family_members: cleanString(extracted.family_members) || authDefaults.family_members,
+    sankalp_wish: cleanString(extracted.sankalp_wish) || authDefaults.sankalp_wish,
     whatsapp_opt_in:
       typeof extracted.whatsapp_opt_in === "boolean"
         ? extracted.whatsapp_opt_in
@@ -321,6 +333,9 @@ export async function upsertDevoteeProfile(
   const normalizedPincode = cleanString(input.pincode);
   const normalizedAddress = cleanString(input.address);
   const normalizedRashi = cleanString(input.rashi);
+  const normalizedNakshatra = cleanString(input.nakshatra);
+  const normalizedFamilyMembers = cleanString(input.family_members);
+  const normalizedSankalpWish = cleanString(input.sankalp_wish);
   const whatsappOptIn = input.whatsapp_opt_in !== false;
   const normalizedSpec = cleanString(input.specialization);
   const normalizedExp = cleanString(input.experience_years);
@@ -340,6 +355,9 @@ export async function upsertDevoteeProfile(
     pincode: normalizedPincode,
     address: normalizedAddress,
     rashi: normalizedRashi,
+    nakshatra: normalizedNakshatra,
+    family_members: normalizedFamilyMembers,
+    sankalp_wish: normalizedSankalpWish,
     whatsapp_opt_in: whatsappOptIn,
     specialization: normalizedSpec,
     experience_years: normalizedExp,
@@ -404,6 +422,9 @@ export async function upsertDevoteeProfile(
     pincode: normalizedPincode,
     address: normalizedAddress,
     rashi: normalizedRashi,
+    nakshatra: normalizedNakshatra,
+    family_members: normalizedFamilyMembers,
+    sankalp_wish: normalizedSankalpWish,
     whatsapp_opt_in: whatsappOptIn,
     specialization: normalizedSpec,
     experience_years: normalizedExp,
@@ -512,6 +533,9 @@ export async function upsertDevoteeProfile(
     pincode: normalizedPincode,
     address: normalizedAddress,
     rashi: normalizedRashi,
+    nakshatra: normalizedNakshatra,
+    family_members: normalizedFamilyMembers,
+    sankalp_wish: normalizedSankalpWish,
     whatsapp_opt_in: whatsappOptIn,
     specialization: normalizedSpec,
     experience_years: normalizedExp,

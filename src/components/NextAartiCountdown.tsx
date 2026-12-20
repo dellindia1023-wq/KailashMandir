@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Flame, Clock } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAartiTimings, timeToMinutes, type AartiTiming } from "@/hooks/useAartiTimings";
+import { FALLBACK_AARTI_TIMINGS } from "@/lib/sanctumDefaults";
 
 /** Return IST Date */
 const getIST = () => {
@@ -38,18 +39,18 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 const NextAartiCountdown = () => {
   const { data: aartiTimings } = useAartiTimings(true); // activeOnly = true
-  const [next, setNext] = useState<{ name: string; diffSec: number }>({ 
-    name: "Next Aarti", 
-    diffSec: 0 
-  });
+  const effectiveTimings =
+    aartiTimings && aartiTimings.length > 0 ? aartiTimings : FALLBACK_AARTI_TIMINGS;
+
+  const [next, setNext] = useState<{ name: string; diffSec: number }>(() =>
+    getNext(FALLBACK_AARTI_TIMINGS)
+  );
 
   useEffect(() => {
-    if (aartiTimings && aartiTimings.length > 0) {
-      setNext(getNext(aartiTimings));
-      const id = setInterval(() => setNext(getNext(aartiTimings)), 1000);
-      return () => clearInterval(id);
-    }
-  }, [aartiTimings]);
+    setNext(getNext(effectiveTimings));
+    const id = setInterval(() => setNext(getNext(effectiveTimings)), 1000);
+    return () => clearInterval(id);
+  }, [effectiveTimings]);
 
   const hours = Math.floor(next.diffSec / 3600);
   const minutes = Math.floor((next.diffSec % 3600) / 60);

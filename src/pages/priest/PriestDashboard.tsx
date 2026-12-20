@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { format } from "date-fns";
 import PriestCompletionPanel from "@/components/priest/PriestCompletionPanel";
-import { fetchCompletionForBooking } from "@/lib/pujaCompletion";
+import SankalpParcheeModal, { type SankalpParcheeBooking } from "@/components/priest/SankalpParcheeModal";
+import { fetchCompletionForBooking, saveCompletionRecord } from "@/lib/pujaCompletion";
 import ProfileCompletionCard from "@/components/ProfileCompletionCard";
 import { EditProfileDialog } from "@/components/EditProfileDialog";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
@@ -87,6 +88,7 @@ const PriestDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+  const [parcheeBooking, setParcheeBooking] = useState<SankalpParcheeBooking | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -232,6 +234,39 @@ const PriestDashboard = () => {
       toast.success("Sankalp details copied");
     } catch {
       toast.error("Could not copy details");
+    }
+  };
+
+  const handleQuickCompleteSankalp = async (bookingId: string, proofMediaUrl?: string) => {
+    setUpdatingStatus(bookingId);
+    try {
+      const targetBooking = bookings.find((b) => b.id === bookingId);
+      try {
+        await saveCompletionRecord(bookingId, {
+          completion_notes: proofMediaUrl
+            ? `Sankalp & Puja completed by Acharya. Ritual media: ${proofMediaUrl}`
+            : `Sankalp & Vedic Puja completed gracefully for ${targetBooking?.devotee_name || "Devotee"}.`,
+          completed_at: new Date().toISOString(),
+          approval_status: "pending",
+        });
+      } catch {
+        // Proceed with status update even if completion record upsert skips
+      }
+
+      const { error } = await supabase
+        .from("puja_bookings")
+        .update({ booking_status: "completed", updated_at: new Date().toISOString() })
+        .eq("id", bookingId);
+      if (error) throw error;
+
+      setBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, booking_status: "completed" } : b))
+      );
+      toast.success("🙏 Sankalp marked Completed! Devotee dashboard updated.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to complete Sankalp.");
+    } finally {
+      setUpdatingStatus(null);
     }
   };
 
@@ -535,8 +570,80 @@ const PriestDashboard = () => {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-border/70 bg-background">
-              <Table>
+            <>
+              {/* Mobile-First High-Contrast Sankalp Queue Cards */}
+              <div className="lg:hidden space-y-3">
+                {filteredBookings.map((booking) => {
+                  const dateLabel = getDateLabel(booking.booking_date);
+                  return (
+                    <div
+                      key={`mob-${booking.id}`}
+                      className={`rounded-2xl border p-4 space-y-3 ${
+                        dateLabel === "today" ? "border-primary/40 bg-primary/5" : "border-border/70 bg-background"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-heading font-bold text-base text-foreground">
+                            {booking.pujas?.name || "Sacred Puja"}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
+                            <span>{format(new Date(booking.booking_date), "dd MMM yyyy")}</span>
+                            <span>· {formatSlotTime(booking.booking_time)}</span>
+                          </p>
+                        </div>
+                        <Badge className="text-xs capitalize shrink-0">
+                          {booking.booking_status.replace("_", " ")}
+                        </Badge>
+                      </div>
+
+                      <div className="rounded-xl bg-muted/40 p-3 text-sm space-y-1">
+                        <p className="font-semibold text-foreground">{booking.devotee_name}</p>
+                        <p className="text-xs text-primary font-medium">
+                          Gotra: {booking.devotee_gotra || "Kashyap (Default)"}
+                        </p>
+                        {booking.special_instructions && (
+                          <p className="text-xs text-muted-foreground">{booking.special_instructions}</p>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setParcheeBooking(booking as SankalpParcheeBooking)}
+                          className="min-h-[44px] text-xs font-semibold"
+                        >
+                          <Flame className="h-3.5 w-3.5 mr-1.5 text-primary" /> Sankalp Slip
+                        </Button>
+                        {booking.booking_status !== "completed" ? (
+                          <Button
+                            type="button"
+                            disabled={updatingStatus === booking.id}
+                            onClick={() => void handleQuickCompleteSankalp(booking.id)}
+                            className="min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Mark Completed
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setSelectedBookingId(booking.id)}
+                            className="min-h-[44px] text-xs"
+                          >
+                            Media Details
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Sankalp Table */}
+              <div className="hidden lg:block overflow-x-auto rounded-2xl border border-border/70 bg-background">
+                <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Date &amp; Time</TableHead>
@@ -631,6 +738,24 @@ const PriestDashboard = () => {
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setParcheeBooking(booking as SankalpParcheeBooking)}
+                              className="text-xs border-amber-500/40 text-amber-700 dark:text-amber-300"
+                            >
+                              <Flame className="h-3.5 w-3.5 mr-1" /> Sankalp Slip
+                            </Button>
+                            {booking.booking_status !== "completed" && (
+                              <Button
+                                size="sm"
+                                disabled={updatingStatus === booking.id}
+                                onClick={() => void handleQuickCompleteSankalp(booking.id)}
+                                className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Complete
+                              </Button>
+                            )}
+                            <Button
                               variant="ghost"
                               size="icon"
                               title="Copy Sankalp Details"
@@ -644,7 +769,7 @@ const PriestDashboard = () => {
                               size="sm"
                               onClick={() => setSelectedBookingId(booking.id)}
                             >
-                              Completion
+                              Media
                             </Button>
                           </div>
                         </TableCell>
@@ -654,6 +779,7 @@ const PriestDashboard = () => {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -665,6 +791,13 @@ const PriestDashboard = () => {
           onSaved={() => void fetchData()}
         />
       )}
+
+      <SankalpParcheeModal
+        open={!!parcheeBooking}
+        onOpenChange={(open) => !open && setParcheeBooking(null)}
+        booking={parcheeBooking}
+        onMarkCompleted={handleQuickCompleteSankalp}
+      />
 
       {user && (
         <EditProfileDialog
