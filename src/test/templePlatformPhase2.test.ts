@@ -12,6 +12,8 @@ import { createFestivalDarshanPass, isDarshanPassExpired } from "@/lib/sevaPlatf
 import { DEFAULT_SEED_YATRA_ITEMS } from "@/lib/yatraGuide";
 import { DEFAULT_SANCTUM_SETTINGS, DEFAULT_TEMPLE_DEITIES } from "@/lib/sanctumDeities";
 import { isConfirmedDonationStatus } from "@/pages/user/UserDashboardHome";
+import { STRICT_STEP_DURATION_SECONDS, VEDIC_RITUAL_STEPS } from "@/lib/vedicRitualSteps";
+import { resolveTargetsForPhoto } from "@/components/darshan/AspectLockedStage";
 
 describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
   it("provides instant future Shiva festival fallbacks with no expired dates", () => {
@@ -176,6 +178,69 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(abhishekIdx).toBeGreaterThan(darshanIdx);
     expect(pujaIdx).toBeGreaterThan(abhishekIdx);
     expect(bottomNavSrc).toContain("Abhishek / Aarti");
+  });
+
+  it("enforces the complete 14-step 15-second Vedic ritual sequence, keyframes, and full-screen layout", () => {
+    expect(STRICT_STEP_DURATION_SECONDS).toBe(15);
+    expect(VEDIC_RITUAL_STEPS).toHaveLength(14);
+    expect(VEDIC_RITUAL_STEPS.map((s) => s.shortLabel)).toEqual([
+      "Jal Snan",
+      "Doodh",
+      "Dahi",
+      "Ghee",
+      "Shahad",
+      "Sharkara",
+      "Ganga Jal",
+      "Itra",
+      "Chandan",
+      "Lal Chandan",
+      "Bilvapatra",
+      "Pushpa Mala",
+      "Prashad",
+      "Maha Aarti",
+    ]);
+
+    for (const step of VEDIC_RITUAL_STEPS) {
+      expect(step.durationSeconds).toBe(15);
+      expect(step.sanskritMantra.length).toBeGreaterThan(10);
+      expect(step.chantSpeechText.length).toBeGreaterThan(10);
+      expect(step.acoustic.chimeNotesHz.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(VEDIC_RITUAL_STEPS[13].acoustic.accompanyInstruments).toBe(true);
+
+    const root = process.cwd();
+    const cssSrc = readFileSync(path.join(root, "src/index.css"), "utf8");
+    expect(cssSrc).toContain("@keyframes ghanta-swing");
+    expect(cssSrc).toContain("@keyframes damru-shake");
+    expect(cssSrc).toContain(".animate-ghanta-swing");
+    expect(cssSrc).toContain(".animate-damru-shake");
+
+    const onlinePujaSrc = readFileSync(path.join(root, "src/pages/OnlinePujaPage.tsx"), "utf8");
+    expect(onlinePujaSrc).toContain("min-h-dvh w-full");
+
+    // Verify exact calibrated Twin-Shivling targeting & zero intrusive toast popups
+    const abhishekTargets = resolveTargetsForPhoto(null, "/images/sanctum/twin-shivling-abhishek.jpg");
+    const shringarTargets = resolveTargetsForPhoto(null, "/images/sanctum/twin-shivling-shringar.jpg");
+    expect(abhishekTargets.leftX).toBeCloseTo(0.255, 2);
+    expect(abhishekTargets.rightX).toBeCloseTo(0.705, 2);
+    expect(shringarTargets.leftX).toBeCloseTo(0.315, 2);
+    expect(shringarTargets.rightX).toBeCloseTo(0.645, 2);
+
+    const modalSrc = readFileSync(path.join(root, "src/components/darshan/TwinShivlingAbhishekModal.tsx"), "utf8");
+    const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    const liveDarshanSrc = readFileSync(path.join(root, "src/components/LiveDarshan.tsx"), "utf8");
+    expect(modalSrc).not.toContain("toast.success");
+    expect(modalSrc).not.toContain("toast.info");
+    expect(sanctumSrc).not.toContain("toast.success");
+    expect(modalSrc).toContain("Exit Darshan");
+    expect(modalSrc).toContain("Return to Darshan");
+    expect(sanctumSrc).toContain("Back to Darshan");
+    expect(sanctumSrc).toContain("snap-x snap-mandatory");
+    expect(sanctumSrc).toContain("bg-amber-50 text-amber-950 dark:bg-[#14050a]");
+    expect(liveDarshanSrc).toContain("simple ?");
+
+    const headerSrc = readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
+    expect(headerSrc).toContain('{ name: "Online Puja", href: "/online-puja", isRoute: true }');
   });
 });
 

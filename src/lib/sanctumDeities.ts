@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+import { isMissingRelationError } from "@/lib/coupons";
 
 export type ShrineMode = "twin_abhishek" | "single_abhishek" | "darshan_puja";
 
@@ -55,10 +56,10 @@ export const DEFAULT_TEMPLE_DEITIES: TempleDeity[] = [
     abhishek_image_url: "/images/sanctum/twin-shivling-abhishek.jpg",
     shringar_image_url: "/images/sanctum/twin-shivling-shringar.jpg",
     shrine_mode: "twin_abhishek",
-    left_target_x: 0.275,
-    left_target_y: 0.305,
-    right_target_x: 0.685,
-    right_target_y: 0.335,
+    left_target_x: 0.255,
+    left_target_y: 0.29,
+    right_target_x: 0.705,
+    right_target_y: 0.285,
     mantra_title: "Shiv Panchakshara Mantra",
     mantra_text: "ॐ नमः शिवाय। गङ्गाधराय शिवशङ्कराय नमः॥",
     audio_url: null,
@@ -136,7 +137,67 @@ export const DEFAULT_TEMPLE_DEITIES: TempleDeity[] = [
 
 const DEITIES_SWR_KEY = "kailash_temple_deities_swr";
 const SANCTUM_SETTINGS_SWR_KEY = "kailash_sanctum_settings_swr";
+const SANCTUM_SETTINGS_CAMPAIGN_SLUG = "sanctum-settings-cms";
+const SANCTUM_DEITIES_CAMPAIGN_SLUG = "sanctum-deities-cms";
 const supabaseAny = supabase as any;
+
+async function readSanctumCampaignStore<T>(slug: string): Promise<T | null> {
+  try {
+    const { data, error } = await supabase
+      .from("campaigns")
+      .select("content")
+      .eq("slug", slug)
+      .maybeSingle();
+    if (!error && (data as any)?.content?.data) {
+      return (data as any).content.data as T;
+    }
+  } catch {
+    // ignore fallback store errors
+  }
+  return null;
+}
+
+async function writeSanctumCampaignStore<T>(
+  slug: string,
+  name: string,
+  value: T,
+  userId?: string | null
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const { data: existing } = await supabase
+    .from("campaigns")
+    .select("id")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  const payload = {
+    name,
+    slug,
+    type: "sanctum_cms_config",
+    status: "paused",
+    priority: 1,
+    is_active: false,
+    locations: [],
+    targeting_rules: { internal_sanctum_cms: true },
+    content: { data: value },
+    ctas: [],
+    updated_by: userId || null,
+    updated_at: nowIso,
+  };
+
+  if ((existing as any)?.id) {
+    const { error } = await supabase
+      .from("campaigns")
+      .update(payload as any)
+      .eq("id", (existing as any).id);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from("campaigns")
+      .insert({ ...payload, created_by: userId || null } as any);
+    if (error) throw error;
+  }
+}
 
 export async function fetchTempleDeities(includeInactive = false): Promise<TempleDeity[]> {
   const cached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY);
@@ -152,8 +213,21 @@ export async function fetchTempleDeities(includeInactive = false): Promise<Templ
       if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, items);
       return items;
     }
+    if (error) {
+      const campDeities = await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG);
+      if (campDeities && campDeities.length > 0) {
+        const sorted = [...campDeities].sort((a, b) => a.sort_order - b.sort_order);
+        if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, sorted.filter((d) => d.is_active));
+        return includeInactive ? sorted : sorted.filter((d) => d.is_active);
+      }
+    }
   } catch {
     // Graceful fallback when migration isn't run yet
+  }
+  const campDeities = await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG);
+  if (campDeities && campDeities.length > 0) {
+    const sorted = [...campDeities].sort((a, b) => a.sort_order - b.sort_order);
+    return includeInactive ? sorted : sorted.filter((d) => d.is_active);
   }
   if (cached && cached.length > 0) {
     return includeInactive ? cached : cached.filter((d) => d.is_active);
@@ -186,8 +260,15 @@ export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
       return normalized;
     }
   } catch {
-    // Fallback
+    // Fallback below
   }
+
+  const campSettings = await readSanctumCampaignStore<TempleSanctumSettings>(SANCTUM_SETTINGS_CAMPAIGN_SLUG);
+  if (campSettings) {
+    writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, campSettings);
+    return { ...DEFAULT_SANCTUM_SETTINGS, ...campSettings };
+  }
+
   return cached || DEFAULT_SANCTUM_SETTINGS;
 }
 
@@ -217,29 +298,67 @@ export async function upsertTempleDeity(
     updated_at: new Date().toISOString(),
   };
 
-  if (payload.id && !payload.id.startsWith("seed-")) {
+  let primaryError: any = null;
+  if (payload.id && !payload.id.startsWith("seed-") && !payload.id.startsWith("cms-")) {
     const { data, error } = await supabaseAny
       .from("temple_deities")
       .update(row)
       .eq("id", payload.id)
       .select()
       .single();
-    if (error) throw error;
-    return data as TempleDeity;
+    if (!error && data) return data as TempleDeity;
+    primaryError = error;
+  } else {
+    const { data, error } = await supabaseAny
+      .from("temple_deities")
+      .upsert(row, { onConflict: "slug" })
+      .select()
+      .single();
+    if (!error && data) return data as TempleDeity;
+    primaryError = error;
   }
 
-  const { data, error } = await supabaseAny
-    .from("temple_deities")
-    .upsert(row, { onConflict: "slug" })
-    .select()
-    .single();
-  if (error) throw error;
-  return data as TempleDeity;
+  if (primaryError && !isMissingRelationError(primaryError)) {
+    throw primaryError;
+  }
+
+  // Fallback persistence in campaigns CMS store when temple_deities migration is pending
+  const existingList =
+    (await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG)) ||
+    [...DEFAULT_TEMPLE_DEITIES];
+  const saved: TempleDeity = {
+    id: payload.id || `cms-${row.slug}`,
+    ...row,
+  };
+  const idx = existingList.findIndex((d) => d.id === saved.id || d.slug === saved.slug);
+  const nextList =
+    idx >= 0
+      ? existingList.map((d, i) => (i === idx ? saved : d))
+      : [...existingList, saved];
+  await writeSanctumCampaignStore(
+    SANCTUM_DEITIES_CAMPAIGN_SLUG,
+    "Sanctum Multi-Deity Registry",
+    nextList
+  );
+  writeSwrCache(DEITIES_SWR_KEY, nextList.filter((d) => d.is_active));
+  return saved;
 }
 
 export async function deleteTempleDeity(id: string): Promise<void> {
   const { error } = await supabaseAny.from("temple_deities").delete().eq("id", id);
-  if (error) throw error;
+  if (!error) return;
+  if (!isMissingRelationError(error)) throw error;
+
+  const existingList =
+    (await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG)) ||
+    [...DEFAULT_TEMPLE_DEITIES];
+  const nextList = existingList.filter((d) => d.id !== id);
+  await writeSanctumCampaignStore(
+    SANCTUM_DEITIES_CAMPAIGN_SLUG,
+    "Sanctum Multi-Deity Registry",
+    nextList
+  );
+  writeSwrCache(DEITIES_SWR_KEY, nextList.filter((d) => d.is_active));
 }
 
 export async function seedDefaultDeitiesToDb(): Promise<TempleDeity[]> {
@@ -248,8 +367,16 @@ export async function seedDefaultDeitiesToDb(): Promise<TempleDeity[]> {
     .from("temple_deities")
     .upsert(rows, { onConflict: "slug" })
     .select();
-  if (error) throw error;
-  return (data as TempleDeity[]) || [];
+  if (!error && data) return (data as TempleDeity[]) || [];
+  if (error && !isMissingRelationError(error)) throw error;
+
+  await writeSanctumCampaignStore(
+    SANCTUM_DEITIES_CAMPAIGN_SLUG,
+    "Sanctum Multi-Deity Registry",
+    DEFAULT_TEMPLE_DEITIES
+  );
+  writeSwrCache(DEITIES_SWR_KEY, DEFAULT_TEMPLE_DEITIES);
+  return DEFAULT_TEMPLE_DEITIES;
 }
 
 export async function saveSanctumSettings(
@@ -268,26 +395,53 @@ export async function saveSanctumSettings(
     updated_at: new Date().toISOString(),
   };
 
-  if (input.id) {
+  let primaryError: any = null;
+  if (input.id && !input.id.startsWith("cms-")) {
     const { data, error } = await supabaseAny
       .from("temple_sanctum_settings")
       .update(row)
       .eq("id", input.id)
       .select()
       .single();
-    if (error) throw error;
-    writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, data);
-    return data as TempleSanctumSettings;
+    if (!error && data) {
+      writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, data);
+      return data as TempleSanctumSettings;
+    }
+    primaryError = error;
+  } else {
+    const { data, error } = await supabaseAny
+      .from("temple_sanctum_settings")
+      .insert(row)
+      .select()
+      .single();
+    if (!error && data) {
+      writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, data);
+      return data as TempleSanctumSettings;
+    }
+    primaryError = error;
   }
 
-  const { data, error } = await supabaseAny
-    .from("temple_sanctum_settings")
-    .insert(row)
-    .select()
-    .single();
-  if (error) throw error;
-  writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, data);
-  return data as TempleSanctumSettings;
+  if (primaryError && !isMissingRelationError(primaryError)) {
+    throw primaryError;
+  }
+
+  const saved: TempleSanctumSettings = {
+    id: input.id || "cms-sanctum-settings",
+    background_audio_url: row.background_audio_url,
+    background_audio_title: row.background_audio_title,
+    auto_play_audio: row.auto_play_audio,
+    daily_darshan_heading: row.daily_darshan_heading,
+    daily_note: row.daily_note,
+  };
+
+  await writeSanctumCampaignStore(
+    SANCTUM_SETTINGS_CAMPAIGN_SLUG,
+    "Sanctum Audio & Header Settings",
+    saved,
+    userId
+  );
+  writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, saved);
+  return saved;
 }
 
 /**

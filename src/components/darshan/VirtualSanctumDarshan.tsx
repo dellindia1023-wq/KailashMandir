@@ -1,29 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
+  ArrowLeft,
+  Bell,
+  BookOpen,
+  Check,
+  CheckCircle2,
   Droplets,
-  Milk,
-  Leaf,
-  Flower2,
   Flame,
-  Sparkles,
-  Radio,
+  Flower2,
+  Leaf,
+  Lock,
+  LogOut,
   MessageCircle,
-  Play,
+  Music,
   Pause,
+  Play,
+  Radio,
+  RotateCcw,
+  Sparkles,
   Volume2,
   VolumeX,
-  Bell,
-  Music,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/contexts/AuthContext";
 import HLSVideoPlayer from "@/components/HLSVideoPlayer";
+import AspectLockedStage, {
+  resolveTargetsForPhoto,
+} from "@/components/darshan/AspectLockedStage";
 import SanctumRitualCanvas, {
   type ActiveRitualEffect,
+  type AppliedShringarState,
 } from "@/components/darshan/SanctumRitualCanvas";
-import TwinShivlingAbhishekModal from "@/components/darshan/TwinShivlingAbhishekModal";
 import {
   fetchLiveStreamSettings,
   normalizeLiveStreamSettings,
@@ -45,72 +55,36 @@ import {
   type TempleDeity,
   type TempleSanctumSettings,
 } from "@/lib/sanctumDeities";
-
-function playTempleBellChime() {
-  if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioCtx) return;
-  try {
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    [528, 1056, 1584].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = idx === 0 ? "sine" : "triangle";
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.14 / (idx + 1), now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 1.9);
-    });
-    window.setTimeout(() => void ctx.close().catch(() => {}), 2200);
-  } catch {
-    // Silent fallback
-  }
-}
-
-/**
- * Synthesizes authentic rhythmic Shiv Damru percussion ("dug-dug-dug-dug")
- */
-function playShivDamruSound() {
-  if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioCtx) return;
-  try {
-    const ctx = new AudioCtx();
-    const base = ctx.currentTime;
-    const beats = [0, 0.14, 0.28, 0.42, 0.56, 0.72, 0.88];
-    beats.forEach((offset, idx) => {
-      const t = base + offset;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      const pitch = idx % 2 === 0 ? 195 : 235;
-      osc.frequency.setValueAtTime(pitch, t);
-      osc.frequency.exponentialRampToValueAtTime(88, t + 0.11);
-      gain.gain.setValueAtTime(0.2, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.13);
-    });
-    window.setTimeout(() => void ctx.close().catch(() => {}), 1400);
-  } catch {
-    // Silent fallback
-  }
-}
+import {
+  STRICT_STEP_DURATION_SECONDS,
+  VEDIC_RITUAL_STEPS,
+  type VedicRitualStep,
+} from "@/lib/vedicRitualSteps";
+import {
+  playDamruBeatAudio,
+  playGhantaBellAudio,
+  VedicStepAudioEngine,
+} from "@/lib/vedicRitualAudio";
 
 interface VirtualSanctumDarshanProps {
   onSevaRecorded?: () => void;
   defaultOpenAbhishek?: boolean;
+  fullScreenMode?: boolean;
+  dashboardEmbedded?: boolean;
 }
+
+const STEP_DURATION_MS = STRICT_STEP_DURATION_SECONDS * 1000;
+const RING_RADIUS = 28;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+const MEDALLION_BUTTON_CLASS =
+  "w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/90 text-amber-900 border border-amber-400/70 shadow-lg hover:bg-amber-50 dark:bg-black/60 dark:text-amber-200 dark:border-amber-300/55 dark:hover:bg-black/75 backdrop-blur-xl flex items-center justify-center transition-all active:scale-90";
 
 export const VirtualSanctumDarshan = ({
   onSevaRecorded,
   defaultOpenAbhishek = false,
+  fullScreenMode = false,
+  dashboardEmbedded = false,
 }: VirtualSanctumDarshanProps) => {
   const { user } = useAuth();
 
@@ -123,11 +97,13 @@ export const VirtualSanctumDarshan = ({
     DEFAULT_SANCTUM_SETTINGS
   );
 
-  // Stage mode: Abhishek Swaroop vs Shringar Darshan vs Live Camera
+  // View & Mode State
   const [stageMode, setStageMode] = useState<"abhishek_photo" | "shringar_photo" | "live">(
-    "abhishek_photo"
+    "shringar_photo"
   );
-  const [stageRatio, setStageRatio] = useState<number>(1024 / 980);
+  const [ritualMode, setRitualMode] = useState<"darshan" | "vedic14">(
+    defaultOpenAbhishek ? "vedic14" : "darshan"
+  );
 
   const [streamConfig, setStreamConfig] = useState({
     url: "",
@@ -138,39 +114,69 @@ export const VirtualSanctumDarshan = ({
     viewerCount: 0,
   });
 
-  const [activeEffect, setActiveEffect] = useState<ActiveRitualEffect>(null);
+  // Quick Offering State
+  const [quickEffect, setQuickEffect] = useState<ActiveRitualEffect>(null);
+  const [quickCountdown, setQuickCountdown] = useState<number>(0);
   const [aartiRotating, setAartiRotating] = useState(false);
   const [bellRinging, setBellRinging] = useState(false);
   const [damruShaking, setDamruShaking] = useState(false);
-  const [abhishekOpen, setAbhishekOpen] = useState(defaultOpenAbhishek);
   const [statusLabel, setStatusLabel] = useState<string>(
-    "Tap Jal, Doodh, Belpatra, Pushp, Aarti, Ghanti or Damru"
+    "Tap VEDIC PUJA for 14-Step Vidhi · Or tap Pushp, Aarti, Ghanta, Damru"
   );
+
+  // 14-Step Instagram Filter Ritual State
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [unlockedStepIndex, setUnlockedStepIndex] = useState(0);
+  const [completedStepNumbers, setCompletedStepNumbers] = useState<number[]>([]);
+  const [isStepRunning, setIsStepRunning] = useState(false);
+  const [stepElapsedMs, setStepElapsedMs] = useState(0);
+  const [autoAdvance, setAutoAdvance] = useState(true);
+  const [allStepsDone, setAllStepsDone] = useState(false);
+  const [inlineHint, setInlineHint] = useState<string | null>(null);
 
   const [sevaCount, setSevaCount] = useState(52);
   const [tickerItems, setTickerItems] = useState<VirtualSevaRecord[]>([]);
   const [tickerIdx, setTickerIdx] = useState(0);
   const [panchang, setPanchang] = useState(() => getAgraDailyPanchang());
 
-  // Audio player state (Admin MP3 URL or Om Tanpura drone)
+  // Audio Controls
   const [mantraPlaying, setMantraPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const userPausedRef = useRef(false);
   const htmlAudioRef = useRef<HTMLAudioElement | null>(null);
-  const effectTimerRef = useRef<number | null>(null);
+  const quickTimerRef = useRef<number | null>(null);
+  const quickIntervalRef = useRef<number | null>(null);
   const droneCtxRef = useRef<AudioContext | null>(null);
   const droneGainRef = useRef<GainNode | null>(null);
+  const stepAudioEngineRef = useRef<VedicStepAudioEngine | null>(null);
+  const stepStartTsRef = useRef<number>(0);
+  const stepRafRef = useRef<number | null>(null);
+  const filterStripRef = useRef<HTMLDivElement | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
+
+  if (!stepAudioEngineRef.current) {
+    stepAudioEngineRef.current = new VedicStepAudioEngine();
+  }
 
   const activeDeity = useMemo(
     () => deities.find((d) => d.slug === activeDeitySlug) || deities[0] || DEFAULT_TEMPLE_DEITIES[0],
     [deities, activeDeitySlug]
   );
 
+  const currentVedicStep: VedicRitualStep =
+    VEDIC_RITUAL_STEPS[activeStepIndex] || VEDIC_RITUAL_STEPS[0];
+
   const resolvedAudioUrl = activeDeity?.audio_url || sanctumSettings.background_audio_url || "";
   const resolvedAudioTitle =
     activeDeity?.audio_title ||
     sanctumSettings.background_audio_title ||
     "ॐ नमः शिवाय · Shiv Panchakshara Mantra";
+
+  const showHint = useCallback((msg: string) => {
+    setInlineHint(msg);
+    if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = window.setTimeout(() => setInlineHint(null), 2400);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -220,21 +226,25 @@ export const VirtualSanctumDarshan = ({
 
     return () => {
       active = false;
-      if (effectTimerRef.current) window.clearTimeout(effectTimerRef.current);
+      if (quickTimerRef.current) window.clearTimeout(quickTimerRef.current);
+      if (quickIntervalRef.current) window.clearInterval(quickIntervalRef.current);
+      if (stepRafRef.current !== null) cancelAnimationFrame(stepRafRef.current);
+      if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current);
+      stepAudioEngineRef.current?.stopPreviousTrack();
       if (droneCtxRef.current) {
         void droneCtxRef.current.close().catch(() => {});
       }
     };
   }, []);
 
-  // Auto-select appropriate darshan mode when switching deities
   useEffect(() => {
     if (activeDeity.shrine_mode === "darshan_puja" && !activeDeity.abhishek_image_url) {
       setStageMode("shringar_photo");
     } else if (stageMode !== "live") {
-      setStageMode(activeDeity.abhishek_image_url ? "abhishek_photo" : "shringar_photo");
+      setStageMode(activeDeity.shringar_image_url ? "shringar_photo" : "abhishek_photo");
     }
-    setActiveEffect(null);
+    setQuickEffect(null);
+    setQuickCountdown(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDeity.slug]);
 
@@ -255,9 +265,8 @@ export const VirtualSanctumDarshan = ({
   };
 
   const startBackgroundAudio = async () => {
-    if (userPausedRef.current) return;
+    if (userPausedRef.current || ritualMode === "vedic14") return;
 
-    // 1. If Admin uploaded/configured an MP3 song URL, play HTML5 Audio seamlessly
     if (resolvedAudioUrl && htmlAudioRef.current) {
       stopSyntheticDrone();
       try {
@@ -267,12 +276,10 @@ export const VirtualSanctumDarshan = ({
         setMantraPlaying(true);
         return;
       } catch {
-        // Autoplay policy will unlock on first tap
         return;
       }
     }
 
-    // 2. Fallback to serene synthesized Om Tanpura harmonic drone
     if (droneCtxRef.current) {
       setMantraPlaying(true);
       return;
@@ -302,20 +309,24 @@ export const VirtualSanctumDarshan = ({
       droneGainRef.current = masterGain;
       setMantraPlaying(true);
     } catch {
-      // Waiting for user gesture
+      // Waiting for first user tap
     }
   };
 
-  // Attempt smooth autoplay when Admin enables auto_play_audio
   useEffect(() => {
-    if (sanctumSettings.auto_play_audio && !userPausedRef.current) {
+    if (sanctumSettings.auto_play_audio && !userPausedRef.current && ritualMode !== "vedic14") {
       void startBackgroundAudio();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedAudioUrl, sanctumSettings.auto_play_audio]);
+  }, [resolvedAudioUrl, sanctumSettings.auto_play_audio, ritualMode]);
 
   const ensureAudioPlayingOnInteraction = () => {
-    if (sanctumSettings.auto_play_audio && !userPausedRef.current && !mantraPlaying) {
+    if (
+      sanctumSettings.auto_play_audio &&
+      !userPausedRef.current &&
+      !mantraPlaying &&
+      ritualMode !== "vedic14"
+    ) {
       void startBackgroundAudio();
     }
   };
@@ -325,6 +336,7 @@ export const VirtualSanctumDarshan = ({
       userPausedRef.current = true;
       htmlAudioRef.current?.pause();
       stopSyntheticDrone();
+      stepAudioEngineRef.current?.stopPreviousTrack();
       setMantraPlaying(false);
     } else {
       userPausedRef.current = false;
@@ -338,6 +350,7 @@ export const VirtualSanctumDarshan = ({
     if (htmlAudioRef.current) {
       htmlAudioRef.current.muted = next;
     }
+    stepAudioEngineRef.current?.setMuted(next);
     if (droneGainRef.current && droneCtxRef.current) {
       droneGainRef.current.gain.setValueAtTime(
         next ? 0.0001 : 0.06,
@@ -352,25 +365,173 @@ export const VirtualSanctumDarshan = ({
     user?.email?.split("@")[0] ||
     "Shiva Bhakt";
 
-  const logSeva = async (sevaType: VirtualSevaType) => {
-    setSevaCount((c) => c + 1);
-    const rec = await recordVirtualSevaOffering({
-      sevaType,
-      userId: user?.id || null,
-      devoteeName: devoteeDisplayName,
-      devoteeCity: "Agra",
-      sankalpNote: activeDeity.name,
-    });
-    setTickerItems((prev) => [rec, ...prev.slice(0, 11)]);
-    setTickerIdx(0);
-    onSevaRecorded?.();
+  const logSeva = useCallback(
+    async (sevaType: VirtualSevaType) => {
+      setSevaCount((c) => c + 1);
+      const rec = await recordVirtualSevaOffering({
+        sevaType,
+        userId: user?.id || null,
+        devoteeName: devoteeDisplayName,
+        devoteeCity: "Agra",
+        sankalpNote: activeDeity.name,
+      });
+      setTickerItems((prev) => [rec, ...prev.slice(0, 11)]);
+      setTickerIdx(0);
+      onSevaRecorded?.();
+    },
+    [activeDeity.name, devoteeDisplayName, onSevaRecorded, user?.id]
+  );
+
+  // ═══ 14-STEP INLINE INSTAGRAM FILTER ENGINE ═══
+  const finishVedicStep = useCallback(
+    async (stepIdx: number) => {
+      const finishedStep = VEDIC_RITUAL_STEPS[stepIdx];
+      if (!finishedStep) return;
+
+      setIsStepRunning(false);
+      setStepElapsedMs(STEP_DURATION_MS);
+      stepAudioEngineRef.current?.stopPreviousTrack();
+
+      setCompletedStepNumbers((prev) =>
+        prev.includes(finishedStep.stepNumber) ? prev : [...prev, finishedStep.stepNumber]
+      );
+
+      await logSeva(finishedStep.sevaType);
+
+      const nextIdx = stepIdx + 1;
+      if (nextIdx < VEDIC_RITUAL_STEPS.length) {
+        setUnlockedStepIndex((prev) => Math.max(prev, nextIdx));
+        setActiveStepIndex(nextIdx);
+        if (autoAdvance) {
+          window.setTimeout(() => {
+            startVedicStep(nextIdx);
+          }, 480);
+        }
+      } else {
+        setAllStepsDone(true);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [autoAdvance, logSeva]
+  );
+
+  const startVedicStep = useCallback(
+    (stepIdx: number) => {
+      const step = VEDIC_RITUAL_STEPS[stepIdx];
+      if (!step) return;
+
+      if (stepRafRef.current !== null) {
+        cancelAnimationFrame(stepRafRef.current);
+        stepRafRef.current = null;
+      }
+
+      setActiveStepIndex(stepIdx);
+      setStepElapsedMs(0);
+      setIsStepRunning(true);
+      setInlineHint(null);
+
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(35);
+      }
+
+      stepAudioEngineRef.current?.playStepMantra(step, {
+        customTrackUrl: step.stepNumber === 14 ? resolvedAudioUrl || null : null,
+        muted,
+        onInstrumentPulse: () => {
+          setBellRinging(true);
+          setDamruShaking(true);
+          window.setTimeout(() => {
+            setBellRinging(false);
+            setDamruShaking(false);
+          }, 1100);
+        },
+      });
+
+      stepStartTsRef.current = performance.now();
+
+      const tickProgress = (now: number) => {
+        const diff = now - stepStartTsRef.current;
+        if (diff >= STEP_DURATION_MS) {
+          setStepElapsedMs(STEP_DURATION_MS);
+          stepRafRef.current = null;
+          void finishVedicStep(stepIdx);
+          return;
+        }
+        setStepElapsedMs(diff);
+        stepRafRef.current = requestAnimationFrame(tickProgress);
+      };
+
+      stepRafRef.current = requestAnimationFrame(tickProgress);
+    },
+    [finishVedicStep, muted, resolvedAudioUrl]
+  );
+
+  const enter14StepRitual = () => {
+    htmlAudioRef.current?.pause();
+    stopSyntheticDrone();
+    setQuickEffect(null);
+    setQuickCountdown(0);
+    setRitualMode("vedic14");
+    setStatusLabel("14-Step Vedic Ritual Mode");
   };
 
-  const triggerSanctumRitual = (
+  const exit14StepRitual = () => {
+    if (stepRafRef.current !== null) {
+      cancelAnimationFrame(stepRafRef.current);
+      stepRafRef.current = null;
+    }
+    stepAudioEngineRef.current?.stopPreviousTrack();
+    setIsStepRunning(false);
+    setRitualMode("darshan");
+    setStatusLabel("🙏 Darshan Mode — Har Har Mahadev");
+  };
+
+  const resetVedicRitual = () => {
+    if (stepRafRef.current !== null) {
+      cancelAnimationFrame(stepRafRef.current);
+      stepRafRef.current = null;
+    }
+    stepAudioEngineRef.current?.stopPreviousTrack();
+    setActiveStepIndex(0);
+    setUnlockedStepIndex(0);
+    setCompletedStepNumbers([]);
+    setIsStepRunning(false);
+    setStepElapsedMs(0);
+    setAllStepsDone(false);
+    setInlineHint(null);
+  };
+
+  const handleFilterOrbClick = (idx: number) => {
+    if (isStepRunning) {
+      const rem = Math.max(0, Math.ceil((STEP_DURATION_MS - stepElapsedMs) / 1000));
+      showHint(`⏱️ ${currentVedicStep.shortLabel} in progress (${rem}s)`);
+      return;
+    }
+    if (idx > unlockedStepIndex) {
+      showHint(`🔒 Complete "${VEDIC_RITUAL_STEPS[unlockedStepIndex].shortLabel}" (15s) first`);
+      return;
+    }
+    startVedicStep(idx);
+  };
+
+  // Scroll active Instagram filter circle smoothly to center
+  useEffect(() => {
+    if (ritualMode !== "vedic14") return;
+    const container = filterStripRef.current;
+    if (!container) return;
+    const activeChild = container.children[activeStepIndex] as HTMLElement | undefined;
+    if (activeChild && typeof activeChild.scrollIntoView === "function") {
+      activeChild.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }, [activeStepIndex, ritualMode]);
+
+  // Quick 15s single offerings in Darshan view
+  const triggerQuickOffering15s = (
     effect: NonNullable<ActiveRitualEffect>,
     sevaType: VirtualSevaType,
     bannerText: string,
-    preferAbhishekPhoto = false
+    preferAbhishekPhoto: boolean,
+    matchingStepIdx: number
   ) => {
     ensureAudioPlayingOnInteraction();
     if (preferAbhishekPhoto && activeDeity.abhishek_image_url) {
@@ -383,18 +544,35 @@ export const VirtualSanctumDarshan = ({
       navigator.vibrate(35);
     }
 
-    setActiveEffect(effect);
+    setQuickEffect(effect);
     setStatusLabel(bannerText);
-    if (!muted) playTempleBellChime();
+    setQuickCountdown(STRICT_STEP_DURATION_SECONDS);
 
-    if (effectTimerRef.current) window.clearTimeout(effectTimerRef.current);
-    effectTimerRef.current = window.setTimeout(() => {
-      setActiveEffect(null);
+    const stepObj = VEDIC_RITUAL_STEPS[matchingStepIdx] || VEDIC_RITUAL_STEPS[0];
+    stepAudioEngineRef.current?.playStepMantra(stepObj, { muted });
+    if (!muted) playGhantaBellAudio();
+
+    if (quickTimerRef.current) window.clearTimeout(quickTimerRef.current);
+    if (quickIntervalRef.current) window.clearInterval(quickIntervalRef.current);
+
+    let left = STRICT_STEP_DURATION_SECONDS;
+    quickIntervalRef.current = window.setInterval(() => {
+      left -= 1;
+      setQuickCountdown(Math.max(0, left));
+      if (left <= 0 && quickIntervalRef.current) {
+        window.clearInterval(quickIntervalRef.current);
+        quickIntervalRef.current = null;
+      }
+    }, 1000);
+
+    quickTimerRef.current = window.setTimeout(() => {
+      setQuickEffect(null);
+      setQuickCountdown(0);
+      stepAudioEngineRef.current?.stopPreviousTrack();
       setStatusLabel(`🙏 ${activeDeity.name} Seva Arpit — Har Har Mahadev`);
-    }, 4200);
+    }, STEP_DURATION_MS);
 
     void logSeva(sevaType);
-    toast.success(bannerText, { duration: 2200 });
   };
 
   const handleToggleAarti = () => {
@@ -403,11 +581,22 @@ export const VirtualSanctumDarshan = ({
     setAartiRotating(next);
     if (next) {
       if (stageMode === "live") setStageMode("shringar_photo");
-      if (!muted) playTempleBellChime();
-      setStatusLabel(`🔥 ${activeDeity.name} Sacred Brass Panchaarti`);
-      void logSeva("aarti");
-      toast.success(`🔥 Sacred Aarti started for ${activeDeity.name}`, { duration: 2200 });
+      const mahaAartiStep = VEDIC_RITUAL_STEPS[13];
+      stepAudioEngineRef.current?.playStepMantra(mahaAartiStep, {
+        muted,
+        onInstrumentPulse: () => {
+          setBellRinging(true);
+          setDamruShaking(true);
+          window.setTimeout(() => {
+            setBellRinging(false);
+            setDamruShaking(false);
+          }, 1100);
+        },
+      });
+      setStatusLabel(`🔥 ${activeDeity.name} Karpoor Gauram Maha Aarti`);
+      void logSeva("deepdan");
     } else {
+      stepAudioEngineRef.current?.stopPreviousTrack();
       setStatusLabel("🙏 Aarti Sampann — Om Namah Shivaya");
     }
   };
@@ -416,9 +605,9 @@ export const VirtualSanctumDarshan = ({
     ensureAudioPlayingOnInteraction();
     setBellRinging(false);
     window.setTimeout(() => setBellRinging(true), 15);
-    if (!muted) playTempleBellChime();
-    window.setTimeout(() => setBellRinging(false), 1200);
-    setStatusLabel("🔔 Temple Ghanti Resonating inside Sanctum");
+    if (!muted) playGhantaBellAudio();
+    window.setTimeout(() => setBellRinging(false), 1400);
+    setStatusLabel("🔔 Temple Ghanta Resonating inside Sanctum");
     void logSeva("ghanti");
   };
 
@@ -426,14 +615,14 @@ export const VirtualSanctumDarshan = ({
     ensureAudioPlayingOnInteraction();
     setDamruShaking(false);
     window.setTimeout(() => setDamruShaking(true), 15);
-    if (!muted) playShivDamruSound();
-    window.setTimeout(() => setDamruShaking(false), 1000);
+    if (!muted) playDamruBeatAudio();
+    window.setTimeout(() => setDamruShaking(false), 1200);
     setStatusLabel("🥁 Shiv Damru Ninad — Har Har Mahadev!");
     void logSeva("ghanti");
   };
 
   const handleWhatsAppShare = () => {
-    const text = `Aaj ke ${activeDeity.name} Darshan aur Puja karein (Kailash Mahadev Mandir, Agra): https://kailashmahadev.in/live-darshan`;
+    const text = `Aaj ke ${activeDeity.name} Online Puja aur Abhishek karein (Kailash Mahadev Mandir, Agra): https://kailashmahadev.in/online-puja`;
     window.open(
       `https://wa.me/?text=${encodeURIComponent(text)}`,
       "_blank",
@@ -446,53 +635,130 @@ export const VirtualSanctumDarshan = ({
     return tickerItems[tickerIdx % tickerItems.length];
   }, [tickerItems, tickerIdx]);
 
-  const currentImageSrc =
-    stageMode === "shringar_photo"
-      ? activeDeity.shringar_image_url ||
-        activeDeity.abhishek_image_url ||
-        "/images/sanctum/twin-shivling-shringar.jpg"
-      : activeDeity.abhishek_image_url ||
-        activeDeity.shringar_image_url ||
-        "/images/sanctum/twin-shivling-abhishek.jpg";
+  // Decide rendered photo dynamically based on stage mode OR active 14-step phase
+  const currentImageSrc = useMemo(() => {
+    if (ritualMode === "vedic14") {
+      return currentVedicStep.phaseIndex === 1
+        ? activeDeity.abhishek_image_url ||
+            activeDeity.shringar_image_url ||
+            "/images/sanctum/twin-shivling-abhishek.jpg"
+        : activeDeity.shringar_image_url ||
+            activeDeity.abhishek_image_url ||
+            "/images/sanctum/twin-shivling-shringar.jpg";
+    }
+    return stageMode === "abhishek_photo"
+      ? activeDeity.abhishek_image_url ||
+          activeDeity.shringar_image_url ||
+          "/images/sanctum/twin-shivling-abhishek.jpg"
+      : activeDeity.shringar_image_url ||
+          activeDeity.abhishek_image_url ||
+          "/images/sanctum/twin-shivling-shringar.jpg";
+  }, [activeDeity, currentVedicStep.phaseIndex, ritualMode, stageMode]);
 
-  const activeTargets = {
-    leftX: activeDeity.left_target_x ?? 0.275,
-    leftY: activeDeity.left_target_y ?? 0.305,
-    rightX: activeDeity.right_target_x ?? 0.685,
-    rightY: activeDeity.right_target_y ?? 0.335,
-  };
+  const activeTargets = useMemo(
+    () => resolveTargetsForPhoto(activeDeity, currentImageSrc),
+    [activeDeity, currentImageSrc]
+  );
+
+  const appliedShringar = useMemo<AppliedShringarState>(() => {
+    if (ritualMode !== "vedic14") return {};
+    const doneSet = new Set(completedStepNumbers);
+    return {
+      itra: doneSet.has(8) || (isStepRunning && currentVedicStep.stepNumber === 8),
+      chandan: doneSet.has(9) || (isStepRunning && currentVedicStep.stepNumber === 9),
+      lal_chandan: doneSet.has(10) || (isStepRunning && currentVedicStep.stepNumber === 10),
+      bilvapatra: doneSet.has(11) || (isStepRunning && currentVedicStep.stepNumber === 11),
+      pushpa_mala: doneSet.has(12) || (isStepRunning && currentVedicStep.stepNumber === 12),
+      prashad: doneSet.has(13) || (isStepRunning && currentVedicStep.stepNumber === 13),
+    };
+  }, [completedStepNumbers, currentVedicStep.stepNumber, isStepRunning, ritualMode]);
+
+  const effectiveRitualEffect: ActiveRitualEffect =
+    ritualMode === "vedic14" ? (isStepRunning ? currentVedicStep.effect : null) : quickEffect;
+
+  const isEffectiveAartiActive =
+    ritualMode === "vedic14"
+      ? isStepRunning && currentVedicStep.effect === "maha_aarti"
+      : aartiRotating;
 
   const supportsAbhishek =
     activeDeity.shrine_mode === "twin_abhishek" || activeDeity.shrine_mode === "single_abhishek";
   const singleStream = activeDeity.shrine_mode !== "twin_abhishek";
 
+  const stepProgressFraction = Math.min(1, Math.max(0, stepElapsedMs / STEP_DURATION_MS));
+  const stepRemainingSec = Math.max(0, Math.ceil((STEP_DURATION_MS - stepElapsedMs) / 1000));
+  const dashOffset = RING_CIRCUMFERENCE * (1 - stepProgressFraction);
+
   return (
-    <div className="w-full max-w-3xl mx-auto">
-      {/* Hidden Admin-Configured Background Mantra/Bhajan HTML5 Audio Element */}
+    <div
+      className={
+        fullScreenMode
+          ? `relative w-full ${
+              dashboardEmbedded ? "h-[calc(100dvh-4rem)]" : "h-dvh md:h-[calc(100dvh-5rem)] pb-[64px] md:pb-0"
+            } bg-amber-50 text-amber-950 dark:bg-[#14050a] dark:text-white flex flex-col overflow-hidden transition-colors`
+          : "relative w-full max-w-4xl mx-auto h-[82dvh] min-h-[540px] rounded-3xl border-2 border-gold/45 bg-amber-50 text-amber-950 dark:bg-[#14050a] dark:text-white flex flex-col overflow-hidden shadow-2xl transition-colors"
+      }
+    >
       {resolvedAudioUrl && (
         <audio ref={htmlAudioRef} src={resolvedAudioUrl} loop preload="auto" />
       )}
 
-      {/* Spacious Shri Mandir Style Golden & Deep Maroon Shrine Container */}
-      <div className="rounded-[2rem] overflow-hidden border-2 border-gold/55 bg-gradient-to-b from-[#230811] via-[#340c18] to-[#120408] text-white shadow-[0_24px_60px_rgba(0,0,0,0.45)] flex flex-col">
-        {/* TOP SHRINE HEADER */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 border-b border-gold/25 bg-black/35">
-          <div className="min-w-0">
-            <p className="font-heading font-bold text-sm sm:text-base text-amber-200 truncate">
-              {sanctumSettings.daily_darshan_heading || "Har Har Mahadev · Aaj Ke Darshan"}
-            </p>
-            <p className="text-[11px] sm:text-xs text-white/80 truncate">
-              {panchang.dateLabel} · {panchang.tithi} · {activeDeity.hindi_name || activeDeity.name}
-            </p>
+      {/* TOP BAR (THEME-AWARE LIGHT & DARK MODE) + MULTI-DEITY SWITCHER */}
+      <div className="relative z-30 shrink-0 bg-gradient-to-b from-amber-100/95 via-orange-50/95 to-amber-50/90 text-amber-950 border-b border-amber-300/60 dark:from-[#3d140a]/95 dark:via-[#2c0d0c]/90 dark:to-[#1f070c]/80 dark:text-white dark:border-amber-400/20 backdrop-blur-md">
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-5 pt-2.5 pb-1.5">
+          <div className="flex items-center gap-2 min-w-0">
+            {ritualMode === "vedic14" ? (
+              <button
+                type="button"
+                onClick={exit14StepRitual}
+                className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-bold shadow shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Darshan
+              </button>
+            ) : (
+              fullScreenMode && (
+                <Link
+                  to={dashboardEmbedded ? "/dashboard" : "/"}
+                  aria-label="Back to Home"
+                  className="w-9 h-9 rounded-full bg-amber-900/10 hover:bg-amber-900/20 dark:bg-white/10 dark:hover:bg-white/20 border border-amber-900/15 dark:border-white/20 flex items-center justify-center shrink-0"
+                >
+                  <ArrowLeft className="h-4 w-4 text-amber-900 dark:text-amber-100" />
+                </Link>
+              )
+            )}
+
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-amber-700 dark:text-amber-300/90 font-semibold truncate">
+                {ritualMode === "vedic14"
+                  ? `Phase ${currentVedicStep.phaseIndex}/3 · ${currentVedicStep.phase}`
+                  : sanctumSettings.daily_darshan_heading || "Har Har Mahadev · Aaj Ke Darshan"}
+              </p>
+              <p className="font-heading font-bold text-xs sm:text-sm truncate">
+                {activeDeity.hindi_name || activeDeity.name} ·{" "}
+                {ritualMode === "vedic14" ? currentVedicStep.hindiTitle : panchang.dateLabel}
+              </p>
+            </div>
           </div>
-          <Badge className="rounded-full bg-amber-500/20 border border-gold/50 text-amber-200 px-3 py-1 text-xs font-bold shrink-0">
-            🪔 {sevaCount.toLocaleString("en-IN")}+ Seva Today
-          </Badge>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Badge className="rounded-full bg-amber-500/20 border border-amber-500/45 text-amber-900 dark:text-amber-100 px-2.5 py-0.5 text-[11px] font-bold">
+              🪔 {sevaCount.toLocaleString("en-IN")}+
+            </Badge>
+            {ritualMode === "darshan" && (
+              <Link
+                to={dashboardEmbedded ? "/dashboard/pujas" : "/pujas"}
+                className="hidden sm:inline-flex items-center gap-1 rounded-full bg-amber-600/15 hover:bg-amber-600/25 dark:bg-amber-500/25 dark:hover:bg-amber-500/40 border border-amber-500/40 px-2.5 py-1 text-[11px] font-semibold text-amber-950 dark:text-amber-100"
+              >
+                <BookOpen className="h-3 w-3" /> Book Pandit Puja
+              </Link>
+            )}
+          </div>
         </div>
 
-        {/* MULTI-DEITY SHRINE ICON RAIL (Baba Mahadev, Maa Laxmi, Ganesh Ji, Hanuman Ji...) */}
-        <div className="px-3 sm:px-5 pt-3 pb-2 border-b border-white/10 bg-black/25">
-          <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide pb-1">
+        {/* Multi-Deity Circular Switcher (Only in Darshan Mode) */}
+        {ritualMode === "darshan" && (
+          <div className="px-3 sm:px-5 pb-2 pt-1 flex items-center gap-3 overflow-x-auto scrollbar-hide">
             {deities.map((deity) => {
               const isSelected = deity.slug === activeDeity.slug;
               const thumb = deity.avatar_url || deity.shringar_image_url || deity.abhishek_image_url;
@@ -505,311 +771,501 @@ export const VirtualSanctumDarshan = ({
                     setActiveDeitySlug(deity.slug);
                     setStatusLabel(`🙏 Darshan: ${deity.name}`);
                   }}
-                  className="flex flex-col items-center gap-1 shrink-0 group min-w-[72px]"
+                  className="flex flex-col items-center gap-1 shrink-0 min-w-[64px]"
                 >
                   <div
-                    className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full p-0.5 transition-all flex items-center justify-center ${
+                    className={`w-12 h-12 rounded-full p-0.5 transition-all flex items-center justify-center ${
                       isSelected
-                        ? "bg-gradient-to-tr from-amber-300 via-gold to-orange-500 shadow-[0_0_16px_rgba(251,191,36,0.7)] scale-105"
-                        : "bg-white/20 hover:bg-gold/50"
+                        ? "bg-gradient-to-tr from-amber-400 via-gold to-orange-500 shadow-[0_0_16px_rgba(245,158,11,0.65)] scale-105"
+                        : "bg-amber-900/15 dark:bg-white/20 hover:bg-gold/50"
                     }`}
                   >
-                    <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-full overflow-hidden bg-[#2b0b15] flex items-center justify-center border border-black/40">
+                    <div className="w-11 h-11 rounded-full overflow-hidden bg-amber-950 flex items-center justify-center border border-black/25">
                       {thumb ? (
-                        <img
-                          src={thumb}
-                          alt={deity.name}
-                          className="w-full h-full object-cover"
-                        />
+                        <img src={thumb} alt={deity.name} className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-xl">{deity.icon_emoji || "🕉️"}</span>
+                        <span className="text-lg">{deity.icon_emoji || "🕉️"}</span>
                       )}
                     </div>
                   </div>
                   <span
-                    className={`text-[10px] sm:text-[11px] font-medium leading-tight text-center max-w-[78px] truncate ${
-                      isSelected ? "text-amber-300 font-bold" : "text-white/75 group-hover:text-white"
+                    className={`text-[10px] leading-tight text-center max-w-[68px] truncate ${
+                      isSelected
+                        ? "text-amber-800 dark:text-amber-300 font-bold"
+                        : "text-amber-950/75 dark:text-white/80"
                     }`}
                   >
-                    {deity.icon_emoji} {deity.name.replace(/^Baba |^Shri |^Maa /i, "")}
+                    {deity.name.replace(/^Baba |^Shri |^Maa /i, "")}
                   </span>
                 </button>
               );
             })}
           </div>
-        </div>
+        )}
+      </div>
 
-        {/* STAGE SWITCH PILLS + INSTRUMENT RINGERS (Ghanti & Damru) */}
-        <div className="px-3 sm:px-5 pt-2.5 pb-1.5 flex flex-wrap items-center justify-between gap-2 bg-black/20">
-          <div className="flex items-center gap-1 bg-black/45 p-1 rounded-full border border-white/10">
-            {activeDeity.abhishek_image_url && (
-              <button
-                type="button"
-                onClick={() => setStageMode("abhishek_photo")}
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition-colors ${
-                  stageMode === "abhishek_photo"
-                    ? "bg-gradient-saffron text-white shadow"
-                    : "text-white/75 hover:text-white"
-                }`}
-              >
-                Abhishek Swaroop
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setStageMode("shringar_photo")}
-              className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition-colors ${
-                stageMode === "shringar_photo"
-                  ? "bg-gradient-saffron text-white shadow"
-                  : "text-white/75 hover:text-white"
-              }`}
-            >
-              Shringar Darshan
-            </button>
-            <button
-              type="button"
-              onClick={() => setStageMode("live")}
-              className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
-                stageMode === "live"
-                  ? "bg-rose-600 text-white shadow"
-                  : "text-white/75 hover:text-white"
-              }`}
-            >
-              <Radio className="h-3 w-3" /> Live
-            </button>
+      {/* FULL-HEIGHT STRETCHING SANCTUM STAGE (ZERO TINY COLLAPSE ON ANY DEVICE) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center">
+        {stageMode === "live" && streamConfig.url && ritualMode === "darshan" ? (
+          <div className="w-full h-full flex items-center justify-center bg-black">
+            <HLSVideoPlayer
+              streamUrl={streamConfig.url}
+              backupStreamUrl={streamConfig.backupUrl}
+              isLive={streamConfig.isLive}
+              title={streamConfig.title}
+              viewerCount={streamConfig.viewerCount}
+              streamType={streamConfig.streamType}
+            />
           </div>
-
-          <div className="flex items-center gap-2">
-            {/* Interactive Temple Ghanti */}
-            <button
-              type="button"
-              onClick={handleRingGhanti}
-              title="Ring Temple Ghanti"
-              className="h-9 px-3 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-gold/50 text-amber-200 flex items-center gap-1.5 text-xs font-semibold shadow"
-            >
-              <Bell className={`h-3.5 w-3.5 ${bellRinging ? "animate-seva-bell text-amber-100" : ""}`} />
-              <span>Ghanti</span>
-            </button>
-
-            {/* Interactive Shiv Damru */}
-            <button
-              type="button"
-              onClick={handlePlayDamru}
-              title="Play Shiv Damru"
-              className="h-9 px-3 rounded-full bg-orange-500/20 hover:bg-orange-500/35 border border-orange-400/50 text-orange-200 flex items-center gap-1.5 text-xs font-semibold shadow"
-            >
-              <span className={`inline-block text-sm ${damruShaking ? "animate-seva-bell" : ""}`}>
-                🥁
-              </span>
-              <span>Damru</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleWhatsAppShare}
-              aria-label="Share Darshan on WhatsApp"
-              className="w-9 h-9 rounded-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 flex items-center justify-center shadow shrink-0"
-            >
-              <MessageCircle className="h-4 w-4 text-white" />
-            </button>
-          </div>
-        </div>
-
-        {/* SPACIOUS AUTO-FITTED SANCTUM STAGE (RESPECTS ANY DAILY CMS PHOTO'S EXACT SHAPE) */}
-        <div className="px-3 sm:px-5 py-2">
-          <div
-            style={stageMode === "live" ? undefined : { aspectRatio: `${stageRatio}` }}
-            className={`relative w-full mx-auto rounded-2xl overflow-hidden border-2 border-gold/50 shadow-[0_0_40px_rgba(245,158,11,0.25)] bg-black ${
-              stageMode === "live" ? "aspect-video" : "max-h-[64dvh]"
-            }`}
-          >
-            {stageMode === "live" && streamConfig.url ? (
-              <div className="w-full h-full flex items-center justify-center bg-black">
-                <HLSVideoPlayer
-                  streamUrl={streamConfig.url}
-                  backupStreamUrl={streamConfig.backupUrl}
-                  isLive={streamConfig.isLive}
-                  title={streamConfig.title}
-                  viewerCount={streamConfig.viewerCount}
-                  streamType={streamConfig.streamType}
-                />
-              </div>
-            ) : (
-              <img
-                src={currentImageSrc}
-                alt={`${activeDeity.name} Daily Sanctum Darshan`}
-                className="w-full h-full object-contain bg-black"
-                onLoad={(e) => {
-                  const { naturalWidth, naturalHeight } = e.currentTarget;
-                  if (naturalWidth > 0 && naturalHeight > 0) {
-                    const raw = naturalWidth / naturalHeight;
-                    setStageRatio(Math.min(1.65, Math.max(0.65, raw)));
-                  }
-                }}
+        ) : (
+          <AspectLockedStage
+            imageSrc={currentImageSrc}
+            imageAlt={`${activeDeity.name} Sanctum Darshan`}
+            maxImageHeightRatio={ritualMode === "vedic14" ? 0.88 : 0.94}
+            ambientChildren={
+              <SanctumRitualCanvas
+                layerMode="ambient"
+                activeEffect={effectiveRitualEffect}
+                aartiActive={isEffectiveAartiActive}
+                diyaLit={ritualMode === "vedic14" ? currentVedicStep.phaseIndex >= 2 : true}
+                singleStream={singleStream}
+                targets={activeTargets}
+                bellRinging={bellRinging}
+                damruShaking={damruShaking}
               />
-            )}
-
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_60%,rgba(15,3,7,0.55)_100%)]" />
-
-            {/* Live 60fps Fluid, Kalash, Bilvapatra, Pushpa Varsha & Brass Aarti Canvas */}
+            }
+          >
             <SanctumRitualCanvas
-              activeEffect={activeEffect}
-              aartiActive={aartiRotating}
-              diyaLit={true}
+              layerMode="aligned"
+              activeEffect={effectiveRitualEffect}
+              aartiActive={false}
+              diyaLit={false}
               singleStream={singleStream}
               targets={activeTargets}
+              appliedShringar={appliedShringar}
             />
+          </AspectLockedStage>
+        )}
 
-            {/* Deity Name & Mantra Ribbon */}
-            <div className="pointer-events-none absolute top-2.5 left-3 z-30 rounded-full bg-black/65 border border-gold/35 backdrop-blur-md px-3 py-1 text-[11px] font-medium text-amber-200">
-              {activeDeity.icon_emoji} {activeDeity.name} · {activeDeity.subtitle || "Sanctum Darshan"}
-            </div>
-
-            {/* Bottom Interactive Status Pill */}
-            <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/70 border border-gold/40 backdrop-blur-md px-3.5 py-1 text-[11px] font-medium text-amber-100 whitespace-nowrap shadow-lg">
-              {statusLabel}
-            </div>
-          </div>
+        {/* Top Stage Pill */}
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/70 text-amber-100 px-3.5 py-1 shadow-lg border border-amber-300/45 backdrop-blur-md text-center max-w-[76vw] truncate">
+          <span className="text-[11px] font-bold">
+            {ritualMode === "vedic14"
+              ? `Step ${currentVedicStep.stepNumber}/14 · ${currentVedicStep.title}`
+              : `${activeDeity.icon_emoji} ${activeDeity.name} · ${panchang.tithi}`}
+          </span>
         </div>
 
-        {/* DIRECT INTERACTIVE PUJA & ABHISHEK CONTROLS */}
-        <div className="px-3 sm:px-5 pt-2 pb-4 space-y-3">
-          <div className={`grid gap-2 ${supportsAbhishek ? "grid-cols-5" : "grid-cols-4"}`}>
-            {supportsAbhishek && (
-              <>
+        {(inlineHint || quickCountdown > 0) && (
+          <div className="pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/80 border border-amber-400/60 px-3.5 py-1 text-[11px] font-bold text-amber-200 backdrop-blur-md shadow-lg">
+            {inlineHint || `⏱️ Ritual Active · ${quickCountdown}s`}
+          </div>
+        )}
+
+        {/* ═══ MODE A: DARSHAN FLOATING CONTROLS ═══ */}
+        {ritualMode === "darshan" && (
+          <>
+            {/* Left Floating Orbs */}
+            <div className="absolute left-2.5 sm:left-5 bottom-20 z-30 flex flex-col gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  triggerQuickOffering15s(
+                    "pushpa_mala",
+                    "belpatra",
+                    `🌺 Pushpa Mala Arpan (${activeDeity.name})`,
+                    false,
+                    11
+                  )
+                }
+                className="flex flex-col items-center gap-1"
+              >
+                <div className={MEDALLION_BUTTON_CLASS}>
+                  <Flower2 className="h-5 w-5 text-rose-600 dark:text-rose-300" />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  Pushp
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  triggerQuickOffering15s(
+                    "bilvapatra",
+                    "belpatra",
+                    `🍃 Bilvapatra Arpan (${activeDeity.name})`,
+                    false,
+                    10
+                  )
+                }
+                className="flex flex-col items-center gap-1"
+              >
+                <div className={MEDALLION_BUTTON_CLASS}>
+                  <Leaf className="h-5 w-5 text-emerald-700 dark:text-emerald-300" />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  Bilvapatra
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleAarti}
+                className="flex flex-col items-center gap-1"
+              >
+                <div
+                  className={`${MEDALLION_BUTTON_CLASS} ${
+                    aartiRotating ? "!bg-amber-500 !text-slate-950 border-white ring-4 ring-amber-400/50" : ""
+                  }`}
+                >
+                  <Flame className={`h-5 w-5 ${aartiRotating ? "text-slate-950" : "text-orange-600 dark:text-amber-300"}`} />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  {aartiRotating ? "Stop Aarti" : "Aarti"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRingGhanti}
+                className="flex flex-col items-center gap-1"
+              >
+                <div
+                  className={`${MEDALLION_BUTTON_CLASS} ${
+                    bellRinging ? "ring-4 ring-amber-400/60" : ""
+                  }`}
+                >
+                  <Bell className={`h-5 w-5 text-amber-700 dark:text-amber-300 ${bellRinging ? "animate-ghanta-swing" : ""}`} />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  Ghanta
+                </span>
+              </button>
+            </div>
+
+            {/* Right Floating Orbs */}
+            <div className="absolute right-2.5 sm:right-5 bottom-20 z-30 flex flex-col gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  setStageMode((curr) =>
+                    curr === "live"
+                      ? "shringar_photo"
+                      : streamConfig.url
+                      ? "live"
+                      : curr === "shringar_photo" && activeDeity.abhishek_image_url
+                      ? "abhishek_photo"
+                      : "shringar_photo"
+                  )
+                }
+                className="flex flex-col items-center gap-1"
+              >
+                <div
+                  className={`${MEDALLION_BUTTON_CLASS} ${
+                    stageMode === "live" ? "!bg-rose-600 !text-white border-rose-200" : ""
+                  }`}
+                >
+                  <Radio className={`h-5 w-5 ${stageMode === "live" ? "text-white" : "text-orange-600 dark:text-orange-300"}`} />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  {stageMode === "live" ? "Photo" : streamConfig.url ? "Live" : "Swaroop"}
+                </span>
+              </button>
+
+              {supportsAbhishek && (
                 <button
                   type="button"
                   onClick={() =>
-                    triggerSanctumRitual(
+                    triggerQuickOffering15s(
                       "jal",
                       "jal_abhishek",
-                      `💧 ${activeDeity.name} Ganga Jal Abhishek`,
-                      true
+                      `💧 Jal Abhishek (${activeDeity.name})`,
+                      true,
+                      0
                     )
                   }
-                  className={`min-h-[64px] rounded-xl border p-1.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                    activeEffect === "jal"
-                      ? "border-sky-300 bg-sky-500/30 text-white shadow-lg"
-                      : "border-white/15 bg-white/5 hover:bg-sky-500/15 text-sky-200"
-                  }`}
+                  className="flex flex-col items-center gap-1"
                 >
-                  <Droplets className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-                  <span className="text-[10px] sm:text-xs font-semibold">Jal</span>
+                  <div className={MEDALLION_BUTTON_CLASS}>
+                    <Droplets className="h-5 w-5 text-sky-600 dark:text-sky-300" />
+                  </div>
+                  <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                    Jal Snan
+                  </span>
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerSanctumRitual(
-                      "doodh",
-                      "doodh_abhishek",
-                      `🥛 ${activeDeity.name} Panchamrit Doodh`,
-                      true
-                    )
-                  }
-                  className={`min-h-[64px] rounded-xl border p-1.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                    activeEffect === "doodh"
-                      ? "border-amber-200 bg-amber-100/25 text-white shadow-lg"
-                      : "border-white/15 bg-white/5 hover:bg-white/15 text-amber-100"
-                  }`}
-                >
-                  <Milk className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-                  <span className="text-[10px] sm:text-xs font-semibold">Doodh</span>
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={() =>
-                triggerSanctumRitual(
-                  "belpatra",
-                  "belpatra",
-                  `🍃 ${activeDeity.name} Bilvapatra / Tulsi Arpan`,
-                  false
-                )
-              }
-              className={`min-h-[64px] rounded-xl border p-1.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                activeEffect === "belpatra"
-                  ? "border-emerald-300 bg-emerald-500/30 text-white shadow-lg"
-                  : "border-white/15 bg-white/5 hover:bg-emerald-500/15 text-emerald-300"
-              }`}
-            >
-              <Leaf className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-              <span className="text-[10px] sm:text-xs font-semibold">
-                {supportsAbhishek ? "Belpatra" : "Patra"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                triggerSanctumRitual(
-                  "pushp",
-                  "pushp",
-                  `🌺 Pushpa Varsha for ${activeDeity.name}`,
-                  false
-                )
-              }
-              className={`min-h-[64px] rounded-xl border p-1.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                activeEffect === "pushp"
-                  ? "border-rose-300 bg-rose-500/30 text-white shadow-lg"
-                  : "border-white/15 bg-white/5 hover:bg-rose-500/15 text-rose-300"
-              }`}
-            >
-              <Flower2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-              <span className="text-[10px] sm:text-xs font-semibold">Pushp</span>
-            </button>
-
-            {!supportsAbhishek && (
               <button
                 type="button"
                 onClick={handlePlayDamru}
-                className="min-h-[64px] rounded-xl border border-white/15 bg-white/5 hover:bg-amber-500/15 text-amber-200 p-1.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95"
+                className="flex flex-col items-center gap-1"
               >
-                <span className="text-base">🥁</span>
-                <span className="text-[10px] sm:text-xs font-semibold">Damru</span>
+                <div
+                  className={`${MEDALLION_BUTTON_CLASS} ${
+                    damruShaking ? "ring-4 ring-orange-400/60" : ""
+                  }`}
+                >
+                  <span className={`text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>
+                    🥁
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  Damru
+                </span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={handleToggleAarti}
-              className={`min-h-[64px] rounded-xl border p-1.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                aartiRotating
-                  ? "border-amber-300 bg-amber-500 text-slate-950 font-bold shadow-lg"
-                  : "border-white/15 bg-white/5 hover:bg-amber-500/20 text-amber-300"
-              }`}
-            >
-              <Flame className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-              <span className="text-[10px] sm:text-xs font-semibold">
-                {aartiRotating ? "Stop Aarti" : "Aarti"}
+              <button
+                type="button"
+                onClick={handleWhatsAppShare}
+                aria-label="Share Online Puja on WhatsApp"
+                className="flex flex-col items-center gap-1"
+              >
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-600 text-white shadow-lg border border-emerald-300/70 flex items-center justify-center transition-all active:scale-90">
+                  <MessageCircle className="h-5 w-5" />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  Share
+                </span>
+              </button>
+            </div>
+
+            {/* Center Glowing 14-Step Trigger Orb */}
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={enter14StepRitual}
+                className="group flex flex-col items-center active:scale-95 transition-transform"
+              >
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-amber-100 via-amber-300 to-orange-500 p-1 shadow-[0_0_28px_rgba(245,158,11,0.75)] ring-4 ring-amber-400/35 flex items-center justify-center">
+                  <div className="w-full h-full rounded-full bg-[#3a120a] flex flex-col items-center justify-center text-amber-200">
+                    <span className="text-2xl sm:text-3xl leading-none">🏺</span>
+                  </div>
+                </div>
+                <span className="-mt-2 rounded-full bg-gradient-to-r from-red-600 via-rose-600 to-orange-600 text-white text-[11px] sm:text-xs font-extrabold tracking-wide px-4 py-1 shadow-lg border border-amber-200/70 flex items-center gap-1 whitespace-nowrap">
+                  <Sparkles className="h-3 w-3 text-amber-200" />
+                  VEDIC PUJA (14 Steps)
+                </span>
+              </button>
+              <span className="text-[10px] text-white bg-black/70 px-3 py-0.5 rounded-full backdrop-blur-md border border-white/10 max-w-[74vw] truncate">
+                {statusLabel}
               </span>
-            </button>
-          </div>
+            </div>
+          </>
+        )}
 
-          {supportsAbhishek && (
-            <Button
-              type="button"
-              onClick={() => {
-                ensureAudioPlayingOnInteraction();
-                setAbhishekOpen(true);
-              }}
-              className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 hover:opacity-95 text-white font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/25 border border-amber-300/40"
-            >
-              <Sparkles className="h-4 w-4 mr-2" />
-              Abhishek (PUJA) — Sampoorna 4-Step Mantra Vidhi
-            </Button>
-          )}
+        {/* ═══ MODE B: INLINE INSTAGRAM-FILTER SCROLLABLE 14-STEP CAROUSEL ═══ */}
+        {ritualMode === "vedic14" && (
+          <>
+            {/* Quick Instrument Medallions on Right Side During 14-Step Puja */}
+            <div className="absolute right-3 sm:right-5 top-[42%] -translate-y-1/2 z-30 flex flex-col gap-3">
+              <button type="button" onClick={handleRingGhanti} className="flex flex-col items-center gap-1">
+                <div className={`${MEDALLION_BUTTON_CLASS} ${bellRinging ? "ring-4 ring-amber-400/60" : ""}`}>
+                  <Bell className={`h-5 w-5 text-amber-700 dark:text-amber-300 ${bellRinging ? "animate-ghanta-swing" : ""}`} />
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">Ghanta</span>
+              </button>
+              <button type="button" onClick={handlePlayDamru} className="flex flex-col items-center gap-1">
+                <div className={`${MEDALLION_BUTTON_CLASS} ${damruShaking ? "ring-4 ring-orange-400/60" : ""}`}>
+                  <span className={`text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>🥁</span>
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">Damru</span>
+              </button>
+              <button type="button" onClick={handleToggleMute} className="flex flex-col items-center gap-1">
+                <div className={MEDALLION_BUTTON_CLASS}>
+                  {muted ? (
+                    <VolumeX className="h-5 w-5 text-slate-600 dark:text-white/70" />
+                  ) : (
+                    <Volume2 className="h-5 w-5 text-amber-700 dark:text-amber-300" />
+                  )}
+                </div>
+                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  {muted ? "Muted" : "Mantra"}
+                </span>
+              </button>
+            </div>
 
-          {/* Admin-Managed Background Bhajan / Mantra Audio Bar */}
-          <div className="rounded-xl bg-black/50 border border-white/12 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            {/* Bottom Floating Instagram-Style Filter Strip Overlay */}
+            <div className="absolute bottom-0 inset-x-0 z-30 px-2 sm:px-6 pb-3 pt-8 bg-gradient-to-t from-black/95 via-black/75 to-transparent text-white space-y-2">
+              {allStepsDone && (
+                <div className="max-w-xl mx-auto rounded-2xl border border-emerald-400/60 bg-emerald-950/85 backdrop-blur-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xl">
+                  <span className="font-semibold text-emerald-100 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 text-amber-300 shrink-0" />
+                    सम्पूर्ण १४-चरण पूजा पूर्ण — हर हर महादेव!
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={resetVedicRitual}
+                      className="h-7 rounded-full border-emerald-300/45 bg-black/50 text-white text-[11px]"
+                    >
+                      <RotateCcw className="h-3 w-3 mr-1" /> Restart
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={exit14StepRitual}
+                      className="h-7 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-[11px]"
+                    >
+                      <LogOut className="h-3 w-3 mr-1" /> Exit Darshan
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Mantra & Progress */}
+              <div className="max-w-2xl mx-auto text-center space-y-0.5 px-2">
+                <p className="font-heading text-xs sm:text-base font-bold text-amber-200 leading-snug drop-shadow">
+                  {currentVedicStep.sanskritMantra}
+                </p>
+                <p className="text-[10px] sm:text-xs text-white/80 line-clamp-1">
+                  {currentVedicStep.meaning}
+                </p>
+              </div>
+
+              <div className="max-w-xl mx-auto flex items-center justify-between gap-2.5 px-2 text-[11px] text-amber-100">
+                <span className="font-mono font-bold text-amber-300 shrink-0">
+                  {isStepRunning
+                    ? `⏱️ ${stepRemainingSec}s`
+                    : completedStepNumbers.includes(currentVedicStep.stepNumber)
+                    ? "✓ Done"
+                    : "15s Step"}
+                </span>
+                <div className="h-1.5 flex-1 rounded-full bg-white/20 overflow-hidden">
+                  <div
+                    className={`h-full bg-gradient-to-r ${currentVedicStep.accentGradient} transition-[width] duration-75`}
+                    style={{ width: `${Math.round(stepProgressFraction * 100)}%` }}
+                  />
+                </div>
+                <label className="flex items-center gap-1 shrink-0 cursor-pointer">
+                  <span className="text-[10px] text-white/85">Auto</span>
+                  <Switch checked={autoAdvance} onCheckedChange={setAutoAdvance} className="scale-75" />
+                </label>
+              </div>
+
+              {/* Instagram-Filter Scrollable Circular Selector */}
+              <div
+                ref={filterStripRef}
+                className="max-w-3xl mx-auto flex items-center gap-2.5 overflow-x-auto snap-x snap-mandatory scrollbar-hide px-6 py-1"
+              >
+                {VEDIC_RITUAL_STEPS.map((step, idx) => {
+                  const isActive = idx === activeStepIndex;
+                  const isCompleted = completedStepNumbers.includes(step.stepNumber);
+                  const isLocked = idx > unlockedStepIndex && !isCompleted;
+
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => handleFilterOrbClick(idx)}
+                      disabled={isLocked}
+                      className={`snap-center relative flex flex-col items-center gap-1 shrink-0 min-w-[68px] transition-transform ${
+                        isActive ? "scale-110" : isLocked ? "opacity-45" : "opacity-90 hover:scale-105"
+                      }`}
+                    >
+                      <div className="relative w-16 h-16 flex items-center justify-center">
+                        <svg viewBox="0 0 64 64" className="w-16 h-16 -rotate-90">
+                          <circle
+                            cx="32"
+                            cy="32"
+                            r={RING_RADIUS}
+                            fill="none"
+                            stroke={isActive ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.14)"}
+                            strokeWidth="3.5"
+                          />
+                          {isActive && (
+                            <circle
+                              cx="32"
+                              cy="32"
+                              r={RING_RADIUS}
+                              fill="none"
+                              stroke="#fbbf24"
+                              strokeWidth="4"
+                              strokeLinecap="round"
+                              strokeDasharray={RING_CIRCUMFERENCE}
+                              strokeDashoffset={dashOffset}
+                            />
+                          )}
+                        </svg>
+                        <div
+                          className={`absolute inset-1.5 rounded-full flex items-center justify-center border shadow-md ${
+                            isCompleted
+                              ? "bg-emerald-500/90 border-emerald-200 text-white"
+                              : isActive
+                              ? `bg-gradient-to-br ${step.accentGradient} border-white text-slate-950`
+                              : "bg-black/75 border-white/30 text-white"
+                          }`}
+                        >
+                          {isLocked ? (
+                            <Lock className="h-3.5 w-3.5 text-white/75" />
+                          ) : isCompleted && !isActive ? (
+                            <Check className="h-4 w-4 text-white" />
+                          ) : (
+                            <span className="text-lg leading-none">{step.emoji}</span>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold leading-tight whitespace-nowrap ${
+                          isActive
+                            ? "bg-amber-400 text-slate-950"
+                            : "text-white/85 bg-black/55"
+                        }`}
+                      >
+                        {step.stepNumber}. {step.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Start Active Filter Step OR Finish & Exit Action */}
+              <div className="max-w-md mx-auto flex gap-2 px-2">
+                {allStepsDone && !isStepRunning ? (
+                  <Button
+                    type="button"
+                    onClick={exit14StepRitual}
+                    className="w-full min-h-[42px] rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500 text-white font-bold text-xs shadow-lg"
+                  >
+                    <LogOut className="h-4 w-4 mr-1.5" />
+                    🙏 Maha Aarti Complete — Return to Darshan
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={isStepRunning}
+                    onClick={() => startVedicStep(activeStepIndex)}
+                    className="w-full min-h-[42px] rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-600 text-white font-bold text-xs shadow-lg"
+                  >
+                    {isStepRunning ? (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                        {currentVedicStep.shortLabel} · {stepRemainingSec}s (Mantra Playing)
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5 mr-1.5" />
+                        Start {currentVedicStep.shortLabel} (15s Mantra)
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* BOTTOM FLOATING MANTRA AUDIO BAR (Theme-Aware Light & Dark Mode) */}
+      {ritualMode === "darshan" && (
+        <div className="relative z-30 shrink-0 bg-white/95 text-slate-900 border-t border-amber-200 dark:bg-[#1f0a06]/95 dark:text-white dark:border-amber-400/25 px-3 sm:px-5 py-2 space-y-1">
+          <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={handleToggleMantraAudio}
                 aria-label={mantraPlaying ? "Pause Background Bhajan" : "Play Background Bhajan"}
-                className="w-10 h-10 rounded-full bg-gradient-saffron text-white flex items-center justify-center shrink-0 shadow"
+                className="w-10 h-10 rounded-full bg-gradient-to-r from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow"
               >
                 {mantraPlaying ? (
                   <Pause className="h-4 w-4" />
@@ -818,52 +1274,39 @@ export const VirtualSanctumDarshan = ({
                 )}
               </button>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-amber-200 truncate flex items-center gap-1.5">
+                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 truncate flex items-center gap-1.5">
                   <Music className="h-3 w-3 shrink-0" />
                   {resolvedAudioTitle}
                 </p>
-                <p className="text-[10px] text-white/65 truncate">
+                <p className="text-[10px] text-slate-600 dark:text-white/70 truncate">
                   {mantraPlaying
                     ? resolvedAudioUrl
-                      ? "Playing Admin Sanctuary Audio (Looping)"
-                      : "Sacred Sanctum Om Drone Playing"
-                    : "Tap Play or any Puja button for continuous Mantra audio"}
+                      ? "Playing Sanctuary Mantra Audio"
+                      : "Om Tanpura Sacred Soundscape"
+                    : "Tap Play or any Puja orb for Mantra"}
                 </p>
               </div>
             </div>
+
             <button
               type="button"
               onClick={handleToggleMute}
               aria-label={muted ? "Unmute" : "Mute"}
-              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 text-white"
+              className="w-10 h-10 rounded-full bg-amber-900/10 hover:bg-amber-900/20 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center shrink-0 text-amber-900 dark:text-white"
             >
-              {muted ? <VolumeX className="h-4 w-4 text-white/60" /> : <Volume2 className="h-4 w-4" />}
+              {muted ? <VolumeX className="h-4 w-4 opacity-60" /> : <Volume2 className="h-4 w-4" />}
             </button>
           </div>
 
-          {/* Community Ticker */}
           {currentTicker && (
-            <div className="rounded-lg bg-black/45 border border-gold/25 px-3 py-1.5 text-[11px] text-amber-100/95 truncate">
-              🙏 <strong className="text-white">{currentTicker.devotee_name}</strong>{" "}
+            <div className="text-[11px] text-amber-900/85 dark:text-amber-100/90 truncate px-1">
+              🙏 <strong className="text-amber-950 dark:text-white">{currentTicker.devotee_name}</strong>{" "}
               {SEVA_LABELS[currentTicker.seva_type]?.tickerVerb || "ne seva arpit ki"} · 🪔 Aaj{" "}
               {sevaCount.toLocaleString("en-IN")}+ Seva sampann
             </div>
           )}
         </div>
-      </div>
-
-      {/* Guided Full-Screen 4-Step Abhishek Modal */}
-      <TwinShivlingAbhishekModal
-        open={abhishekOpen}
-        onOpenChange={setAbhishekOpen}
-        deity={activeDeity}
-        onStepComplete={async (sevaType) => {
-          await logSeva(sevaType);
-        }}
-        onAllStepsComplete={async () => {
-          await logSeva("abhishek_full");
-        }}
-      />
+      )}
     </div>
   );
 };

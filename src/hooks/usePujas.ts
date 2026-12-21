@@ -2,6 +2,9 @@ import { useQuery, QueryClientContext } from "@tanstack/react-query";
 import { useContext } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizePujaRecord, type NormalizedPuja } from "@/lib/pujaCms";
+import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+
+const FEATURED_PUJAS_SWR_KEY = "kailash_featured_pujas_swr";
 
 export async function fetchActivePujas(): Promise<NormalizedPuja[]> {
   const { data, error } = await (supabase.from("pujas" as any) as any)
@@ -10,10 +13,12 @@ export async function fetchActivePujas(): Promise<NormalizedPuja[]> {
 
   if (error) throw error;
   const rows = (data || []) as Array<Record<string, unknown>>;
-  return rows
+  const normalized = rows
     .map((row) => normalizePujaRecord(row as any))
     .filter((puja) => puja.active !== false)
     .sort((a, b) => Number(b.featured) - Number(a.featured) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  writeSwrCache(FEATURED_PUJAS_SWR_KEY, normalized);
+  return normalized;
 }
 
 export function selectFeaturedPujas(pujas: NormalizedPuja[], limit = 4): NormalizedPuja[] {
@@ -38,6 +43,10 @@ export function useFeaturedPujas(limit = 4) {
 
   return useQuery({
     queryKey: ["pujas", "featured", limit],
+    initialData: () => {
+      const cached = readSwrCache<NormalizedPuja[]>(FEATURED_PUJAS_SWR_KEY);
+      return cached ? selectFeaturedPujas(cached, limit) : undefined;
+    },
     queryFn: async () => {
       const all = await fetchActivePujas();
       return selectFeaturedPujas(all, limit);

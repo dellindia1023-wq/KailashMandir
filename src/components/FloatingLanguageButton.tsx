@@ -1,7 +1,10 @@
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Globe } from "lucide-react";
+import { useInRouterContext, useLocation } from "react-router-dom";
 
-const FloatingLanguageButton = () => {
+const HIDDEN_ROUTES = ["/online-puja", "/abhishek", "/dashboard/online-puja"];
+
+const FloatingLanguageButtonView = () => {
   const { language, setLanguage } = useLanguage();
 
   return (
@@ -14,6 +17,19 @@ const FloatingLanguageButton = () => {
       <span className="text-xs font-bold">{language === "en" ? "हिं" : "EN"}</span>
     </button>
   );
+};
+
+const FloatingLanguageButtonRouterAware = () => {
+  const { pathname } = useLocation();
+  if (HIDDEN_ROUTES.some((route) => pathname.startsWith(route))) {
+    return null;
+  }
+  return <FloatingLanguageButtonView />;
+};
+
+const FloatingLanguageButton = () => {
+  const inRouter = useInRouterContext();
+  return inRouter ? <FloatingLanguageButtonRouterAware /> : <FloatingLanguageButtonView />;
 };
 
 export default FloatingLanguageButton;

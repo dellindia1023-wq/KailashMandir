@@ -340,3 +340,4 @@ export async function toggleAartiReminderPreference(enable: boolean): Promise<bo
   window.localStorage.setItem(AARTI_REMINDER_STORAGE_KEY, "true");
   return true;
 }
+

@@ -157,6 +157,12 @@ const Header = () => {
             href: "/verify-volunteer",
             icon: QrCode,
           },
+          {
+            title: "Official Social Channels",
+            desc: "Follow temple Instagram, Facebook, YouTube & updates",
+            href: "/social",
+            icon: Sparkles,
+          },
         ],
       },
     ],
@@ -168,7 +174,7 @@ const Header = () => {
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("nav.pujas"), href: "/pujas", isRoute: true },
     { name: t("nav.donate"), href: "/donate", isRoute: true },
-    { name: "Social Pages", href: "/social", isRoute: true },
+    { name: "Online Puja", href: "/online-puja", isRoute: true },
     { name: t("nav.contact"), href: "/contact", isRoute: true },
   ];
 
@@ -193,6 +199,7 @@ const Header = () => {
 
   const isLinkActive = (href: string) => {
     if (href === "/") return location.pathname === "/";
+    if (href === "/online-puja" && location.pathname === "/abhishek") return true;
     return location.pathname === href || location.pathname.startsWith(`${href}/`);
   };
 

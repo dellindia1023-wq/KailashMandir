@@ -1,16 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
 
-export type VirtualSevaType =
-  | "jal_abhishek"
-  | "doodh_abhishek"
-  | "bhasma"
-  | "pushp"
-  | "abhishek_full"
-  | "belpatra"
-  | "deepdan"
-  | "aarti"
-  | "ghanti";
+export type VirtualSevaType = "jal_abhishek" | "belpatra" | "deepdan" | "ghanti";
 
 export interface VirtualSevaRecord {
   id: string;
@@ -38,16 +29,22 @@ export interface FestivalDarshanPass {
   created_at: string;
 }
 
+export function getTodayIstDateString(): string {
+  const istNow = new Date(Date.now() + new Date().getTimezoneOffset() * 60000 + 5.5 * 3600000);
+  return istNow.toISOString().split("T")[0];
+}
+
+export function isDarshanPassExpired(visitDate?: string | null): boolean {
+  if (!visitDate) return true;
+  const normalized = visitDate.trim().slice(0, 10);
+  return normalized < getTodayIstDateString();
+}
+
 export const SEVA_LABELS: Record<VirtualSevaType, { title: string; tickerVerb: string; icon: string }> = {
-  jal_abhishek: { title: "Twin-Shivling Jal Abhishek", tickerVerb: "ne Twin Shivling par Jal Abhishek kiya", icon: "💧" },
-  doodh_abhishek: { title: "Doodh & Panchamrit Abhishek", tickerVerb: "ne Doodh Abhishek arpit kiya", icon: "🥛" },
-  bhasma: { title: "Belpatra & Bhasma Arpan", tickerVerb: "ne Belpatra aur Bhasma arpit kiya", icon: "🍃" },
-  pushp: { title: "Pushp & Deep Seva", tickerVerb: "ne Pushp & Akhand Deepdan kiya", icon: "🌺" },
-  abhishek_full: { title: "Sampoorna Twin-Shivling Abhishek", tickerVerb: "ne Sampoorna 4-Step Twin Abhishek sampann kiya", icon: "🔱" },
-  belpatra: { title: "Belpatra & Pushp Arpan", tickerVerb: "ne Twin Shivling par Belpatra arpit kiya", icon: "🍃" },
-  deepdan: { title: "Akhand Deepdan", tickerVerb: "ne Akhand Deepdan kiya", icon: "🪔" },
-  aarti: { title: "Sacred Brass Thali Aarti", tickerVerb: "ne Twin Shivling ki Aarti ki", icon: "🔥" },
-  ghanti: { title: "Ghanti & Shankhnaad", tickerVerb: "ne Ghanti & Shankhnaad kiya", icon: "🔔" },
+  jal_abhishek: { title: "Jal / Panchamrit Abhishek", tickerVerb: "ne abhi Jal Abhishek kiya", icon: "💧" },
+  belpatra: { title: "Belpatra & Pushp Arpan", tickerVerb: "ne abhi Belpatra arpit kiya", icon: "🍃" },
+  deepdan: { title: "Akhand Deepdan", tickerVerb: "ne abhi Akhand Deepdan kiya", icon: "🪔" },
+  ghanti: { title: "Ghanti & Shankhnaad", tickerVerb: "ne abhi Ghanti & Shankhnaad kiya", icon: "🔔" },
 };
 
 const SEVA_CACHE_KEY = "kailash_virtual_seva_cache";
@@ -59,7 +56,7 @@ const FALLBACK_SEVA_TICKER: VirtualSevaRecord[] = [
     id: "seed-1",
     devotee_name: "Priyanshu ji",
     devotee_city: "Agra",
-    seva_type: "jal_abhishek",
+    seva_type: "belpatra",
     created_at: new Date().toISOString(),
   },
   {
@@ -73,7 +70,7 @@ const FALLBACK_SEVA_TICKER: VirtualSevaRecord[] = [
     id: "seed-3",
     devotee_name: "Rajesh Verma",
     devotee_city: "Sikandra",
-    seva_type: "belpatra",
+    seva_type: "jal_abhishek",
     created_at: new Date().toISOString(),
   },
 ];
@@ -107,16 +104,16 @@ export async function fetchVirtualSevaSummary(): Promise<{
       const payload = {
         recentOfferings:
           recentRes.data.length > 0 ? (recentRes.data as VirtualSevaRecord[]) : FALLBACK_SEVA_TICKER,
-        todayCount: 52 + dbCount,
+        todayCount: 108 + dbCount,
       };
       writeSwrCache(SEVA_CACHE_KEY, payload);
       return payload;
     }
   } catch {
-    // Graceful fallback when offline
+    // Graceful fallback when migration hasn't run yet or device is offline
   }
 
-  return cached || { recentOfferings: FALLBACK_SEVA_TICKER, todayCount: 52 };
+  return cached || { recentOfferings: FALLBACK_SEVA_TICKER, todayCount: 108 };
 }
 
 export async function recordVirtualSevaOffering(input: {
@@ -136,17 +133,12 @@ export async function recordVirtualSevaOffering(input: {
     created_at: new Date().toISOString(),
   };
 
+  // Persist user's personal Bhakti & Seva History locally for instant dashboard display
   if (input.userId) {
     const historyKey = `${USER_SEVA_HISTORY_KEY}_${input.userId}`;
     const existing = readSwrCache<VirtualSevaRecord[]>(historyKey) || [];
-    writeSwrCache(historyKey, [entry, ...existing].slice(0, 40));
+    writeSwrCache(historyKey, [entry, ...existing].slice(0, 30));
   }
-
-  const cached = readSwrCache<{ recentOfferings: VirtualSevaRecord[]; todayCount: number }>(SEVA_CACHE_KEY);
-  writeSwrCache(SEVA_CACHE_KEY, {
-    recentOfferings: [entry, ...(cached?.recentOfferings || FALLBACK_SEVA_TICKER)].slice(0, 12),
-    todayCount: (cached?.todayCount || 52) + 1,
-  });
 
   try {
     const { data, error } = await supabaseAny
@@ -165,8 +157,14 @@ export async function recordVirtualSevaOffering(input: {
       return data as VirtualSevaRecord;
     }
   } catch {
-    // Offline/fallback handled above
+    // Fallback gracefully to local entry if offline or migration pending
   }
+
+  const cached = readSwrCache<{ recentOfferings: VirtualSevaRecord[]; todayCount: number }>(SEVA_CACHE_KEY);
+  writeSwrCache(SEVA_CACHE_KEY, {
+    recentOfferings: [entry, ...(cached?.recentOfferings || FALLBACK_SEVA_TICKER)].slice(0, 12),
+    todayCount: (cached?.todayCount || 108) + 1,
+  });
 
   return entry;
 }
@@ -181,7 +179,7 @@ export async function fetchUserBhaktiHistory(userId: string): Promise<VirtualSev
       .select("id, user_id, devotee_name, devotee_city, seva_type, sankalp_note, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
-      .limit(30);
+      .limit(20);
 
     if (!error && Array.isArray(data)) {
       const merged = data.length > 0 ? (data as VirtualSevaRecord[]) : cached;
@@ -193,14 +191,6 @@ export async function fetchUserBhaktiHistory(userId: string): Promise<VirtualSev
   }
 
   return cached;
-}
-
-export function isDarshanPassExpired(visitDate: string): boolean {
-  const istNow = new Date(
-    Date.now() + new Date().getTimezoneOffset() * 60000 + 5.5 * 3600000
-  );
-  const todayStr = istNow.toISOString().split("T")[0];
-  return visitDate.slice(0, 10) < todayStr;
 }
 
 export async function fetchUserDarshanPasses(userId: string): Promise<FestivalDarshanPass[]> {
@@ -237,11 +227,11 @@ export async function createFestivalDarshanPass(input: {
   timeSlot: string;
   devoteeCount: number;
 }): Promise<FestivalDarshanPass> {
-  if (!input.bookingId) {
-    throw new Error("QR Darshan Pass can only be generated for a confirmed Puja booking.");
+  if (!input.bookingId || !input.bookingId.trim()) {
+    throw new Error("A confirmed Puja booking is required to generate a QR Darshan Pass.");
   }
   if (isDarshanPassExpired(input.visitDate)) {
-    throw new Error("This Puja date has already passed; QR Pass is valid only for the Puja date.");
+    throw new Error("QR Darshan Pass is valid only for the scheduled Puja date and cannot be issued for a past date.");
   }
 
   const code = `KM-${new Date().getFullYear().toString().slice(-2)}-${Math.random()
@@ -253,7 +243,7 @@ export async function createFestivalDarshanPass(input: {
     id: crypto.randomUUID ? crypto.randomUUID() : `pass-${Date.now()}`,
     pass_code: code,
     user_id: input.userId,
-    booking_id: input.bookingId,
+    booking_id: input.bookingId.trim(),
     devotee_name: input.devoteeName.trim(),
     phone: input.phone?.trim() || null,
     festival_name: input.festivalName,
@@ -266,25 +256,34 @@ export async function createFestivalDarshanPass(input: {
 
   let created = fallbackPass;
   try {
-    const { data, error } = await supabaseAny
+    const baseInsert = {
+      pass_code: fallbackPass.pass_code,
+      user_id: fallbackPass.user_id,
+      devotee_name: fallbackPass.devotee_name,
+      phone: fallbackPass.phone,
+      festival_name: fallbackPass.festival_name,
+      visit_date: fallbackPass.visit_date,
+      time_slot: fallbackPass.time_slot,
+      devotee_count: fallbackPass.devotee_count,
+      status: "active",
+    };
+
+    let res = await supabaseAny
       .from("festival_darshan_passes")
-      .insert({
-        pass_code: fallbackPass.pass_code,
-        user_id: fallbackPass.user_id,
-        booking_id: fallbackPass.booking_id,
-        devotee_name: fallbackPass.devotee_name,
-        phone: fallbackPass.phone,
-        festival_name: fallbackPass.festival_name,
-        visit_date: fallbackPass.visit_date,
-        time_slot: fallbackPass.time_slot,
-        devotee_count: fallbackPass.devotee_count,
-        status: "active",
-      })
+      .insert({ ...baseInsert, booking_id: fallbackPass.booking_id })
       .select()
       .single();
 
-    if (!error && data) {
-      created = data as FestivalDarshanPass;
+    if (res.error) {
+      res = await supabaseAny
+        .from("festival_darshan_passes")
+        .insert(baseInsert)
+        .select()
+        .single();
+    }
+
+    if (!res.error && res.data) {
+      created = { booking_id: fallbackPass.booking_id, ...(res.data as FestivalDarshanPass) };
     }
   } catch {
     // fallback cache

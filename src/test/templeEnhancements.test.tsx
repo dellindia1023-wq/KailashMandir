@@ -245,7 +245,7 @@ describe("Temple Tours 2.5% Fee, Hero Clearance, Darshan Cards, Subscribe & Soci
     ).toBe("https://www.instagram.com/p/TestPost1/embed");
   });
 
-  it("includes Social Pages link in Navbar desktop links", async () => {
+  it("includes Online Puja link in Navbar desktop links in place of Social Pages", async () => {
     fromMock.mockImplementation(() => ({
       select: vi.fn(() => ({
         order: vi.fn(() => ({
@@ -262,8 +262,8 @@ describe("Temple Tours 2.5% Fee, Hero Clearance, Darshan Cards, Subscribe & Soci
       </MemoryRouter>
     );
 
-    const socialLink = screen.getByRole("link", { name: /Social Pages/i });
-    expect(socialLink.getAttribute("href")).toBe("/social");
+    const onlinePujaLink = screen.getByRole("link", { name: /^Online Puja$/i });
+    expect(onlinePujaLink.getAttribute("href")).toBe("/online-puja");
   });
 
   it("falls back seamlessly to deployed create-donation-order for Prasad Delivery & Temple Tours payment initialization", async () => {

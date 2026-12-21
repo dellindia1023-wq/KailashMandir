@@ -1,13 +1,7 @@
 import { useEffect, useRef } from "react";
+import type { VedicRitualEffect } from "@/lib/vedicRitualSteps";
 
-export type ActiveRitualEffect =
-  | null
-  | "jal"
-  | "doodh"
-  | "belpatra"
-  | "pushp"
-  | "bhasma_belpatra"
-  | "deep_pushp";
+export type ActiveRitualEffect = VedicRitualEffect;
 
 export interface ShivlingTargetCoords {
   leftX: number; // fraction 0..1
@@ -16,12 +10,26 @@ export interface ShivlingTargetCoords {
   rightY: number;
 }
 
+export interface AppliedShringarState {
+  itra?: boolean;
+  chandan?: boolean;
+  lal_chandan?: boolean;
+  bilvapatra?: boolean;
+  pushpa_mala?: boolean;
+  prashad?: boolean;
+}
+
 interface SanctumRitualCanvasProps {
   activeEffect: ActiveRitualEffect;
   aartiActive: boolean;
   diyaLit?: boolean;
   singleStream?: boolean;
   targets: ShivlingTargetCoords;
+  appliedShringar?: AppliedShringarState;
+  bellRinging?: boolean;
+  damruShaking?: boolean;
+  /** "aligned" draws target-locked liquid & shringar inside AspectLockedStage; "ambient" draws petals, Aarti & instruments full-viewport; "all" renders both */
+  layerMode?: "all" | "aligned" | "ambient";
 }
 
 interface DropParticle {
@@ -33,10 +41,26 @@ interface DropParticle {
   alpha: number;
   life: number;
   maxLife: number;
-  kind: "water" | "milk" | "bhasma" | "belpatra" | "rose" | "marigold" | "sparkle";
+  kind:
+    | "water"
+    | "gangajal"
+    | "milk"
+    | "dahi"
+    | "ghee"
+    | "honey"
+    | "sugar"
+    | "bhasma"
+    | "chandan"
+    | "kumkum"
+    | "mist"
+    | "belpatra"
+    | "rose"
+    | "marigold"
+    | "sparkle";
   angle: number;
   spin: number;
   swayOffset: number;
+  tilt: number;
 }
 
 interface RippleRing {
@@ -47,14 +71,131 @@ interface RippleRing {
   color: string;
 }
 
-/**
- * Draws a detailed 3-leafed Bilva Patra (Belpatra) directly on canvas
- */
-function drawBelpatra(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, angle: number, alpha: number) {
+interface LiquidStyle {
+  topRgba: string;
+  midRgba: string;
+  botRgba: string;
+  highlightRgba: string;
+  glowColor: string;
+  rippleRgb: string;
+  particleKind: DropParticle["kind"];
+  streamWidthFactor: number;
+  waveSpeed: number;
+  sprayWidth: number;
+  domeWashRgba: string;
+}
+
+const LIQUID_STYLES: Record<string, LiquidStyle> = {
+  jal: {
+    topRgba: "rgba(255, 255, 255, 0.34)",
+    midRgba: "rgba(241, 245, 249, 0.22)",
+    botRgba: "rgba(255, 255, 255, 0.12)",
+    highlightRgba: "rgba(255, 255, 255, 0.52)",
+    glowColor: "rgba(255, 255, 255, 0.45)",
+    rippleRgb: "248, 250, 252",
+    particleKind: "water",
+    streamWidthFactor: 0.0042,
+    waveSpeed: 4.2,
+    sprayWidth: 0.14,
+    domeWashRgba: "rgba(255, 255, 255, 0.14)",
+  },
+  doodh: {
+    topRgba: "rgba(255, 255, 255, 0.68)",
+    midRgba: "rgba(255, 253, 248, 0.55)",
+    botRgba: "rgba(255, 255, 255, 0.36)",
+    highlightRgba: "rgba(255, 255, 255, 0.85)",
+    glowColor: "rgba(255, 255, 255, 0.5)",
+    rippleRgb: "255, 255, 255",
+    particleKind: "milk",
+    streamWidthFactor: 0.0065,
+    waveSpeed: 2.7,
+    sprayWidth: 0.16,
+    domeWashRgba: "rgba(255, 255, 255, 0.28)",
+  },
+  dahi: {
+    topRgba: "rgba(255, 252, 235, 0.76)",
+    midRgba: "rgba(254, 249, 220, 0.62)",
+    botRgba: "rgba(255, 253, 240, 0.44)",
+    highlightRgba: "rgba(255, 255, 255, 0.82)",
+    glowColor: "rgba(254, 243, 199, 0.45)",
+    rippleRgb: "254, 249, 225",
+    particleKind: "dahi",
+    streamWidthFactor: 0.0085,
+    waveSpeed: 1.6,
+    sprayWidth: 0.14,
+    domeWashRgba: "rgba(254, 249, 225, 0.34)",
+  },
+  ghee: {
+    topRgba: "rgba(253, 224, 71, 0.48)",
+    midRgba: "rgba(245, 158, 11, 0.38)",
+    botRgba: "rgba(251, 191, 36, 0.24)",
+    highlightRgba: "rgba(254, 249, 195, 0.68)",
+    glowColor: "rgba(250, 204, 21, 0.48)",
+    rippleRgb: "253, 224, 71",
+    particleKind: "ghee",
+    streamWidthFactor: 0.0055,
+    waveSpeed: 2.1,
+    sprayWidth: 0.14,
+    domeWashRgba: "rgba(251, 191, 36, 0.22)",
+  },
+  shahad: {
+    topRgba: "rgba(217, 119, 6, 0.56)",
+    midRgba: "rgba(180, 83, 9, 0.46)",
+    botRgba: "rgba(217, 119, 6, 0.28)",
+    highlightRgba: "rgba(253, 186, 116, 0.64)",
+    glowColor: "rgba(217, 119, 6, 0.45)",
+    rippleRgb: "245, 158, 11",
+    particleKind: "honey",
+    streamWidthFactor: 0.0062,
+    waveSpeed: 1.4,
+    sprayWidth: 0.13,
+    domeWashRgba: "rgba(217, 119, 6, 0.22)",
+  },
+  sharkara: {
+    topRgba: "rgba(255, 255, 255, 0.38)",
+    midRgba: "rgba(254, 249, 231, 0.24)",
+    botRgba: "rgba(255, 255, 255, 0.14)",
+    highlightRgba: "rgba(255, 255, 255, 0.78)",
+    glowColor: "rgba(255, 255, 255, 0.45)",
+    rippleRgb: "255, 255, 255",
+    particleKind: "sugar",
+    streamWidthFactor: 0.004,
+    waveSpeed: 3.1,
+    sprayWidth: 0.15,
+    domeWashRgba: "rgba(255, 255, 255, 0.18)",
+  },
+  gangajal: {
+    topRgba: "rgba(248, 250, 252, 0.4)",
+    midRgba: "rgba(226, 232, 240, 0.26)",
+    botRgba: "rgba(255, 255, 255, 0.14)",
+    highlightRgba: "rgba(255, 255, 255, 0.68)",
+    glowColor: "rgba(248, 250, 252, 0.52)",
+    rippleRgb: "248, 250, 252",
+    particleKind: "gangajal",
+    streamWidthFactor: 0.0045,
+    waveSpeed: 4.5,
+    sprayWidth: 0.16,
+    domeWashRgba: "rgba(248, 250, 252, 0.16)",
+  },
+};
+
+function drawRealisticBilvapatra(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  angle: number,
+  alpha: number,
+  tilt = 1
+) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.scale(1, Math.max(0.45, Math.abs(Math.cos(tilt))));
   ctx.globalAlpha = alpha;
+  ctx.shadowBlur = 5;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowOffsetY = 2;
 
   const drawLeaflet = (lx: number, ly: number, rot: number, scale: number) => {
     ctx.save();
@@ -62,85 +203,255 @@ function drawBelpatra(ctx: CanvasRenderingContext2D, x: number, y: number, size:
     ctx.rotate(rot);
     ctx.scale(scale, scale);
 
-    const grad = ctx.createLinearGradient(0, -size, 0, size * 0.4);
-    grad.addColorStop(0, "#4ade80");
-    grad.addColorStop(0.6, "#16a34a");
-    grad.addColorStop(1, "#14532d");
+    const grad = ctx.createRadialGradient(-size * 0.15, -size * 0.65, 1, 0, -size * 0.55, size * 1.15);
+    grad.addColorStop(0, "#86efac");
+    grad.addColorStop(0.35, "#22c55e");
+    grad.addColorStop(0.75, "#15803d");
+    grad.addColorStop(1, "#052e16");
     ctx.fillStyle = grad;
 
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(size * 0.65, -size * 0.3, size * 0.55, -size * 0.95, 0, -size * 1.25);
-    ctx.bezierCurveTo(-size * 0.55, -size * 0.95, -size * 0.65, -size * 0.3, 0, 0);
+    ctx.bezierCurveTo(size * 0.58, -size * 0.18, size * 0.62, -size * 0.85, 0, -size * 1.32);
+    ctx.bezierCurveTo(-size * 0.62, -size * 0.85, -size * 0.58, -size * 0.18, 0, 0);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(187, 247, 208, 0.55)";
-    ctx.lineWidth = 0.8;
+    // Central midrib & delicate side veins
+    ctx.strokeStyle = "rgba(220, 252, 231, 0.62)";
+    ctx.lineWidth = Math.max(0.8, size * 0.08);
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -size * 1.05);
+    ctx.moveTo(0, -size * 0.04);
+    ctx.lineTo(0, -size * 1.15);
+    [-0.35, -0.62, -0.88].forEach((vy) => {
+      const span = (1 + vy) * size * 0.42;
+      ctx.moveTo(0, vy * size);
+      ctx.lineTo(span, (vy - 0.14) * size);
+      ctx.moveTo(0, vy * size);
+      ctx.lineTo(-span, (vy - 0.14) * size);
+    });
     ctx.stroke();
-
     ctx.restore();
   };
 
   // Petiole stem
-  ctx.strokeStyle = "#15803d";
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#166534";
+  ctx.lineWidth = Math.max(1.5, size * 0.14);
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.45);
-  ctx.lineTo(0, 0);
+  ctx.moveTo(0, size * 0.5);
+  ctx.lineTo(0, -size * 0.02);
   ctx.stroke();
 
-  // Center leaflet + Left + Right leaflets
-  drawLeaflet(0, 0, 0, 1.05);
-  drawLeaflet(-size * 0.14, 0, -0.92, 0.78);
-  drawLeaflet(size * 0.14, 0, 0.92, 0.78);
-
+  drawLeaflet(0, -size * 0.06, 0, 1.08);
+  drawLeaflet(-size * 0.16, 0.02, -1.02, 0.82);
+  drawLeaflet(size * 0.16, 0.02, 1.02, 0.82);
   ctx.restore();
 }
 
-/**
- * Draws lush rose petals or marigold blossoms on canvas
- */
-function drawFlowerPetal(
+function drawRealisticFlower(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   size: number,
   angle: number,
   alpha: number,
-  kind: "rose" | "marigold"
+  kind: "rose" | "marigold",
+  tilt = 1
 ) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.scale(1, Math.max(0.5, Math.abs(Math.cos(tilt))));
   ctx.globalAlpha = alpha;
+  ctx.shadowBlur = 4;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+  ctx.shadowOffsetY = 2;
 
   if (kind === "rose") {
-    const grad = ctx.createRadialGradient(0, -size * 0.2, 1, 0, 0, size);
-    grad.addColorStop(0, "#fb7185");
-    grad.addColorStop(0.65, "#e11d48");
-    grad.addColorStop(1, "#881337");
+    // Organic heart-curled velvet rose petal with sunlit edge
+    const grad = ctx.createRadialGradient(-size * 0.15, -size * 0.25, 1, 0, 0, size * 1.15);
+    grad.addColorStop(0, "#fda4af");
+    grad.addColorStop(0.35, "#f43f5e");
+    grad.addColorStop(0.75, "#be123c");
+    grad.addColorStop(1, "#4c0519");
     ctx.fillStyle = grad;
+
     ctx.beginPath();
-    ctx.moveTo(0, size * 0.5);
-    ctx.bezierCurveTo(size * 0.95, size * 0.2, size * 0.9, -size * 0.8, 0, -size * 0.6);
-    ctx.bezierCurveTo(-size * 0.9, -size * 0.8, -size * 0.95, size * 0.2, 0, size * 0.5);
+    ctx.moveTo(0, size * 0.58);
+    ctx.bezierCurveTo(size * 0.92, size * 0.35, size * 1.05, -size * 0.45, size * 0.25, -size * 0.72);
+    ctx.quadraticCurveTo(0, -size * 0.5, -size * 0.25, -size * 0.72);
+    ctx.bezierCurveTo(-size * 1.05, -size * 0.45, -size * 0.92, size * 0.35, 0, size * 0.58);
     ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 228, 230, 0.45)";
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
   } else {
-    // Multi-layered Marigold (Genda) blossom
-    ctx.fillStyle = "#f59e0b";
-    for (let p = 0; p < 7; p++) {
-      ctx.rotate((Math.PI * 2) / 7);
-      ctx.beginPath();
-      ctx.ellipse(0, size * 0.42, size * 0.28, size * 0.42, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Rich multi-tiered ruffled Genda (Marigold) blossom
+    const outerColors = ["#ea580c", "#f59e0b", "#fbbf24"];
+    outerColors.forEach((col, ringIdx) => {
+      const rScale = 1 - ringIdx * 0.24;
+      const count = 9 - ringIdx * 2;
+      ctx.fillStyle = col;
+      for (let p = 0; p < count; p++) {
+        ctx.save();
+        ctx.rotate((p * Math.PI * 2) / count + ringIdx * 0.3);
+        ctx.beginPath();
+        ctx.ellipse(0, size * 0.34 * rScale, size * 0.24 * rScale, size * 0.42 * rScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
     ctx.fillStyle = "#fef08a";
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.25, 0, Math.PI * 2);
+    ctx.arc(0, 0, size * 0.16, 0, Math.PI * 2);
     ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawTripundraMark(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scaleW: number,
+  hasLalBindu: boolean
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  const lineW = Math.max(24, scaleW * 0.088);
+  const lineH = Math.max(2.8, scaleW * 0.0072);
+  const gap = lineH * 2.15;
+
+  ctx.shadowBlur = 9;
+  ctx.shadowColor = "rgba(255, 251, 235, 0.75)";
+  ctx.strokeStyle = "#fefce8";
+  ctx.lineCap = "round";
+  ctx.lineWidth = lineH;
+
+  [-gap, 0, gap].forEach((dy) => {
+    ctx.beginPath();
+    ctx.moveTo(-lineW * 0.5, dy - 1.5);
+    ctx.quadraticCurveTo(0, dy + 2.8, lineW * 0.5, dy - 1.5);
+    ctx.stroke();
+  });
+
+  if (hasLalBindu) {
+    ctx.shadowColor = "rgba(225, 29, 72, 0.9)";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(3.8, scaleW * 0.013), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fecdd3";
+    ctx.beginPath();
+    ctx.arc(-1, -1, Math.max(1.3, scaleW * 0.0045), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws a lush 3D-textured Genda (Marigold), Mogra (Jasmine) & Crimson Rose garland
+ * wrapped cleanly around each Shivling / Vigraha base with natural depth and shadow.
+ */
+function drawRealisticPushpaMala(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scaleW: number,
+  t: number
+) {
+  ctx.save();
+  ctx.translate(x, y + scaleW * 0.042);
+
+  const rx = Math.max(28, scaleW * 0.105);
+  const ry = Math.max(22, scaleW * 0.088);
+
+  // Underlying silk garland cord shadow
+  ctx.strokeStyle = "rgba(20, 83, 45, 0.72)";
+  ctx.lineWidth = Math.max(3.5, scaleW * 0.01);
+  ctx.beginPath();
+  for (let s = 0; s <= 24; s++) {
+    const frac = s / 24;
+    const angle = Math.PI * 0.08 + frac * Math.PI * 0.84;
+    const px = -Math.cos(angle) * rx;
+    const py = Math.sin(angle) * ry;
+    if (s === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Lush alternating 3D ruffled Marigolds, Mogra pearls & Rosebuds
+  const blossomCount = 17;
+  for (let i = 0; i < blossomCount; i++) {
+    const frac = i / (blossomCount - 1);
+    const angle = Math.PI * 0.06 + frac * Math.PI * 0.88;
+    const bx = -Math.cos(angle) * rx;
+    const by = Math.sin(angle) * ry + Math.sin(t * 0.8 + i) * 0.5;
+    const flowerR = Math.max(4.5, scaleW * 0.0145);
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowOffsetY = 2;
+
+    if (i === Math.floor(blossomCount / 2)) {
+      // Center auspicious crimson Rose medallion with green Tulsi/Bel leaves
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath();
+      ctx.ellipse(-flowerR * 1.1, 0, flowerR * 0.7, flowerR * 0.4, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(flowerR * 1.1, 0, flowerR * 0.7, flowerR * 0.4, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      const roseGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, flowerR * 1.3);
+      roseGrad.addColorStop(0, "#fda4af");
+      roseGrad.addColorStop(0.5, "#e11d48");
+      roseGrad.addColorStop(1, "#881337");
+      ctx.fillStyle = roseGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, flowerR * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (i % 4 === 2) {
+      // Fragrant white Mogra jasmine cluster
+      ctx.fillStyle = "#f8fafc";
+      [
+        [-2.5, -2],
+        [2.5, -2],
+        [0, 2.5],
+        [0, 0],
+      ].forEach(([mx, my]) => {
+        ctx.beginPath();
+        ctx.arc(mx, my, flowerR * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (i % 2 === 0) {
+      // Deep Golden Marigold puff
+      const gGrad = ctx.createRadialGradient(-1.5, -1.5, 1, 0, 0, flowerR);
+      gGrad.addColorStop(0, "#fef08a");
+      gGrad.addColorStop(0.55, "#f59e0b");
+      gGrad.addColorStop(1, "#b45309");
+      ctx.fillStyle = gGrad;
+      for (let p = 0; p < 6; p++) {
+        ctx.rotate((Math.PI * 2) / 6);
+        ctx.beginPath();
+        ctx.arc(flowerR * 0.35, 0, flowerR * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Rich Crimson Rosebud
+      const rGrad = ctx.createRadialGradient(-1, -1, 1, 0, 0, flowerR * 0.9);
+      rGrad.addColorStop(0, "#fb7185");
+      rGrad.addColorStop(0.6, "#be123c");
+      rGrad.addColorStop(1, "#4c0519");
+      ctx.fillStyle = rGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, flowerR * 0.88, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -152,23 +463,26 @@ export const SanctumRitualCanvas = ({
   diyaLit = true,
   singleStream = false,
   targets,
+  appliedShringar,
+  bellRinging = false,
+  damruShaking = false,
+  layerMode = "all",
 }: SanctumRitualCanvasProps) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<DropParticle[]>([]);
   const ripplesRef = useRef<RippleRing[]>([]);
   const effectRef = useRef<ActiveRitualEffect>(activeEffect);
-  const aartiRef = useRef(aartiActive);
+  const aartiRef = useRef(aartiActive || activeEffect === "maha_aarti");
   const diyaRef = useRef(diyaLit);
   const singleRef = useRef(singleStream);
   const targetsRef = useRef(targets);
+  const shringarRef = useRef(appliedShringar);
+  const layerModeRef = useRef(layerMode);
 
   useEffect(() => {
     effectRef.current = activeEffect;
-  }, [activeEffect]);
-
-  useEffect(() => {
-    aartiRef.current = aartiActive;
-  }, [aartiActive]);
+    aartiRef.current = aartiActive || activeEffect === "maha_aarti";
+  }, [activeEffect, aartiActive]);
 
   useEffect(() => {
     diyaRef.current = diyaLit;
@@ -182,55 +496,94 @@ export const SanctumRitualCanvas = ({
     targetsRef.current = targets;
   }, [targets]);
 
-  // Burst initial shower immediately when Belpatra or Pushp triggers
+  useEffect(() => {
+    shringarRef.current = appliedShringar;
+  }, [appliedShringar]);
+
+  useEffect(() => {
+    layerModeRef.current = layerMode;
+  }, [layerMode]);
+
+  // Zero-delay instant shower burst immediately inside visible view
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !activeEffect) return;
-    const w = canvas.width || 400;
-    const h = canvas.height || 380;
+    const mode = layerModeRef.current;
+    if (mode === "aligned") return; // Petals/leaves shower on ambient/all layer for instant full-screen view
 
-    if (activeEffect === "belpatra" || activeEffect === "bhasma_belpatra") {
-      for (let i = 0; i < 24; i++) {
-        const towardsTwin = i < 16;
-        const targetX = towardsTwin
-          ? (i % 2 === 0 ? targets.leftX : targets.rightX) * w + (Math.random() - 0.5) * (w * 0.16)
-          : Math.random() * w;
+    const w = canvas.width || 400;
+    const h = canvas.height || 520;
+
+    if (
+      activeEffect === "belpatra" ||
+      activeEffect === "bilvapatra" ||
+      activeEffect === "bhasma_belpatra"
+    ) {
+      for (let i = 0; i < 34; i++) {
         particlesRef.current.push({
-          x: targetX,
-          y: -Math.random() * h * 0.35,
-          vx: (Math.random() - 0.5) * 0.7,
-          vy: 1.5 + Math.random() * 1.4,
-          size: 8 + Math.random() * 6,
-          alpha: 0.96,
+          x: w * (0.12 + Math.random() * 0.76),
+          // Immediate visible burst across top 35% of screen -> ZERO wait!
+          y: Math.random() * h * 0.36,
+          vx: (Math.random() - 0.5) * 0.9,
+          vy: 1.7 + Math.random() * 1.6,
+          size: 9 + Math.random() * 6,
+          alpha: 0.98,
           life: 0,
-          maxLife: 155 + Math.random() * 65,
+          maxLife: 165 + Math.random() * 65,
           kind: "belpatra",
           angle: Math.random() * Math.PI * 2,
-          spin: (Math.random() - 0.5) * 0.05,
+          spin: (Math.random() - 0.5) * 0.055,
           swayOffset: Math.random() * 10,
+          tilt: Math.random() * Math.PI,
         });
       }
     }
 
-    if (activeEffect === "pushp" || activeEffect === "deep_pushp") {
-      for (let i = 0; i < 36; i++) {
+    if (
+      activeEffect === "pushp" ||
+      activeEffect === "pushpa_mala" ||
+      activeEffect === "deep_pushp"
+    ) {
+      for (let i = 0; i < 46; i++) {
         particlesRef.current.push({
-          x: Math.random() * w,
-          y: -Math.random() * h * 0.4,
-          vx: (Math.random() - 0.5) * 0.9,
-          vy: 1.4 + Math.random() * 1.6,
-          size: 6 + Math.random() * 6,
-          alpha: 0.96,
+          x: w * (0.08 + Math.random() * 0.84),
+          y: Math.random() * h * 0.38,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: 1.8 + Math.random() * 1.7,
+          size: 7 + Math.random() * 6,
+          alpha: 0.98,
           life: 0,
-          maxLife: 165 + Math.random() * 70,
+          maxLife: 175 + Math.random() * 70,
           kind: i % 3 === 0 ? "marigold" : "rose",
           angle: Math.random() * Math.PI * 2,
           spin: (Math.random() - 0.5) * 0.06,
           swayOffset: Math.random() * 10,
+          tilt: Math.random() * Math.PI,
         });
       }
     }
-  }, [activeEffect, targets]);
+
+    if (activeEffect === "chandan" || activeEffect === "lal_chandan") {
+      const kind = activeEffect === "lal_chandan" ? "kumkum" : "chandan";
+      for (let i = 0; i < 36; i++) {
+        particlesRef.current.push({
+          x: w * (0.2 + Math.random() * 0.6),
+          y: Math.random() * h * 0.28,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: 1.4 + Math.random() * 1.2,
+          size: 3 + Math.random() * 3.5,
+          alpha: 0.92,
+          life: 0,
+          maxLife: 120,
+          kind,
+          angle: 0,
+          spin: 0,
+          swayOffset: Math.random() * 6,
+          tilt: 0,
+        });
+      }
+    }
+  }, [activeEffect]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -241,7 +594,7 @@ export const SanctumRitualCanvas = ({
       if (!parent) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = parent.getBoundingClientRect();
-      canvas.width = Math.max(300, Math.round(rect.width * dpr));
+      canvas.width = Math.max(240, Math.round(rect.width * dpr));
       canvas.height = Math.max(240, Math.round(rect.height * dpr));
     };
 
@@ -265,179 +618,276 @@ export const SanctumRitualCanvas = ({
       const w = canvas.width;
       const h = canvas.height;
       const t = tick * 0.05;
+      const mode = layerModeRef.current;
+      const drawAligned = mode === "all" || mode === "aligned";
+      const drawAmbient = mode === "all" || mode === "ambient";
+
       const tgt = targetsRef.current;
       const leftX = tgt.leftX * w;
       const leftY = tgt.leftY * h;
       const rightX = tgt.rightX * w;
       const rightY = tgt.rightY * h;
+      const activePoints = singleRef.current
+        ? [{ x: leftX, y: leftY }]
+        : [
+            { x: leftX, y: leftY },
+            { x: rightX, y: rightY },
+          ];
 
       ctx.clearRect(0, 0, w, h);
 
       const eff = effectRef.current;
-      const isLiquid = eff === "jal" || eff === "doodh";
+      const liquidStyle = eff ? LIQUID_STYLES[eff] : undefined;
 
-      // 1. REALISTIC SINGLE OR TWIN PARALLEL LIQUID ABHISHEK STREAMS + JALAHARI RIPPLES
-      if (isLiquid) {
-        const isMilk = eff === "doodh";
-        const pourPoints = singleRef.current
-          ? [{ sx: leftX - w * 0.03, sy: h * 0.065, tx: leftX, ty: leftY }]
-          : [
-              { sx: leftX - w * 0.035, sy: h * 0.065, tx: leftX, ty: leftY },
-              { sx: rightX - w * 0.035, sy: h * 0.075, tx: rightX, ty: rightY },
-            ];
+      // ─── ALIGNED LAYER: EXACT SHIVLING CROWN LIQUID CASCADES & SEQUENTIAL SHRINGAR ───
+      if (drawAligned) {
+        const shringar = shringarRef.current;
+        if (shringar?.itra || eff === "itra") {
+          activePoints.forEach((pt) => {
+            const halo = ctx.createRadialGradient(pt.x, pt.y, 4, pt.x, pt.y, w * 0.22);
+            halo.addColorStop(0, "rgba(253, 224, 71, 0.22)");
+            halo.addColorStop(0.5, "rgba(244, 114, 182, 0.14)");
+            halo.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, w * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
 
-        pourPoints.forEach((p, idx) => {
-          // Soft luminous sanctum wet aura on Shivling crown
-          const glow = ctx.createRadialGradient(p.tx, p.ty, 2, p.tx, p.ty, w * 0.14);
-          glow.addColorStop(0, isMilk ? "rgba(255, 253, 240, 0.55)" : "rgba(186, 230, 253, 0.55)");
-          glow.addColorStop(0.55, isMilk ? "rgba(254, 243, 199, 0.2)" : "rgba(56, 189, 248, 0.2)");
-          glow.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(p.tx, p.ty, w * 0.14, 0, Math.PI * 2);
-          ctx.fill();
+        if (shringar?.chandan || shringar?.lal_chandan || eff === "chandan" || eff === "lal_chandan") {
+          const showLal = Boolean(shringar?.lal_chandan || eff === "lal_chandan");
+          activePoints.forEach((pt) => {
+            drawTripundraMark(ctx, pt.x, pt.y, w, showLal);
+          });
+        }
 
-          // Multi-layer wavy parabolic fluid ribbon from Kalash spout -> Shivling head
-          const wave = Math.sin(t * 3 + idx * 1.4) * (w * 0.005);
-          ctx.save();
-          ctx.shadowBlur = isMilk ? 14 : 18;
-          ctx.shadowColor = isMilk ? "rgba(255,255,255,0.9)" : "rgba(125,211,252,0.95)";
+        if (shringar?.bilvapatra || eff === "bilvapatra") {
+          activePoints.forEach((pt, idx) => {
+            drawRealisticBilvapatra(
+              ctx,
+              pt.x - w * 0.022,
+              pt.y - h * 0.04,
+              Math.max(10, w * 0.024),
+              -0.35 + idx * 0.2,
+              0.96,
+              0.2
+            );
+            drawRealisticBilvapatra(
+              ctx,
+              pt.x + w * 0.026,
+              pt.y - h * 0.028,
+              Math.max(9, w * 0.021),
+              0.42,
+              0.94,
+              0.1
+            );
+          });
+        }
 
-          // Outer shimmering stream
-          const streamGrad = ctx.createLinearGradient(p.sx, p.sy, p.tx, p.ty);
-          if (isMilk) {
-            streamGrad.addColorStop(0, "rgba(255, 255, 255, 0.96)");
-            streamGrad.addColorStop(0.7, "rgba(255, 250, 235, 0.92)");
-            streamGrad.addColorStop(1, "rgba(255, 255, 255, 0.85)");
-          } else {
-            streamGrad.addColorStop(0, "rgba(224, 242, 254, 0.92)");
-            streamGrad.addColorStop(0.5, "rgba(186, 230, 253, 0.82)");
-            streamGrad.addColorStop(1, "rgba(255, 255, 255, 0.95)");
+        if (shringar?.pushpa_mala || eff === "pushpa_mala") {
+          activePoints.forEach((pt) => {
+            drawRealisticPushpaMala(ctx, pt.x, pt.y, w, t);
+          });
+        }
+
+        if (liquidStyle) {
+          const pourPoints = singleRef.current
+            ? [{ sx: leftX - w * 0.022, sy: Math.max(h * 0.09, leftY - h * 0.22), tx: leftX, ty: leftY }]
+            : [
+                { sx: leftX - w * 0.024, sy: Math.max(h * 0.09, leftY - h * 0.22), tx: leftX, ty: leftY },
+                { sx: rightX - w * 0.024, sy: Math.max(h * 0.09, rightY - h * 0.22), tx: rightX, ty: rightY },
+              ];
+
+          pourPoints.forEach((p, idx) => {
+            // Subtle natural wet sheen hugging the Shivling crown without hiding flowers/Shivling
+            const domeGlow = ctx.createRadialGradient(p.tx, p.ty + h * 0.02, 2, p.tx, p.ty + h * 0.03, w * liquidStyle.sprayWidth);
+            domeGlow.addColorStop(0, liquidStyle.domeWashRgba);
+            domeGlow.addColorStop(0.55, liquidStyle.botRgba);
+            domeGlow.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = domeGlow;
+            ctx.beginPath();
+            ctx.arc(p.tx, p.ty + h * 0.02, w * liquidStyle.sprayWidth, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            const grad = ctx.createLinearGradient(p.sx, p.sy, p.tx, p.ty + h * 0.16);
+            grad.addColorStop(0, liquidStyle.topRgba);
+            grad.addColorStop(0.55, liquidStyle.midRgba);
+            grad.addColorStop(1, liquidStyle.botRgba);
+
+            // 11 delicate semi-transparent feathery fluid filaments (photorealistic waterfall sheet)
+            const filamentOffsets = [-0.028, -0.022, -0.016, -0.01, -0.005, 0, 0.005, 0.01, 0.016, 0.022, 0.028];
+            filamentOffsets.forEach((spread, rIdx) => {
+              const wave = Math.sin(t * liquidStyle.waveSpeed + idx * 1.4 + rIdx * 0.75) * (w * 0.004);
+              const flutter = Math.cos(t * (liquidStyle.waveSpeed * 1.3) + rIdx * 1.1) * (w * 0.0022);
+              ctx.strokeStyle = rIdx % 2 === 0 ? grad : liquidStyle.highlightRgba;
+              ctx.globalAlpha = rIdx === 5 ? 0.78 : rIdx % 2 === 0 ? 0.56 : 0.34;
+              ctx.lineCap = "round";
+              ctx.lineWidth = Math.max(1.2, w * liquidStyle.streamWidthFactor * (rIdx === 5 ? 1.45 : 0.78));
+              ctx.beginPath();
+              ctx.moveTo(p.sx + spread * w * 0.25, p.sy);
+              ctx.quadraticCurveTo(
+                p.sx + w * 0.012 + wave,
+                (p.sy + p.ty) * 0.54,
+                p.tx + spread * w * 0.48 + flutter,
+                p.ty
+              );
+              ctx.quadraticCurveTo(
+                p.tx + spread * w * 1.85 + wave,
+                p.ty + h * 0.075,
+                p.tx + spread * w * 2.15,
+                p.ty + h * 0.155
+              );
+              ctx.stroke();
+            });
+            ctx.restore();
+
+            // Fine natural micro-spray mist droplets (NOT giant bright confetti blobs)
+            for (let d = 0; d < 2; d++) {
+              const burstAngle = -Math.PI + Math.random() * Math.PI * 2;
+              particlesRef.current.push({
+                x: p.tx + (Math.random() - 0.5) * w * 0.05,
+                y: p.ty + (Math.random() - 0.5) * h * 0.025,
+                vx: Math.cos(burstAngle) * (0.9 + Math.random() * 1.9),
+                vy: Math.sin(burstAngle) * (0.6 + Math.random() * 1.4) - 0.3,
+                size: 1.0 + Math.random() * 1.4,
+                alpha: 0.65,
+                life: 0,
+                maxLife: 18 + Math.random() * 14,
+                kind: liquidStyle.particleKind,
+                angle: 0,
+                spin: 0,
+                swayOffset: 0,
+                tilt: 0,
+              });
+            }
+
+            if (tick % 9 === idx * 4) {
+              ripplesRef.current.push({
+                x: p.tx,
+                y: p.ty + h * 0.08,
+                rx: w * 0.035,
+                alpha: 0.58,
+                color: liquidStyle.rippleRgb,
+              });
+            }
+          });
+        }
+
+        // Jalahari ripples rendered inside aligned coordinate box
+        for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
+          const rp = ripplesRef.current[i];
+          rp.rx += w * 0.0024;
+          rp.alpha -= 0.02;
+          if (rp.alpha <= 0) {
+            ripplesRef.current.splice(i, 1);
+            continue;
           }
-
-          ctx.strokeStyle = streamGrad;
-          ctx.lineCap = "round";
-          ctx.lineWidth = Math.max(4, w * (isMilk ? 0.015 : 0.012));
+          ctx.save();
+          ctx.strokeStyle = `rgba(${rp.color}, ${rp.alpha.toFixed(2)})`;
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.moveTo(p.sx, p.sy);
-          ctx.quadraticCurveTo(p.sx + w * 0.025 + wave, (p.sy + p.ty) * 0.45, p.tx, p.ty);
-          ctx.stroke();
-
-          // Bright white specular highlight filament inside stream
-          ctx.strokeStyle = "rgba(255,255,255,0.9)";
-          ctx.lineWidth = Math.max(1.8, w * 0.0045);
-          ctx.beginPath();
-          ctx.moveTo(p.sx, p.sy);
-          ctx.quadraticCurveTo(p.sx + w * 0.022 - wave * 0.5, (p.sy + p.ty) * 0.45, p.tx, p.ty);
+          ctx.ellipse(rp.x, rp.y, rp.rx, rp.rx * 0.52, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
-
-          // Spawn splash droplets on Shivling top
-          for (let d = 0; d < 2; d++) {
-            const burstAngle = -Math.PI + Math.random() * Math.PI * 2;
-            particlesRef.current.push({
-              x: p.tx + (Math.random() - 0.5) * 6,
-              y: p.ty + (Math.random() - 0.5) * 4,
-              vx: Math.cos(burstAngle) * (1.2 + Math.random() * 2.2),
-              vy: Math.sin(burstAngle) * (1.0 + Math.random() * 1.5) - 0.6,
-              size: 2.2 + Math.random() * 2.8,
-              alpha: 0.92,
-              life: 0,
-              maxLife: 24 + Math.random() * 18,
-              kind: isMilk ? "milk" : "water",
-              angle: 0,
-              spin: 0,
-              swayOffset: 0,
-            });
-          }
-
-          // Concentric silver Jalahari basin ripples every ~10 frames
-          if (tick % 10 === idx * 5) {
-            ripplesRef.current.push({
-              x: p.tx,
-              y: p.ty + h * 0.04,
-              rx: w * 0.03,
-              alpha: 0.8,
-              color: isMilk ? "255, 252, 240" : "186, 230, 253",
-            });
-          }
-        });
-      }
-
-      // 2. CONTINUOUS AMBIENT SHOWER EMISSION FOR ACTIVE BELPATRA / BHASMA / PUSHP
-      if ((eff === "belpatra" || eff === "bhasma_belpatra") && tick % 5 === 0) {
-        particlesRef.current.push({
-          x: Math.random() < 0.7
-            ? (Math.random() < 0.5 ? leftX : rightX) + (Math.random() - 0.5) * w * 0.2
-            : Math.random() * w,
-          y: -15,
-          vx: (Math.random() - 0.5) * 0.6,
-          vy: 1.4 + Math.random() * 1.2,
-          size: 8 + Math.random() * 5,
-          alpha: 0.95,
-          life: 0,
-          maxLife: 145,
-          kind: eff === "bhasma_belpatra" && Math.random() < 0.45 ? "bhasma" : "belpatra",
-          angle: Math.random() * Math.PI * 2,
-          spin: (Math.random() - 0.5) * 0.05,
-          swayOffset: Math.random() * 10,
-        });
-      }
-
-      if ((eff === "pushp" || eff === "deep_pushp") && tick % 4 === 0) {
-        particlesRef.current.push({
-          x: Math.random() * w,
-          y: -15,
-          vx: (Math.random() - 0.5) * 0.8,
-          vy: 1.5 + Math.random() * 1.3,
-          size: 6 + Math.random() * 5,
-          alpha: 0.95,
-          life: 0,
-          maxLife: 150,
-          kind: Math.random() < 0.35 ? "marigold" : "rose",
-          angle: Math.random() * Math.PI * 2,
-          spin: (Math.random() - 0.5) * 0.05,
-          swayOffset: Math.random() * 10,
-        });
-      }
-
-      // Subtle divine ambient golden shimmer when Diya lit
-      if (diyaRef.current && tick % 18 === 0) {
-        particlesRef.current.push({
-          x: (Math.random() < 0.5 ? leftX : rightX) + (Math.random() - 0.5) * w * 0.35,
-          y: h * (0.25 + Math.random() * 0.55),
-          vx: (Math.random() - 0.5) * 0.3,
-          vy: -0.4 - Math.random() * 0.5,
-          size: 1.8 + Math.random() * 2,
-          alpha: 0.75,
-          life: 0,
-          maxLife: 55,
-          kind: "sparkle",
-          angle: 0,
-          spin: 0,
-          swayOffset: 0,
-        });
-      }
-
-      // Update & Draw Ripples in Jalahari
-      for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
-        const rp = ripplesRef.current[i];
-        rp.rx += w * 0.0022;
-        rp.alpha -= 0.022;
-        if (rp.alpha <= 0) {
-          ripplesRef.current.splice(i, 1);
-          continue;
         }
-        ctx.save();
-        ctx.strokeStyle = `rgba(${rp.color}, ${rp.alpha.toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(rp.x, rp.y, rp.rx, rp.rx * 0.52, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
       }
 
-      // Update & Draw All Particles
+      // ─── AMBIENT LAYER: SHOWERING LEAVES, PETALS, ROTATING AARTI & PARTICLES ───
+      if (drawAmbient) {
+        if (eff === "itra" && tick % 2 === 0) {
+          particlesRef.current.push({
+            x: w * (0.25 + Math.random() * 0.5),
+            y: h * (0.35 + Math.random() * 0.3),
+            vx: (Math.random() - 0.5) * 0.6,
+            vy: -0.8 - Math.random() * 0.7,
+            size: 2.5 + Math.random() * 3.5,
+            alpha: 0.88,
+            life: 0,
+            maxLife: 70,
+            kind: "mist",
+            angle: 0,
+            spin: 0,
+            swayOffset: Math.random() * 5,
+            tilt: 0,
+          });
+        }
+
+        if ((eff === "belpatra" || eff === "bilvapatra" || eff === "bhasma_belpatra") && tick % 4 === 0) {
+          particlesRef.current.push({
+            x: w * (0.1 + Math.random() * 0.8),
+            y: -12,
+            vx: (Math.random() - 0.5) * 0.7,
+            vy: 1.7 + Math.random() * 1.4,
+            size: 9 + Math.random() * 5,
+            alpha: 0.96,
+            life: 0,
+            maxLife: 160,
+            kind: eff === "bhasma_belpatra" && Math.random() < 0.35 ? "bhasma" : "belpatra",
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 0.055,
+            swayOffset: Math.random() * 10,
+            tilt: Math.random() * Math.PI,
+          });
+        }
+
+        if ((eff === "pushp" || eff === "pushpa_mala" || eff === "deep_pushp") && tick % 3 === 0) {
+          particlesRef.current.push({
+            x: w * (0.06 + Math.random() * 0.88),
+            y: -12,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: 1.8 + Math.random() * 1.5,
+            size: 7 + Math.random() * 5.5,
+            alpha: 0.96,
+            life: 0,
+            maxLife: 165,
+            kind: Math.random() < 0.4 ? "marigold" : "rose",
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 0.055,
+            swayOffset: Math.random() * 10,
+            tilt: Math.random() * Math.PI,
+          });
+        }
+
+        if (eff === "prashad" && tick % 6 === 0) {
+          particlesRef.current.push({
+            x: w * 0.5 + (Math.random() - 0.5) * w * 0.16,
+            y: h * 0.72,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: -0.9 - Math.random() * 0.7,
+            size: 2.2 + Math.random() * 2.5,
+            alpha: 0.75,
+            life: 0,
+            maxLife: 65,
+            kind: "sparkle",
+            angle: 0,
+            spin: 0,
+            swayOffset: Math.random() * 5,
+            tilt: 0,
+          });
+        }
+
+        if (diyaRef.current && tick % 18 === 0) {
+          particlesRef.current.push({
+            x: w * (0.2 + Math.random() * 0.6),
+            y: h * (0.25 + Math.random() * 0.55),
+            vx: (Math.random() - 0.5) * 0.3,
+            vy: -0.45 - Math.random() * 0.5,
+            size: 1.8 + Math.random() * 2.2,
+            alpha: 0.75,
+            life: 0,
+            maxLife: 55,
+            kind: "sparkle",
+            angle: 0,
+            spin: 0,
+            swayOffset: 0,
+            tilt: 0,
+          });
+        }
+      }
+
+      // Draw & update particles belonging to this canvas layer
       for (let i = particlesRef.current.length - 1; i >= 0; i--) {
         const pt = particlesRef.current[i];
         pt.life += 1;
@@ -446,28 +896,81 @@ export const SanctumRitualCanvas = ({
           continue;
         }
 
-        if (pt.kind === "water" || pt.kind === "milk") {
-          pt.vy += 0.14; // gravity
+        if (
+          pt.kind === "water" ||
+          pt.kind === "gangajal" ||
+          pt.kind === "milk" ||
+          pt.kind === "dahi" ||
+          pt.kind === "ghee" ||
+          pt.kind === "honey" ||
+          pt.kind === "sugar"
+        ) {
+          pt.vy += 0.14;
         } else if (pt.kind === "belpatra" || pt.kind === "rose" || pt.kind === "marigold") {
-          pt.x += Math.sin(t + pt.swayOffset) * 0.65;
+          pt.x += Math.sin(t + pt.swayOffset) * 0.7;
+          pt.tilt += 0.04;
+        } else if (pt.kind === "mist") {
+          pt.x += Math.sin(t * 0.8 + pt.swayOffset) * 0.5;
         }
 
         pt.x += pt.vx;
         pt.y += pt.vy;
         pt.angle += pt.spin;
 
-        const fadeRatio = 1 - Math.max(0, (pt.life - pt.maxLife * 0.72) / (pt.maxLife * 0.28));
+        const fadeRatio = 1 - Math.max(0, (pt.life - pt.maxLife * 0.75) / (pt.maxLife * 0.25));
         const a = Math.max(0, pt.alpha * fadeRatio);
 
         if (pt.kind === "water") {
-          ctx.fillStyle = `rgba(224, 242, 254, ${a.toFixed(2)})`;
+          ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.68).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "gangajal") {
+          ctx.fillStyle = `rgba(248, 250, 252, ${(a * 0.78).toFixed(2)})`;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
           ctx.fill();
         } else if (pt.kind === "milk") {
-          ctx.fillStyle = `rgba(255, 253, 245, ${a.toFixed(2)})`;
+          ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.82).toFixed(2)})`;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size * 1.15, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, pt.size * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "dahi") {
+          ctx.fillStyle = `rgba(255, 252, 235, ${(a * 0.85).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "ghee") {
+          ctx.fillStyle = `rgba(253, 224, 71, ${(a * 0.75).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "honey") {
+          ctx.fillStyle = `rgba(217, 119, 6, ${(a * 0.75).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "sugar") {
+          ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.92).toFixed(2)})`;
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.life * 0.15);
+          ctx.fillRect(-pt.size * 0.45, -pt.size * 0.45, pt.size * 0.9, pt.size * 0.9);
+          ctx.restore();
+        } else if (pt.kind === "mist") {
+          ctx.fillStyle = `rgba(249, 168, 212, ${(a * 0.72).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "chandan") {
+          ctx.fillStyle = `rgba(254, 249, 195, ${a.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pt.kind === "kumkum") {
+          ctx.fillStyle = `rgba(225, 29, 72, ${a.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
           ctx.fill();
         } else if (pt.kind === "bhasma") {
           ctx.fillStyle = `rgba(248, 250, 252, ${(a * 0.85).toFixed(2)})`;
@@ -480,33 +983,31 @@ export const SanctumRitualCanvas = ({
           ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
           ctx.fill();
         } else if (pt.kind === "belpatra") {
-          drawBelpatra(ctx, pt.x, pt.y, pt.size, pt.angle, a);
+          drawRealisticBilvapatra(ctx, pt.x, pt.y, pt.size, pt.angle, a, pt.tilt);
         } else if (pt.kind === "rose" || pt.kind === "marigold") {
-          drawFlowerPetal(ctx, pt.x, pt.y, pt.size, pt.angle, a, pt.kind);
+          drawRealisticFlower(ctx, pt.x, pt.y, pt.size, pt.angle, a, pt.kind, pt.tilt);
         }
       }
 
-      // 3. REALISTIC ROTATING BRASS AARTI THALI WITH WARM RADIANCE
-      if (aartiRef.current) {
-        const orbitAngle = t * 0.9;
-        const ax = w * 0.48 + Math.cos(orbitAngle) * (w * 0.25);
-        const ay = h * 0.42 + Math.sin(orbitAngle) * (h * 0.18);
-        const thaliR = Math.max(24, w * 0.068);
+      // Rotating 5-Flame Brass Panchaarti Thali
+      if (drawAmbient && aartiRef.current) {
+        const orbitAngle = t * 0.92;
+        const ax = w * 0.5 + Math.cos(orbitAngle) * (w * 0.24);
+        const ay = h * 0.44 + Math.sin(orbitAngle) * (h * 0.17);
+        const thaliR = Math.max(26, Math.min(w, h) * 0.068);
 
-        // Warm golden illumination across sanctum
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const fireGlow = ctx.createRadialGradient(ax, ay, 2, ax, ay, thaliR * 3.4);
-        fireGlow.addColorStop(0, "rgba(251, 191, 36, 0.55)");
-        fireGlow.addColorStop(0.5, "rgba(249, 115, 22, 0.22)");
+        const fireGlow = ctx.createRadialGradient(ax, ay, 2, ax, ay, thaliR * 3.6);
+        fireGlow.addColorStop(0, "rgba(251, 191, 36, 0.6)");
+        fireGlow.addColorStop(0.5, "rgba(249, 115, 22, 0.24)");
         fireGlow.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = fireGlow;
         ctx.beginPath();
-        ctx.arc(ax, ay, thaliR * 3.4, 0, Math.PI * 2);
+        ctx.arc(ax, ay, thaliR * 3.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // Ornate Brass Plate
         ctx.save();
         ctx.translate(ax, ay);
         const plateGrad = ctx.createRadialGradient(0, 0, thaliR * 0.1, 0, 0, thaliR);
@@ -522,12 +1023,11 @@ export const SanctumRitualCanvas = ({
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // 5 Flickering Panchaarti Diya Flames around rim
         for (let f = 0; f < 5; f++) {
-          const fa = (f * Math.PI * 2) / 5 + t * 0.3;
+          const fa = (f * Math.PI * 2) / 5 + t * 0.35;
           const fx = Math.cos(fa) * (thaliR * 0.65);
           const fy = Math.sin(fa) * (thaliR * 0.65);
-          const flicker = 1 + Math.sin(t * 6 + f) * 0.16;
+          const flicker = 1 + Math.sin(t * 6.5 + f) * 0.16;
 
           ctx.fillStyle = "#f97316";
           ctx.beginPath();
@@ -552,24 +1052,95 @@ export const SanctumRitualCanvas = ({
     };
   }, []);
 
-  const showDualKalash = activeEffect === "jal" || activeEffect === "doodh";
+  const showAlignedKalash = (layerMode === "all" || layerMode === "aligned") && Boolean(activeEffect && LIQUID_STYLES[activeEffect]);
+  const showAmbientOverlays = layerMode === "all" || layerMode === "ambient";
   const kalashTargets = singleStream ? [targets.leftX] : [targets.leftX, targets.rightX];
+  const activeLiquidStyle = activeEffect ? LIQUID_STYLES[activeEffect] : undefined;
+  const bellVisualActive = bellRinging || aartiActive || activeEffect === "maha_aarti";
+  const damruVisualActive = damruShaking || aartiActive || activeEffect === "maha_aarti";
+  const showBhogThali = showAlignedKalash === false && (layerMode === "all" || layerMode === "aligned") && (activeEffect === "prashad" || appliedShringar?.prashad);
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-      {/* Ornate Tilted Brass Kalash SVGs Positioned Precisely Above Shivling(s) */}
-      {showDualKalash && (
+      {/* Visible Ornate Brass Temple Ghanta & Shiv Damru (Ambient / Full layer) */}
+      {showAmbientOverlays && (
+        <>
+          <div className="absolute top-2 left-3 sm:top-3 sm:left-5 flex flex-col items-center">
+            {bellVisualActive && (
+              <span className="absolute inset-0 -m-2 rounded-full border-2 border-amber-300/70 animate-sound-ripple" />
+            )}
+            <div
+              className={`transition-transform ${
+                bellVisualActive ? "animate-ghanta-swing drop-shadow-[0_0_16px_rgba(251,191,36,0.95)]" : "opacity-85"
+              }`}
+            >
+              <svg viewBox="0 0 64 76" className="w-10 h-12 sm:w-12 sm:h-14">
+                <defs>
+                  <linearGradient id="ghanta-brass" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#fef08a" />
+                    <stop offset="50%" stopColor="#f59e0b" />
+                    <stop offset="100%" stopColor="#78350f" />
+                  </linearGradient>
+                </defs>
+                <line x1="32" y1="0" x2="32" y2="12" stroke="#fde68a" strokeWidth="3" />
+                <circle cx="32" cy="14" r="5" fill="#d97706" stroke="#fef08a" strokeWidth="1.5" />
+                <path
+                  d="M22 20 C22 16, 42 16, 42 20 L50 54 C52 58, 12 58, 14 54 Z"
+                  fill="url(#ghanta-brass)"
+                  stroke="#fef08a"
+                  strokeWidth="1.6"
+                />
+                <ellipse cx="32" cy="56" rx="19" ry="4.5" fill="#92400e" stroke="#fde68a" strokeWidth="1.4" />
+                <circle cx="32" cy="60" r="4.5" fill="#fef08a" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="absolute top-3 right-3 sm:top-4 sm:right-5 flex flex-col items-center">
+            {damruVisualActive && (
+              <span className="absolute inset-0 -m-2 rounded-full border-2 border-orange-400/75 animate-sound-ripple" />
+            )}
+            <div
+              className={`transition-transform ${
+                damruVisualActive ? "animate-damru-shake drop-shadow-[0_0_16px_rgba(249,115,22,0.95)]" : "opacity-85"
+              }`}
+            >
+              <svg viewBox="0 0 64 56" className="w-10 h-10 sm:w-12 sm:h-12">
+                <defs>
+                  <linearGradient id="damru-wood" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#fb923c" />
+                    <stop offset="50%" stopColor="#b91c1c" />
+                    <stop offset="100%" stopColor="#450a0a" />
+                  </linearGradient>
+                </defs>
+                <polygon points="10,12 32,28 10,44" fill="url(#damru-wood)" stroke="#fde68a" strokeWidth="1.6" />
+                <polygon points="54,12 32,28 54,44" fill="url(#damru-wood)" stroke="#fde68a" strokeWidth="1.6" />
+                <ellipse cx="10" cy="28" rx="4" ry="16" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.6" />
+                <ellipse cx="54" cy="28" rx="4" ry="16" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.6" />
+                <rect x="29" y="23" width="6" height="10" rx="2" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.2" />
+                <path d="M32 23 Q22 8 18 14" fill="none" stroke="#fde68a" strokeWidth="1.4" />
+                <circle cx="18" cy="14" r="3" fill="#fef08a" />
+                <path d="M32 33 Q42 48 46 42" fill="none" stroke="#fde68a" strokeWidth="1.4" />
+                <circle cx="46" cy="42" r="3" fill="#fef08a" />
+              </svg>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Ornate Brass Kalash Positioned Directly Above Exact Shivling Target(s) */}
+      {showAlignedKalash && (
         <>
           {kalashTargets.map((xFrac, idx) => (
             <div
               key={`kalash-${idx}`}
               style={{
-                left: `${(xFrac - 0.055) * 100}%`,
-                top: idx === 0 ? "1%" : "2%",
+                left: `${(xFrac - 0.03) * 100}%`,
+                top: `${Math.max(2, (idx === 0 ? targets.leftY : targets.rightY) * 100 - 24)}%`,
               }}
-              className="absolute -translate-x-1/2 animate-seva-kalash drop-shadow-[0_6px_16px_rgba(251,191,36,0.65)]"
+              className="absolute -translate-x-1/2 animate-seva-kalash drop-shadow-[0_6px_18px_rgba(251,191,36,0.75)]"
             >
-              <svg viewBox="0 0 80 72" className="w-12 h-11 sm:w-16 sm:h-14">
+              <svg viewBox="0 0 80 72" className="w-11 h-10 sm:w-14 sm:h-12">
                 <defs>
                   <linearGradient id={`brass-${idx}`} x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stopColor="#fef08a" />
@@ -577,17 +1148,20 @@ export const SanctumRitualCanvas = ({
                     <stop offset="100%" stopColor="#78350f" />
                   </linearGradient>
                 </defs>
-                {/* Kalash Lota Body */}
                 <path
                   d="M24 22 C14 30, 12 48, 26 60 C34 66, 46 66, 54 60 C68 48, 66 30, 56 22 Z"
                   fill={`url(#brass-${idx})`}
                   stroke="#fde68a"
                   strokeWidth="1.5"
                 />
-                {/* Kalash Rim & Spout */}
                 <ellipse cx="40" cy="18" rx="16" ry="5" fill="#d97706" stroke="#fef08a" strokeWidth="1.5" />
-                <ellipse cx="40" cy="18" rx="11" ry="3" fill={activeEffect === "doodh" ? "#fffbeb" : "#bae6fd"} />
-                {/* Sacred Swastik Accent */}
+                <ellipse
+                  cx="40"
+                  cy="18"
+                  rx="11"
+                  ry="3"
+                  fill={activeLiquidStyle ? activeLiquidStyle.midRgba : "#38bdf8"}
+                />
                 <circle cx="40" cy="43" r="6" fill="none" stroke="#fef3c7" strokeWidth="1.4" />
               </svg>
             </div>
@@ -595,7 +1169,26 @@ export const SanctumRitualCanvas = ({
         </>
       )}
 
-      {/* 60fps Canvas Fluid Stream, Ripples, Bilvapatra, Flower Petals & Brass Aarti Glow */}
+      {/* Sacred Naivedhya Bhog Thali on Aligned Stage */}
+      {showBhogThali && (
+        <div className="absolute bottom-[14%] left-1/2 -translate-x-1/2 z-30 animate-thali-float flex flex-col items-center">
+          <div className="rounded-full bg-gradient-to-b from-amber-300/35 to-amber-600/20 p-2 backdrop-blur-sm border border-amber-300/60 shadow-[0_0_28px_rgba(251,191,36,0.6)]">
+            <svg viewBox="0 0 120 64" className="w-24 h-12 sm:w-28 sm:h-14">
+              <ellipse cx="60" cy="40" rx="52" ry="18" fill="#d97706" stroke="#fef08a" strokeWidth="2.5" />
+              <ellipse cx="60" cy="38" rx="44" ry="14" fill="#fbbf24" />
+              <circle cx="40" cy="36" r="7.5" fill="#f97316" stroke="#fef08a" strokeWidth="1.2" />
+              <circle cx="48" cy="31" r="6.5" fill="#fb923c" stroke="#fef08a" strokeWidth="1.2" />
+              <circle cx="62" cy="36" r="8" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.2" />
+              <circle cx="80" cy="35" r="7" fill="#dc2626" stroke="#fef08a" strokeWidth="1.2" />
+              <ellipse cx="62" cy="27" rx="5" ry="2.5" fill="#16a34a" />
+            </svg>
+          </div>
+          <span className="mt-1 rounded-full bg-black/75 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+            🍛 Naivedhya Bhog Arpit
+          </span>
+        </div>
+      )}
+
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>
   );

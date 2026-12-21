@@ -267,20 +267,30 @@ const LiveDarshan = ({ simple = false }: LiveDarshanProps) => {
               aria-hidden="true"
             />
 
-            <VirtualGarbhagrihaSeva viewerCount={settings.viewer_count}>
-              <div className="relative p-1.5 sm:p-2 rounded-[1.8rem] bg-gradient-to-tr from-gold/60 via-saffron/40 to-gold/70 dark:from-gold/70 dark:via-amber-500/40 dark:to-gold/80 shadow-[0_20px_50px_rgba(212,143,24,0.14)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.7)] border border-gold/30">
-                <div className="relative rounded-[1.35rem] overflow-hidden bg-black aspect-video ring-1 ring-black/20">
-                  <HLSVideoPlayer
-                    streamUrl={effectiveStreamUrl}
-                    backupStreamUrl={effectiveBackupStreamUrl}
-                    isLive={displayIsLive}
-                    title={effectiveTitle}
-                    viewerCount={settings.viewer_count}
-                    streamType={effectiveStreamType}
-                  />
+            {(() => {
+              const playerWindow = (
+                <div className="relative p-1.5 sm:p-2 rounded-[1.8rem] bg-gradient-to-tr from-gold/60 via-saffron/40 to-gold/70 dark:from-gold/70 dark:via-amber-500/40 dark:to-gold/80 shadow-[0_20px_50px_rgba(212,143,24,0.14)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.7)] border border-gold/30">
+                  <div className="relative rounded-[1.35rem] overflow-hidden bg-black aspect-video ring-1 ring-black/20">
+                    <HLSVideoPlayer
+                      streamUrl={effectiveStreamUrl}
+                      backupStreamUrl={effectiveBackupStreamUrl}
+                      isLive={displayIsLive}
+                      title={effectiveTitle}
+                      viewerCount={settings.viewer_count}
+                      streamType={effectiveStreamType}
+                    />
+                  </div>
                 </div>
-              </div>
-            </VirtualGarbhagrihaSeva>
+              );
+
+              return simple ? (
+                playerWindow
+              ) : (
+                <VirtualGarbhagrihaSeva viewerCount={settings.viewer_count}>
+                  {playerWindow}
+                </VirtualGarbhagrihaSeva>
+              );
+            })()}
           </div>
         </div>
       </div>
