@@ -165,3 +165,8 @@ SELECT * FROM (
 )
 WHERE NOT EXISTS (SELECT 1 FROM public.temple_deities);
 
+-- 3. Per-step Vedic Ritual Pandit Mantra Audio URLs (Steps 1..14)
+ALTER TABLE public.temple_sanctum_settings
+  ADD COLUMN IF NOT EXISTS step_audio_urls JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+

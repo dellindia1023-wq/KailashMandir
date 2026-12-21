@@ -100,13 +100,23 @@ export const AspectLockedStage = ({
         src={imageSrc}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 dark:opacity-45"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-30 dark:opacity-40"
       />
 
-      {/* Pixel-Exact Aspect-Locked Image + Aligned Canvas Stage */}
+      {/* Luminous Sacred 3D Aura Halo Behind Sanctum Vigraha / Shivlings */}
       <div
-        style={{ width: `${Math.round(boxW)}px`, height: `${Math.round(boxH)}px` }}
-        className="relative z-10 shrink-0 shadow-[0_8px_40px_rgba(0,0,0,0.35)] dark:shadow-[0_0_50px_rgba(0,0,0,0.7)] rounded-xl sm:rounded-2xl overflow-hidden"
+        aria-hidden="true"
+        className="pointer-events-none absolute z-10 w-[85%] h-[85%] rounded-full bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.34)_0%,rgba(245,158,11,0.14)_48%,transparent_75%)] blur-2xl animate-pulse"
+      />
+
+      {/* Pixel-Exact 3D-Elevated Luminous Sanctum Image + Aligned Canvas Stage */}
+      <div
+        style={{
+          width: `${Math.round(boxW)}px`,
+          height: `${Math.round(boxH)}px`,
+          transform: "perspective(1100px) translateZ(10px)",
+        }}
+        className="relative z-20 shrink-0 rounded-2xl overflow-hidden ring-2 ring-amber-300/75 shadow-[0_22px_70px_rgba(245,158,11,0.35),0_12px_35px_rgba(0,0,0,0.45)]"
       >
         <img
           src={imageSrc}
@@ -117,13 +127,17 @@ export const AspectLockedStage = ({
               setImgRatio(naturalWidth / naturalHeight);
             }
           }}
-          className="w-full h-full object-fill block select-none"
+          className="w-full h-full object-fill block select-none brightness-[1.07] contrast-[1.06] saturate-[1.14]"
+        />
+        {/* Crisp Sacred 3D Rim Gloss Without Shadowing the Deity */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(255,251,235,0.08)_0%,transparent_65%)] ring-1 ring-inset ring-white/25"
         />
         {children}
       </div>
 
-      {/* Subtle Sanctum Gradient + Full-Viewport Ambient Layer */}
-      <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-black/20 via-transparent to-black/65 dark:from-black/40 dark:to-black/80" />
+      {/* Full-Viewport Ambient Layer (Leaves, Petals, Instruments, Aarti) */}
       {ambientChildren}
     </div>
   );

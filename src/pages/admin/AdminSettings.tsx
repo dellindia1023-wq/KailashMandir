@@ -18,6 +18,7 @@ import AdminDonationPermissionsPanel from "@/components/admin/AdminDonationPermi
 import DarshanPassVerifier from "@/components/admin/DarshanPassVerifier";
 import AdminYatraAndPanchangManager from "@/components/admin/AdminYatraAndPanchangManager";
 import AdminSanctumManager from "@/components/admin/AdminSanctumManager";
+import AdminNotificationsManager from "@/components/admin/AdminNotificationsManager";
 import { DarshanScheduleSlot, DarshanWindowStatus, formatScheduleTime, getDarshanWindowStatus } from "@/lib/liveDarshanSchedule";
 import { buildLiveStreamEndpoints, fetchLiveStreamSettings, saveLiveStreamSettings, normalizeLiveStreamSettings, validateHlsStream } from "@/lib/liveStreamSettings";
 
@@ -569,6 +570,8 @@ const AdminSettings = () => {
       <DarshanPassVerifier />
 
       <AdminSanctumManager />
+
+      <AdminNotificationsManager />
 
       <AdminYatraAndPanchangManager />
 

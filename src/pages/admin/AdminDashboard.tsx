@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import AdminYatraAndPanchangManager from "@/components/admin/AdminYatraAndPanchangManager";
 import AdminSanctumManager from "@/components/admin/AdminSanctumManager";
+import AdminNotificationsManager from "@/components/admin/AdminNotificationsManager";
 
 interface DashboardStats {
   totalPujas: number;
@@ -333,6 +334,9 @@ const AdminDashboard = () => {
 
       {/* Dynamic Sanctum Multi-Deity Daily Photos & Audio CMS */}
       <AdminSanctumManager />
+
+      {/* Dynamic Phone & Role-Based Notification Rules + Broadcast Manager */}
+      <AdminNotificationsManager />
 
       {/* Dynamic Agra Yatra Guide & Panchang Festival Override CMS */}
       <AdminYatraAndPanchangManager />

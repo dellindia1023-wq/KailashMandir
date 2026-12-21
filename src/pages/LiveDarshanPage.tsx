@@ -3,7 +3,6 @@ import SEOHead from "@/components/SEOHead";
 import Footer from "@/components/Footer";
 import CampaignSlot from "@/components/campaigns/CampaignSlot";
 import LiveDarshan from "@/components/LiveDarshan";
-import VirtualSanctumDarshan from "@/components/darshan/VirtualSanctumDarshan";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import shivaLingam from "@/assets/gallery/shivling-chandan.jpg";
 import { Button } from "@/components/ui/button";
@@ -74,15 +73,28 @@ const LiveDarshanPage = ({ embedded = false }: { embedded?: boolean }) => {
           />
         )}
 
-        {/* Interactive Twin-Shivling Virtual Sanctum & Live Stream */}
+        {/* Focused Live Garbhagriha Stream Only (Online Puja lives strictly on /online-puja) */}
         <section ref={revealContent.ref} className={embedded ? `py-2 bg-background ${revealContent.className}` : `py-10 md:py-16 bg-background ${revealContent.className}`}>
           <div className={embedded ? "" : "container mx-auto px-4"}>
-            <div className="max-w-6xl mx-auto space-y-10">
-              <div className="flex flex-col items-center">
-                <VirtualSanctumDarshan />
-              </div>
+            <div className="max-w-5xl mx-auto space-y-6">
               <div className="rounded-2xl overflow-hidden shadow-2xl border border-gold/10 hover:shadow-3xl transition-shadow duration-500">
-                <LiveDarshan />
+                <LiveDarshan simple />
+              </div>
+
+              <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-rose-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="font-heading font-bold text-sm sm:text-base text-foreground">
+                    Want to perform 14-Step Vedic Abhishek &amp; Divya Aarti?
+                  </p>
+                  <p className="text-xs sm:text-sm text-muted-foreground">
+                    Visit our dedicated Online Puja Sanctum for Jal, Panchamrit, Shringar &amp; Aarti seva.
+                  </p>
+                </div>
+                <Link to={embedded ? "/dashboard/online-puja" : "/online-puja"} className="shrink-0">
+                  <Button size="sm" className="bg-gradient-saffron hover:opacity-95 text-white rounded-xl">
+                    Open Online Puja <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  </Button>
+                </Link>
               </div>
             </div>
           </div>

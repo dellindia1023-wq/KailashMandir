@@ -191,11 +191,11 @@ function drawRealisticBilvapatra(
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.scale(1, Math.max(0.45, Math.abs(Math.cos(tilt))));
+  ctx.scale(1, Math.max(0.42, Math.abs(Math.cos(tilt))));
   ctx.globalAlpha = alpha;
-  ctx.shadowBlur = 5;
-  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowOffsetY = 2;
+  ctx.shadowBlur = 7;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.52)";
+  ctx.shadowOffsetY = 2.5;
 
   const drawLeaflet = (lx: number, ly: number, rot: number, scale: number) => {
     ctx.save();
@@ -203,48 +203,69 @@ function drawRealisticBilvapatra(
     ctx.rotate(rot);
     ctx.scale(scale, scale);
 
-    const grad = ctx.createRadialGradient(-size * 0.15, -size * 0.65, 1, 0, -size * 0.55, size * 1.15);
-    grad.addColorStop(0, "#86efac");
-    grad.addColorStop(0.35, "#22c55e");
-    grad.addColorStop(0.75, "#15803d");
+    // Rich botanical gradient with glossy emerald highlights
+    const grad = ctx.createRadialGradient(-size * 0.16, -size * 0.68, 0.5, 0, -size * 0.58, size * 1.25);
+    grad.addColorStop(0, "#bbf7d0");
+    grad.addColorStop(0.28, "#22c55e");
+    grad.addColorStop(0.68, "#15803d");
     grad.addColorStop(1, "#052e16");
     ctx.fillStyle = grad;
 
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(size * 0.58, -size * 0.18, size * 0.62, -size * 0.85, 0, -size * 1.32);
-    ctx.bezierCurveTo(-size * 0.62, -size * 0.85, -size * 0.58, -size * 0.18, 0, 0);
+    // Pointed ovate-lanceolate Bilva tip
+    ctx.bezierCurveTo(size * 0.62, -size * 0.18, size * 0.58, -size * 0.88, 0, -size * 1.42);
+    ctx.bezierCurveTo(-size * 0.58, -size * 0.88, -size * 0.62, -size * 0.18, 0, 0);
     ctx.fill();
 
-    // Central midrib & delicate side veins
-    ctx.strokeStyle = "rgba(220, 252, 231, 0.62)";
-    ctx.lineWidth = Math.max(0.8, size * 0.08);
+    // Subtle sunlit cuticle sheen on left lobe
+    const sheen = ctx.createLinearGradient(-size * 0.35, -size * 1.1, size * 0.2, -size * 0.2);
+    sheen.addColorStop(0, "rgba(255, 255, 255, 0.28)");
+    sheen.addColorStop(0.45, "rgba(255, 255, 255, 0.05)");
+    sheen.addColorStop(1, "rgba(0, 0, 0, 0.14)");
+    ctx.fillStyle = sheen;
+    ctx.fill();
+
+    // Fine serrated leaf outline
+    ctx.strokeStyle = "rgba(5, 46, 22, 0.55)";
+    ctx.lineWidth = Math.max(0.6, size * 0.05);
+    ctx.stroke();
+
+    // Central midrib & delicate branching lateral veins
+    ctx.strokeStyle = "rgba(220, 252, 231, 0.72)";
+    ctx.lineWidth = Math.max(0.8, size * 0.075);
     ctx.beginPath();
     ctx.moveTo(0, -size * 0.04);
-    ctx.lineTo(0, -size * 1.15);
-    [-0.35, -0.62, -0.88].forEach((vy) => {
-      const span = (1 + vy) * size * 0.42;
+    ctx.lineTo(0, -size * 1.24);
+    [-0.28, -0.52, -0.76, -0.98].forEach((vy) => {
+      const span = (1.06 + vy) * size * 0.42;
       ctx.moveTo(0, vy * size);
-      ctx.lineTo(span, (vy - 0.14) * size);
+      ctx.quadraticCurveTo(span * 0.55, (vy - 0.06) * size, span, (vy - 0.16) * size);
       ctx.moveTo(0, vy * size);
-      ctx.lineTo(-span, (vy - 0.14) * size);
+      ctx.quadraticCurveTo(-span * 0.55, (vy - 0.06) * size, -span, (vy - 0.16) * size);
     });
     ctx.stroke();
     ctx.restore();
   };
 
-  // Petiole stem
+  // Natural curved petiole stem
   ctx.strokeStyle = "#166534";
-  ctx.lineWidth = Math.max(1.5, size * 0.14);
+  ctx.lineWidth = Math.max(1.6, size * 0.14);
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.5);
-  ctx.lineTo(0, -size * 0.02);
+  ctx.moveTo(0, size * 0.56);
+  ctx.quadraticCurveTo(size * 0.08, size * 0.25, 0, -size * 0.02);
   ctx.stroke();
 
-  drawLeaflet(0, -size * 0.06, 0, 1.08);
-  drawLeaflet(-size * 0.16, 0.02, -1.02, 0.82);
-  drawLeaflet(size * 0.16, 0.02, 1.02, 0.82);
+  // Junction node + 3 authentic leaflets (middle noticeably longer)
+  drawLeaflet(-size * 0.15, 0.02, -1.04, 0.8);
+  drawLeaflet(size * 0.15, 0.02, 1.04, 0.8);
+  drawLeaflet(0, -size * 0.08, 0, 1.15);
+
+  ctx.fillStyle = "#dcfce7";
+  ctx.beginPath();
+  ctx.arc(0, -size * 0.02, Math.max(1.2, size * 0.1), 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -261,50 +282,60 @@ function drawRealisticFlower(
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.scale(1, Math.max(0.5, Math.abs(Math.cos(tilt))));
+  ctx.scale(1, Math.max(0.48, Math.abs(Math.cos(tilt))));
   ctx.globalAlpha = alpha;
-  ctx.shadowBlur = 4;
-  ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.48)";
   ctx.shadowOffsetY = 2;
 
   if (kind === "rose") {
-    // Organic heart-curled velvet rose petal with sunlit edge
-    const grad = ctx.createRadialGradient(-size * 0.15, -size * 0.25, 1, 0, 0, size * 1.15);
-    grad.addColorStop(0, "#fda4af");
-    grad.addColorStop(0.35, "#f43f5e");
-    grad.addColorStop(0.75, "#be123c");
+    // Organic velvet crimson-pink Gulab petal with dewy rim highlight & base claw
+    const grad = ctx.createRadialGradient(-size * 0.12, -size * 0.3, 0.5, 0, size * 0.05, size * 1.15);
+    grad.addColorStop(0, "#fecdd3");
+    grad.addColorStop(0.28, "#f43f5e");
+    grad.addColorStop(0.72, "#be123c");
     grad.addColorStop(1, "#4c0519");
     ctx.fillStyle = grad;
 
     ctx.beginPath();
-    ctx.moveTo(0, size * 0.58);
-    ctx.bezierCurveTo(size * 0.92, size * 0.35, size * 1.05, -size * 0.45, size * 0.25, -size * 0.72);
-    ctx.quadraticCurveTo(0, -size * 0.5, -size * 0.25, -size * 0.72);
-    ctx.bezierCurveTo(-size * 1.05, -size * 0.45, -size * 0.92, size * 0.35, 0, size * 0.58);
+    ctx.moveTo(0, size * 0.62);
+    ctx.bezierCurveTo(size * 0.96, size * 0.34, size * 1.08, -size * 0.48, size * 0.24, -size * 0.74);
+    ctx.quadraticCurveTo(0, -size * 0.54, -size * 0.24, -size * 0.74);
+    ctx.bezierCurveTo(-size * 1.08, -size * 0.48, -size * 0.96, size * 0.34, 0, size * 0.62);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(255, 228, 230, 0.45)";
-    ctx.lineWidth = 0.7;
+    // Subtle cream-yellow petal base claw
+    ctx.fillStyle = "rgba(254, 240, 138, 0.36)";
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.48, size * 0.18, size * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Velvety edge highlight
+    ctx.strokeStyle = "rgba(255, 228, 230, 0.55)";
+    ctx.lineWidth = 0.85;
     ctx.stroke();
   } else {
-    // Rich multi-tiered ruffled Genda (Marigold) blossom
-    const outerColors = ["#ea580c", "#f59e0b", "#fbbf24"];
-    outerColors.forEach((col, ringIdx) => {
-      const rScale = 1 - ringIdx * 0.24;
-      const count = 9 - ringIdx * 2;
-      ctx.fillStyle = col;
-      for (let p = 0; p < count; p++) {
+    // Rich multi-tiered ruffled Genda (Marigold) blossom with ambient occlusion
+    const ringSpecs = [
+      { color: "#c2410c", radius: 0.46, count: 11 },
+      { color: "#ea580c", radius: 0.38, count: 9 },
+      { color: "#f59e0b", radius: 0.28, count: 7 },
+      { color: "#fbbf24", radius: 0.19, count: 5 },
+    ];
+    ringSpecs.forEach((ring, rIdx) => {
+      ctx.fillStyle = ring.color;
+      for (let p = 0; p < ring.count; p++) {
         ctx.save();
-        ctx.rotate((p * Math.PI * 2) / count + ringIdx * 0.3);
+        ctx.rotate((p * Math.PI * 2) / ring.count + rIdx * 0.34);
         ctx.beginPath();
-        ctx.ellipse(0, size * 0.34 * rScale, size * 0.24 * rScale, size * 0.42 * rScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, size * ring.radius, size * (0.23 - rIdx * 0.03), size * (0.36 - rIdx * 0.04), 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     });
     ctx.fillStyle = "#fef08a";
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.16, 0, Math.PI * 2);
+    ctx.arc(0, 0, size * 0.14, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -364,18 +395,33 @@ function drawRealisticPushpaMala(
   t: number
 ) {
   ctx.save();
-  ctx.translate(x, y + scaleW * 0.042);
+  ctx.translate(x, y + scaleW * 0.036);
 
-  const rx = Math.max(28, scaleW * 0.105);
-  const ry = Math.max(22, scaleW * 0.088);
+  const rx = Math.max(30, scaleW * 0.112);
+  const ry = Math.max(24, scaleW * 0.094);
 
-  // Underlying silk garland cord shadow
-  ctx.strokeStyle = "rgba(20, 83, 45, 0.72)";
-  ctx.lineWidth = Math.max(3.5, scaleW * 0.01);
+  // Soft natural drop shadow onto Shivling/Vigraha beneath garland
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.38)";
+  ctx.lineWidth = Math.max(8, scaleW * 0.024);
+  ctx.lineCap = "round";
   ctx.beginPath();
-  for (let s = 0; s <= 24; s++) {
-    const frac = s / 24;
-    const angle = Math.PI * 0.08 + frac * Math.PI * 0.84;
+  for (let s = 0; s <= 28; s++) {
+    const frac = s / 28;
+    const angle = Math.PI * 0.05 + frac * Math.PI * 0.9;
+    const px = -Math.cos(angle) * rx;
+    const py = Math.sin(angle) * ry + 3;
+    if (s === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Underlying fresh green foliage ribbon
+  ctx.strokeStyle = "rgba(21, 128, 61, 0.85)";
+  ctx.lineWidth = Math.max(3.5, scaleW * 0.011);
+  ctx.beginPath();
+  for (let s = 0; s <= 28; s++) {
+    const frac = s / 28;
+    const angle = Math.PI * 0.05 + frac * Math.PI * 0.9;
     const px = -Math.cos(angle) * rx;
     const py = Math.sin(angle) * ry;
     if (s === 0) ctx.moveTo(px, py);
@@ -383,73 +429,105 @@ function drawRealisticPushpaMala(
   }
   ctx.stroke();
 
-  // Lush alternating 3D ruffled Marigolds, Mogra pearls & Rosebuds
-  const blossomCount = 17;
+  const drawRoseRosette = (r: number) => {
+    const base = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 0.5, 0, 0, r * 1.15);
+    base.addColorStop(0, "#fda4af");
+    base.addColorStop(0.45, "#e11d48");
+    base.addColorStop(1, "#4c0519");
+    ctx.fillStyle = base;
+    for (let k = 0; k < 5; k++) {
+      ctx.save();
+      ctx.rotate((k * Math.PI * 2) / 5);
+      ctx.beginPath();
+      ctx.ellipse(r * 0.28, 0, r * 0.62, r * 0.48, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = "#9f1239";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 228, 230, 0.65)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0.2, Math.PI * 1.5);
+    ctx.stroke();
+  };
+
+  const drawMarigoldPuff = (r: number, saffronTone = false) => {
+    const layers = saffronTone
+      ? ["#b45309", "#ea580c", "#f97316", "#fbbf24"]
+      : ["#b45309", "#d97706", "#f59e0b", "#fef08a"];
+    layers.forEach((col, li) => {
+      const n = 9 - li * 2;
+      const scale = 1 - li * 0.21;
+      ctx.fillStyle = col;
+      for (let p = 0; p < n; p++) {
+        ctx.save();
+        ctx.rotate((p * Math.PI * 2) / n + li * 0.4);
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.42 * scale, r * 0.34 * scale, r * 0.5 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+  };
+
+  // Overlapping natural flowers along draped catenary
+  const blossomCount = 21;
   for (let i = 0; i < blossomCount; i++) {
     const frac = i / (blossomCount - 1);
-    const angle = Math.PI * 0.06 + frac * Math.PI * 0.88;
-    const bx = -Math.cos(angle) * rx;
-    const by = Math.sin(angle) * ry + Math.sin(t * 0.8 + i) * 0.5;
-    const flowerR = Math.max(4.5, scaleW * 0.0145);
+    const angle = Math.PI * 0.04 + frac * Math.PI * 0.92;
+    const jitter = Math.sin(i * 2.7) * 1.4;
+    const bx = -Math.cos(angle) * (rx + jitter * 0.4);
+    const by = Math.sin(angle) * ry + jitter + Math.sin(t * 0.7 + i) * 0.45;
+    const flowerR = Math.max(4.6, scaleW * 0.0145);
 
     ctx.save();
     ctx.translate(bx, by);
-    ctx.shadowBlur = 6;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 7;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.58)";
     ctx.shadowOffsetY = 2;
 
     if (i === Math.floor(blossomCount / 2)) {
-      // Center auspicious crimson Rose medallion with green Tulsi/Bel leaves
+      // Auspicious Center Floral Padak: Bilva leaves + layered Crimson Rose + Mogra tassel
       ctx.fillStyle = "#15803d";
       ctx.beginPath();
-      ctx.ellipse(-flowerR * 1.1, 0, flowerR * 0.7, flowerR * 0.4, -0.4, 0, Math.PI * 2);
-      ctx.ellipse(flowerR * 1.1, 0, flowerR * 0.7, flowerR * 0.4, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(-flowerR * 1.35, -flowerR * 0.2, flowerR * 0.85, flowerR * 0.42, -0.45, 0, Math.PI * 2);
+      ctx.ellipse(flowerR * 1.35, -flowerR * 0.2, flowerR * 0.85, flowerR * 0.42, 0.45, 0, Math.PI * 2);
       ctx.fill();
 
-      const roseGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, flowerR * 1.3);
-      roseGrad.addColorStop(0, "#fda4af");
-      roseGrad.addColorStop(0.5, "#e11d48");
-      roseGrad.addColorStop(1, "#881337");
-      ctx.fillStyle = roseGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, flowerR * 1.25, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (i % 4 === 2) {
-      // Fragrant white Mogra jasmine cluster
+      drawRoseRosette(flowerR * 1.32);
+
+      // Tiny hanging Mogra & Marigold tassel below center
       ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.arc(0, flowerR * 1.55, flowerR * 0.32, 0, Math.PI * 2);
+      ctx.arc(0, flowerR * 2.05, flowerR * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e11d48";
+      ctx.beginPath();
+      ctx.arc(0, flowerR * 2.55, flowerR * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (i % 5 === 2) {
+      // Fragrant white Mogra jasmine rosette cluster
+      ctx.fillStyle = "#ffffff";
       [
-        [-2.5, -2],
-        [2.5, -2],
-        [0, 2.5],
         [0, 0],
-      ].forEach(([mx, my]) => {
+        [-flowerR * 0.45, -flowerR * 0.3],
+        [flowerR * 0.45, -flowerR * 0.3],
+        [-flowerR * 0.32, flowerR * 0.38],
+        [flowerR * 0.32, flowerR * 0.38],
+      ].forEach(([mx, my], idx) => {
+        ctx.fillStyle = idx === 0 ? "#fef9c3" : "#f8fafc";
         ctx.beginPath();
-        ctx.arc(mx, my, flowerR * 0.45, 0, Math.PI * 2);
+        ctx.arc(mx, my, flowerR * 0.42, 0, Math.PI * 2);
         ctx.fill();
       });
-    } else if (i % 2 === 0) {
-      // Deep Golden Marigold puff
-      const gGrad = ctx.createRadialGradient(-1.5, -1.5, 1, 0, 0, flowerR);
-      gGrad.addColorStop(0, "#fef08a");
-      gGrad.addColorStop(0.55, "#f59e0b");
-      gGrad.addColorStop(1, "#b45309");
-      ctx.fillStyle = gGrad;
-      for (let p = 0; p < 6; p++) {
-        ctx.rotate((Math.PI * 2) / 6);
-        ctx.beginPath();
-        ctx.arc(flowerR * 0.35, 0, flowerR * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    } else if (i % 3 === 1) {
+      drawRoseRosette(flowerR * 0.92);
     } else {
-      // Rich Crimson Rosebud
-      const rGrad = ctx.createRadialGradient(-1, -1, 1, 0, 0, flowerR * 0.9);
-      rGrad.addColorStop(0, "#fb7185");
-      rGrad.addColorStop(0.6, "#be123c");
-      rGrad.addColorStop(1, "#4c0519");
-      ctx.fillStyle = rGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, flowerR * 0.88, 0, Math.PI * 2);
-      ctx.fill();
+      drawMarigoldPuff(flowerR * 1.05, i % 2 === 0);
     }
     ctx.restore();
   }

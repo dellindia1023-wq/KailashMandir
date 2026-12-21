@@ -182,24 +182,24 @@ export const VirtualGarbhagrihaSeva = ({ children }: VirtualGarbhagrihaSevaProps
         {children}
 
         {/* Interactive Top-Right Corner Bell & Sound Toggle */}
-        <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+        <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-20 flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => void triggerSeva("ghanti")}
             aria-label="Ring Temple Bell (Ghanti)"
             title="Tap to ring Temple Ghanti"
-            className="w-11 h-11 rounded-full bg-black/55 hover:bg-amber-600/85 border border-gold/50 text-gold-light flex items-center justify-center backdrop-blur-md transition-colors shadow-lg"
+            className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/60 hover:bg-amber-600/85 border border-gold/50 text-gold-light flex items-center justify-center backdrop-blur-md transition-colors shadow-lg"
           >
-            <Bell className={`h-5 w-5 ${bellRinging ? "animate-seva-bell text-amber-200" : ""}`} />
+            <Bell className={`h-4 w-4 sm:h-5 sm:w-5 ${bellRinging ? "animate-seva-bell text-amber-200" : ""}`} />
           </button>
           <button
             type="button"
             onClick={() => setSoundEnabled((prev) => !prev)}
             aria-label={soundEnabled ? "Mute ritual bell audio" : "Unmute ritual bell audio"}
             title={soundEnabled ? "Mute ritual chimes" : "Unmute ritual chimes"}
-            className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition-colors shadow-lg"
+            className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition-colors shadow-lg"
           >
-            {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-white/60" />}
+            {soundEnabled ? <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/60" />}
           </button>
         </div>
 
@@ -265,12 +265,12 @@ export const VirtualGarbhagrihaSeva = ({ children }: VirtualGarbhagrihaSevaProps
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
           <Button
             type="button"
             variant="outline"
             onClick={() => void triggerSeva("jal_abhishek")}
-            className="min-h-[48px] h-auto py-2 px-3 rounded-xl border-sky-500/30 bg-sky-500/5 hover:bg-sky-500/15 text-foreground flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold"
+            className="min-w-0 w-full min-h-[48px] h-auto py-2 px-2 sm:px-3 rounded-xl border-sky-500/30 bg-sky-500/5 hover:bg-sky-500/15 text-foreground flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-[11px] sm:text-sm font-semibold"
           >
             <Droplets className="h-4 w-4 text-sky-500 shrink-0" />
             <span>Jal Abhishek</span>
@@ -280,7 +280,7 @@ export const VirtualGarbhagrihaSeva = ({ children }: VirtualGarbhagrihaSevaProps
             type="button"
             variant="outline"
             onClick={() => void triggerSeva("belpatra")}
-            className="min-h-[48px] h-auto py-2 px-3 rounded-xl border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/15 text-foreground flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold"
+            className="min-w-0 w-full min-h-[48px] h-auto py-2 px-2 sm:px-3 rounded-xl border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/15 text-foreground flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-[11px] sm:text-sm font-semibold"
           >
             <Flower2 className="h-4 w-4 text-emerald-500 shrink-0" />
             <span>Belpatra &amp; Pushp</span>
@@ -290,7 +290,7 @@ export const VirtualGarbhagrihaSeva = ({ children }: VirtualGarbhagrihaSevaProps
             type="button"
             variant="outline"
             onClick={() => void triggerSeva("deepdan")}
-            className="min-h-[48px] h-auto py-2 px-3 rounded-xl border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-foreground flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold"
+            className="min-w-0 w-full min-h-[48px] h-auto py-2 px-2 sm:px-3 rounded-xl border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-foreground flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-[11px] sm:text-sm font-semibold"
           >
             <Flame className="h-4 w-4 text-amber-500 shrink-0" />
             <span>Deepdan Diya</span>
@@ -303,7 +303,7 @@ export const VirtualGarbhagrihaSeva = ({ children }: VirtualGarbhagrihaSevaProps
               if (soundEnabled) playSacredSound("shankh");
               void triggerSeva("ghanti");
             }}
-            className="min-h-[48px] h-auto py-2 px-3 rounded-xl border-primary/30 bg-primary/5 hover:bg-primary/15 text-foreground flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold"
+            className="min-w-0 w-full min-h-[48px] h-auto py-2 px-2 sm:px-3 rounded-xl border-primary/30 bg-primary/5 hover:bg-primary/15 text-foreground flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-[11px] sm:text-sm font-semibold"
           >
             <Bell className="h-4 w-4 text-primary shrink-0" />
             <span>Ghanti &amp; Shankhnaad</span>

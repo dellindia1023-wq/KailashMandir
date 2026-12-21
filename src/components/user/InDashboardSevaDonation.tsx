@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import DigitalSevaReceiptModal from "@/components/DigitalSevaReceiptModal";
 import type { ReceiptData } from "@/lib/generateReceipt";
+import { triggerRuleNotification } from "@/lib/templeNotifications";
 
 const SEVA_CATEGORIES = [
   { key: "gau_seva", tier: "seva", title: "Gau Seva", desc: "Daily fodder & cow care" },
@@ -128,6 +129,19 @@ export const InDashboardSevaDonation = ({
                 Location: "Kailash Mahadev Mandir, Sikandra, Agra",
               },
             });
+
+            if (user?.id) {
+              void triggerRuleNotification({
+                ruleKey: "donation_confirmed",
+                userIds: [user.id],
+                type: "payment",
+                vars: {
+                  amount: effectiveAmount,
+                  devotee_name: donorName.trim() || "Shiva Bhakt",
+                  seva_type: selectedSeva.title,
+                },
+              });
+            }
 
             toast.success("🙏 Thank you! Digital Seva Acknowledgment Receipt is ready.");
             onSuccess?.();

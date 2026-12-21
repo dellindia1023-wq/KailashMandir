@@ -38,6 +38,7 @@ import {
   type TempleDeity,
   type TempleSanctumSettings,
 } from "@/lib/sanctumDeities";
+import { VEDIC_RITUAL_STEPS } from "@/lib/vedicRitualSteps";
 
 const SHRINE_MODE_LABELS: Record<ShrineMode, string> = {
   twin_abhishek: "Twin Shivlings (2-Stream Abhishek + Aarti + Pushp)",
@@ -93,6 +94,27 @@ export const AdminSanctumManager = () => {
 
   const [activeCrosshairMode, setActiveCrosshairMode] = useState<"left" | "right">("left");
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [uploadingStepAudioKey, setUploadingStepAudioKey] = useState<string | null>(null);
+  const [showStepAudioPanel, setShowStepAudioPanel] = useState(false);
+
+  const handleUploadStepAudio = async (stepKey: string, file: File) => {
+    setUploadingStepAudioKey(stepKey);
+    try {
+      const url = await uploadSanctumAsset(file, "audio");
+      setSettings((prev) => ({
+        ...prev,
+        step_audio_urls: {
+          ...(prev.step_audio_urls || {}),
+          [stepKey]: url,
+        },
+      }));
+      toast.success(`Mantra audio uploaded for Step ${stepKey}. Click Save Settings to publish.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload step mantra audio");
+    } finally {
+      setUploadingStepAudioKey(null);
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -413,6 +435,109 @@ export const AdminSanctumManager = () => {
               onChange={(e) => setSettings({ ...settings, daily_note: e.target.value })}
               placeholder="e.g. Aaj Pradosh Vrat Vishesh Shringar Darshan — Sikandra, Agra"
             />
+          </div>
+
+          {/* Per-Step 14 Vedic Pandit Mantra Recordings (CMS) */}
+          <div className="rounded-xl border border-amber-500/30 bg-background/70 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold flex items-center gap-1.5">
+                  <Volume2 className="w-4 h-4 text-amber-500" />
+                  14-Step Pandit Mantra Chanting Audio (CMS)
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Upload natural Pandit Ji MP3/M4A chants for each Vedic step (Jal Snan to Maha Aarti). When uploaded, only that crisp chant plays for that step.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowStepAudioPanel((v) => !v)}
+              >
+                {showStepAudioPanel ? "Hide 14 Steps" : "Manage 14 Step Mantras"}
+              </Button>
+            </div>
+
+            {showStepAudioPanel && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                {VEDIC_RITUAL_STEPS.map((step) => {
+                  const key = String(step.stepNumber);
+                  const stepUrl = settings.step_audio_urls?.[key] || "";
+                  return (
+                    <div
+                      key={step.id}
+                      className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">
+                          {step.stepNumber}. {step.emoji} {step.shortLabel} ({step.hindiTitle})
+                        </span>
+                        {stepUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettings((prev) => {
+                                const next = { ...(prev.step_audio_urls || {}) };
+                                delete next[key];
+                                return { ...prev, step_audio_urls: next };
+                              })
+                            }
+                            className="text-[11px] text-destructive hover:underline"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground line-clamp-1 font-serif">
+                        {step.sanskritMantra}
+                      </p>
+                      <div className="flex gap-2">
+                        <Input
+                          value={stepUrl}
+                          onChange={(e) =>
+                            setSettings((prev) => ({
+                              ...prev,
+                              step_audio_urls: {
+                                ...(prev.step_audio_urls || {}),
+                                [key]: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={`MP3 URL for Step ${step.stepNumber} (${step.shortLabel})`}
+                          className="h-8 text-xs"
+                        />
+                        <label className="cursor-pointer shrink-0">
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void handleUploadStepAudio(key, file);
+                              e.target.value = "";
+                            }}
+                          />
+                          <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" asChild>
+                            <span>
+                              {uploadingStepAudioKey === key ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Upload className="w-3.5 h-3.5 mr-1" />
+                              )}
+                              MP3
+                            </span>
+                          </Button>
+                        </label>
+                      </div>
+                      {stepUrl && (
+                        <audio controls src={stepUrl} className="w-full h-7" />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <Button

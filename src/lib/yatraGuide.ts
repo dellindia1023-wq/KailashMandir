@@ -1,5 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export type YatraCategory =
   | "Route & Distance"
@@ -114,28 +118,32 @@ export async function fetchYatraGuideItems(includeInactive = false): Promise<Yat
   const cached = readSwrCache<YatraGuideItem[]>(YATRA_SWR_KEY);
 
   try {
-    let query = supabaseAny
-      .from("yatra_guide_items")
-      .select("*")
-      .order("sort_order", { ascending: true });
+    if (!isOptionalEndpointMissing("table:yatra_guide_items")) {
+      let query = supabaseAny
+        .from("yatra_guide_items")
+        .select("*")
+        .order("sort_order", { ascending: true });
 
-    if (!includeInactive) {
-      query = query.eq("is_active", true);
-    }
-
-    const { data, error } = await query;
-
-    if (!error && Array.isArray(data)) {
-      if (data.length > 0) {
-        const items = data as YatraGuideItem[];
-        if (!includeInactive) writeSwrCache(YATRA_SWR_KEY, items);
-        return items;
+      if (!includeInactive) {
+        query = query.eq("is_active", true);
       }
 
-      // Attempt automatic seed if DB table exists and is empty
-      if (includeInactive) {
-        const seeded = await seedDefaultYatraGuideItems();
-        if (seeded.length > 0) return seeded;
+      const { data, error } = await query;
+
+      if (!error && Array.isArray(data)) {
+        if (data.length > 0) {
+          const items = data as YatraGuideItem[];
+          if (!includeInactive) writeSwrCache(YATRA_SWR_KEY, items);
+          return items;
+        }
+
+        // Attempt automatic seed if DB table exists and is empty
+        if (includeInactive) {
+          const seeded = await seedDefaultYatraGuideItems();
+          if (seeded.length > 0) return seeded;
+        }
+      } else if (error) {
+        markOptionalEndpointMissingIf404("table:yatra_guide_items", error);
       }
     }
   } catch {

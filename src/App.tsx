@@ -12,6 +12,7 @@ import RouteCache from "./components/RouteCache";
 import ScrollRestoration from "./components/ScrollRestoration";
 import MobileBottomNav from "./components/MobileBottomNav";
 import ImageShimmer from "@/components/ImageShimmer";
+import GlobalPhoneNotificationBridge from "@/components/GlobalPhoneNotificationBridge";
 
 // Lazy-loaded public pages
 const Install = lazy(() => import("./pages/Install"));
@@ -234,6 +235,7 @@ const App = () => (
             <RouteCache routes={routeDefinitions} />
           </Suspense>
           <ImageShimmer />
+          <GlobalPhoneNotificationBridge />
           <Suspense fallback={null}>
             <StickyNoticeBanner />
             <FloatingLanguageButton />

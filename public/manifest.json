@@ -1,7 +1,7 @@
 {
   "name": "Kailash Mahadev Temple Agra | Kailash Mandir Agra",
   "short_name": "Kailash Mandir",
-  "description": "Official app for Shri Kailash Mahadev Mandir, Sikandra, Agra — daily darshan timings, Twin-Shivling virtual abhishek, live stream, puja booking & temple seva.",
+  "description": "Official app for Shri Kailash Mahadev Mandir, Sikandra, Agra — daily darshan timings, Online Puja 14-Step Abhishek, live stream, puja booking & temple seva.",
   "start_url": "/",
   "scope": "/",
   "id": "/",
@@ -11,61 +11,61 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icons/icon-72x72.png?v=6",
+      "src": "/icons/icon-72x72.png?v=7",
       "sizes": "72x72",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-96x96.png?v=6",
+      "src": "/icons/icon-96x96.png?v=7",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-128x128.png?v=6",
+      "src": "/icons/icon-128x128.png?v=7",
       "sizes": "128x128",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-144x144.png?v=6",
+      "src": "/icons/icon-144x144.png?v=7",
       "sizes": "144x144",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-152x152.png?v=6",
+      "src": "/icons/icon-152x152.png?v=7",
       "sizes": "152x152",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-192x192.png?v=6",
+      "src": "/icons/icon-192x192.png?v=7",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-384x384.png?v=6",
+      "src": "/icons/icon-384x384.png?v=7",
       "sizes": "384x384",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512x512.png?v=6",
+      "src": "/icons/icon-512x512.png?v=7",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable-192x192.png?v=6",
+      "src": "/icons/icon-maskable-192x192.png?v=7",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icons/icon-maskable-512x512.png?v=6",
+      "src": "/icons/icon-maskable-512x512.png?v=7",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -76,9 +76,14 @@
   "dir": "ltr",
   "shortcuts": [
     {
-      "name": "Virtual Darshan",
+      "name": "Online Puja & Abhishek",
+      "url": "/online-puja",
+      "description": "14-Step Vedic Abhishek, Shringar & Maha Aarti"
+    },
+    {
+      "name": "Live Darshan",
       "url": "/live-darshan",
-      "description": "Twin-Shivling virtual abhishek & live darshan"
+      "description": "24/7 Temple Sanctum Live Stream"
     },
     {
       "name": "Darshan Timings",
@@ -88,12 +93,7 @@
     {
       "name": "Book a Puja",
       "url": "/pujas",
-      "description": "Reserve Vedic puja slots online"
-    },
-    {
-      "name": "Donate",
-      "url": "/donate",
-      "description": "Support Kailash Mahadev Temple Seva"
+      "description": "Book Rudrabhishek & Vedic Anushthan online"
     }
   ]
 }

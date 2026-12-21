@@ -1,5 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export const AGRA_COORDS = {
   lat: 27.1767,
@@ -271,16 +275,20 @@ const supabaseAny = supabase as any;
 export async function fetchPanchangOverride(dateIso: string): Promise<PanchangOverride | null> {
   const cached = readSwrCache<PanchangOverride>(OVERRIDE_CACHE_KEY);
   try {
-    const { data, error } = await supabaseAny
-      .from("panchang_overrides")
-      .select("*")
-      .eq("override_date", dateIso)
-      .eq("is_active", true)
-      .maybeSingle();
+    if (!isOptionalEndpointMissing("table:panchang_overrides")) {
+      const { data, error } = await supabaseAny
+        .from("panchang_overrides")
+        .select("*")
+        .eq("override_date", dateIso)
+        .eq("is_active", true)
+        .maybeSingle();
 
-    if (!error) {
-      if (data) writeSwrCache(OVERRIDE_CACHE_KEY, data as PanchangOverride);
-      return (data as PanchangOverride | null) || null;
+      if (!error) {
+        if (data) writeSwrCache(OVERRIDE_CACHE_KEY, data as PanchangOverride);
+        return (data as PanchangOverride | null) || null;
+      } else {
+        markOptionalEndpointMissingIf404("table:panchang_overrides", error);
+      }
     }
   } catch {
     // Graceful fallback when migration isn't applied yet

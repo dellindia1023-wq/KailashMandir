@@ -327,77 +327,81 @@ const UserDashboardHome = () => {
           ॐ
         </div>
 
-        <div className="relative z-10 p-6 sm:p-8 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-saffron flex items-center justify-center text-white text-3xl font-heading font-bold overflow-hidden shadow-lg ring-2 ring-gold/60 shrink-0">
-              {profile?.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt={displayName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                displayName[0]?.toUpperCase() || "D"
-              )}
+        <div className="relative z-10 p-4 sm:p-7 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 sm:gap-6">
+          <div className="space-y-4 min-w-0 flex-1">
+            {/* Photo Left + Devotee Sanctuary & Bhakti Punya Badges Beside Photo */}
+            <div className="flex flex-row items-start sm:items-center gap-3.5 sm:gap-5">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-saffron flex items-center justify-center text-white text-2xl sm:text-3xl font-heading font-bold overflow-hidden shadow-lg ring-2 ring-gold/60 shrink-0">
+                {profile?.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  displayName[0]?.toUpperCase() || "D"
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <Badge className="bg-white/15 text-amber-100 border border-white/20 hover:bg-white/20 backdrop-blur-xs text-[11px] px-2 py-0.5">
+                    <Sparkles className="h-3 w-3 mr-1 text-gold shrink-0" />
+                    Devotee Sanctuary
+                  </Badge>
+                  <Badge className="bg-amber-500/25 text-amber-100 border border-amber-400/30 text-[11px] px-2 py-0.5">
+                    🪔 {bhaktiHistory.length} Bhakti Punya
+                  </Badge>
+                  <span className="text-[11px] font-medium text-amber-200/90">हर हर महादेव</span>
+                </div>
+                <h1 className="font-heading text-xl sm:text-3xl font-bold tracking-tight text-white leading-tight break-words">
+                  Namaste, {displayName}
+                </h1>
+                <p className="text-xs sm:text-sm text-amber-100/80 flex flex-wrap items-center gap-x-2 gap-y-0.5 break-all sm:break-normal">
+                  <span>{user?.email}</span>
+                  {profile?.phone && <span>· {profile.phone}</span>}
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="bg-white/15 text-amber-100 border border-white/20 hover:bg-white/20 backdrop-blur-xs">
-                  <Sparkles className="h-3 w-3 mr-1 text-gold" />
-                  Devotee Sanctuary
-                </Badge>
-                <span className="text-xs font-medium text-amber-200/90">हर हर महादेव</span>
-                <Badge className="bg-amber-500/25 text-amber-100 border border-amber-400/30">
-                  🪔 {bhaktiHistory.length} Bhakti Punya
-                </Badge>
-              </div>
-              <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                Namaste, {displayName}
-              </h1>
-              <p className="text-sm text-amber-100/80 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>{user?.email}</span>
-                {profile?.phone && <span>· {profile.phone}</span>}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                <Button
-                  size="sm"
-                  onClick={() => setBookingDrawerOpen(true)}
-                  className="min-h-[42px] bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md"
-                >
-                  <BookOpen className="h-4 w-4 mr-1.5" />
-                  Book Puja Here
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setActiveTab("seva")}
-                  className="min-h-[42px] bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs"
-                >
-                  <Heart className="h-4 w-4 mr-1.5 text-amber-300" />
-                  Offer Seva &amp; Receipt
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setActiveTab("pass")}
-                  className="min-h-[42px] text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
-                >
-                  <QrCode className="h-4 w-4 mr-1.5" />
-                  QR Darshan Pass
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="min-h-[42px] text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
-                  onClick={() => setEditProfileOpen(true)}
-                >
-                  <Pencil className="h-3.5 w-3.5 mr-1.5" />
-                  Edit Profile
-                </Button>
-              </div>
+            {/* Clean Balanced Action Buttons Row (No Text Overflow on Small Screens) */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5">
+              <Button
+                size="sm"
+                onClick={() => setBookingDrawerOpen(true)}
+                className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+              >
+                <BookOpen className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1.5 shrink-0" />
+                <span>Book Puja Here</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setActiveTab("seva")}
+                className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+              >
+                <Heart className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1.5 text-amber-300 shrink-0" />
+                <span>Offer Seva &amp; Receipt</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setActiveTab("pass")}
+                className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 text-amber-100 hover:bg-white/15 hover:text-white border border-white/15 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+              >
+                <QrCode className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1.5 shrink-0" />
+                <span>QR Darshan Pass</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 text-amber-100 hover:bg-white/15 hover:text-white border border-white/15 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+                onClick={() => setEditProfileOpen(true)}
+              >
+                <Pencil className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                <span>Edit Profile</span>
+              </Button>
             </div>
           </div>
 
@@ -457,20 +461,20 @@ const UserDashboardHome = () => {
       </section>
 
       {/* KPI Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Link to="/dashboard/bookings" className="group">
           <Card className="h-full rounded-2xl border border-border/70 bg-card hover:border-primary/40 hover:shadow-md transition-all">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Calendar className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-primary/15 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Calendar className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
               <div className="min-w-0">
-                <p className="text-2xl font-heading font-bold text-foreground">{stats.bookings}</p>
-                <p className="text-sm font-medium text-foreground/90 truncate">Puja Bookings</p>
-                <p className="text-xs text-muted-foreground truncate">
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{stats.bookings}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Puja Bookings</p>
+                <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
                   {stats.upcomingBookings > 0
                     ? `${stats.upcomingBookings} upcoming`
-                    : "View booking history"}
+                    : "Booking history"}
                 </p>
               </div>
             </CardContent>
@@ -479,14 +483,14 @@ const UserDashboardHome = () => {
 
         <Link to="/dashboard/favorites" className="group">
           <Card className="h-full rounded-2xl border border-border/70 bg-card hover:border-saffron/50 hover:shadow-md transition-all">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Heart className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Heart className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
               <div className="min-w-0">
-                <p className="text-2xl font-heading font-bold text-foreground">{stats.favorites}</p>
-                <p className="text-sm font-medium text-foreground/90 truncate">Favorite Pujas</p>
-                <p className="text-xs text-muted-foreground truncate">Saved sacred rituals</p>
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{stats.favorites}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Favorite Pujas</p>
+                <p className="text-[11px] sm:text-xs text-muted-foreground truncate">Sacred rituals</p>
               </div>
             </CardContent>
           </Card>
@@ -494,14 +498,14 @@ const UserDashboardHome = () => {
 
         <Link to="/dashboard/donations" className="group">
           <Card className="h-full rounded-2xl border border-border/70 bg-card hover:border-maroon/40 hover:shadow-md transition-all">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <CreditCard className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
               <div className="min-w-0">
-                <p className="text-2xl font-heading font-bold text-foreground">{stats.donations}</p>
-                <p className="text-sm font-medium text-foreground/90 truncate">Offerings Made</p>
-                <p className="text-xs text-muted-foreground truncate">Receipts &amp; reviews</p>
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{stats.donations}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Offerings Made</p>
+                <p className="text-[11px] sm:text-xs text-muted-foreground truncate">Receipts &amp; reviews</p>
               </div>
             </CardContent>
           </Card>
@@ -509,16 +513,16 @@ const UserDashboardHome = () => {
 
         <Link to="/dashboard/donate" className="group">
           <Card className="h-full rounded-2xl border border-border/70 bg-card hover:border-gold/50 hover:shadow-md transition-all">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <IndianRupee className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <IndianRupee className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
               <div className="min-w-0">
-                <p className="text-2xl font-heading font-bold text-foreground truncate">
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground truncate">
                   ₹{stats.totalDonated.toLocaleString("en-IN")}
                 </p>
-                <p className="text-sm font-medium text-foreground/90 truncate">Total Contributed</p>
-                <p className="text-xs text-muted-foreground truncate">Temple Seva &amp; Annadan</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Total Contributed</p>
+                <p className="text-[11px] sm:text-xs text-muted-foreground truncate">Temple Seva</p>
               </div>
             </CardContent>
           </Card>

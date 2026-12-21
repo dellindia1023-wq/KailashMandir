@@ -19,6 +19,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Loader2, User, Phone } from "lucide-react";
 import { extractProfileRowDetails } from "@/lib/devoteeProfile";
+import { triggerRuleNotification } from "@/lib/templeNotifications";
 
 interface Priest {
   user_id: string;
@@ -32,6 +33,8 @@ interface Priest {
 interface AssignPriestDialogProps {
   booking: {
     id: string;
+    user_id?: string | null;
+    booking_date?: string;
     devotee_name: string;
     pujas: {
       name: string;
@@ -133,25 +136,38 @@ export const AssignPriestDialog = ({
         if (dbErr) throw dbErr;
 
         if (priestUserId) {
-          const msg = `${booking.pujas.name} for ${booking.devotee_name} has been assigned to you.`;
-          await supabase.from("notifications").insert({
-            user_id: priestUserId,
-            role: "priest",
-            title: "New Puja Assignment 🙏",
-            message: msg,
-            type: "booking",
-            metadata: { booking_id: booking.id, url: "/priest" },
-          } as any);
+          const selectedPriestObj = priests.find((p) => p.user_id === priestUserId);
+          const priestName =
+            selectedPriestObj?.profiles?.full_name || "Temple Acharya Ji";
+          const bookingDateText = booking.booking_date || "Upcoming Date";
 
-          void supabase.functions.invoke("send-push-notification", {
-            body: {
-              user_ids: [priestUserId],
-              title: "New Puja Assignment 🙏",
-              body: msg,
-              type: "booking",
-              data: { url: "/priest", booking_id: booking.id },
+          await triggerRuleNotification({
+            ruleKey: "priest_assigned_priest",
+            userIds: [priestUserId],
+            type: "booking",
+            vars: {
+              puja_name: booking.pujas.name,
+              devotee_name: booking.devotee_name,
+              booking_date: bookingDateText,
+              priest_name: priestName,
             },
+            metadata: { booking_id: booking.id },
           });
+
+          if (booking.user_id) {
+            await triggerRuleNotification({
+              ruleKey: "priest_assigned_devotee",
+              userIds: [booking.user_id],
+              type: "booking",
+              vars: {
+                puja_name: booking.pujas.name,
+                devotee_name: booking.devotee_name,
+                booking_date: bookingDateText,
+                priest_name: priestName,
+              },
+              metadata: { booking_id: booking.id },
+            });
+          }
         }
       }
 

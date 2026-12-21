@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
+import { dispatchPhoneNotification } from "@/lib/templeNotifications";
 
 export interface Notification {
   id: string;
@@ -72,18 +73,13 @@ export const useNotifications = () => {
               return [newNotif, ...prev];
             });
 
-            // Show browser notification if permission granted
-            if ("Notification" in window && window.Notification.permission === "granted") {
-              try {
-                new window.Notification(newNotif.title, {
-                  body: newNotif.message,
-                  icon: "/icons/icon-512x512.png",
-                  tag: newNotif.id,
-                });
-              } catch (_) {
-                // Service worker may handle this instead
-              }
-            }
+            // Show phone / browser notification via Service Worker when permission granted
+            void dispatchPhoneNotification({
+              title: newNotif.title,
+              body: newNotif.message,
+              url: (newNotif.metadata as { target_url?: string } | null)?.target_url || "/dashboard/notifications",
+              tag: `notif-${newNotif.id}`,
+            });
           }
         );
 

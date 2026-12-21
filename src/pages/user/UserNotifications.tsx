@@ -10,11 +10,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Bell, Search, CheckCheck, Trash2, BookOpen, CreditCard,
   Clock, AlertCircle, ChevronLeft, ChevronRight, Loader2,
-  MailOpen, Mail,
+  MailOpen, Mail, Smartphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow, format } from "date-fns";
 import { toast } from "sonner";
+import {
+  dispatchPhoneNotification,
+  requestPhoneNotificationPermission,
+} from "@/lib/templeNotifications";
 
 interface Notification {
   id: string;
@@ -199,10 +203,36 @@ export default function UserNotifications() {
             {total} total · {unreadCount} unread on this page
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={markAllAsRead}>
-          <CheckCheck className="h-4 w-4 mr-1.5" />
-          Mark all as read
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {typeof window !== "undefined" &&
+            "Notification" in window &&
+            window.Notification.permission !== "granted" && (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={async () => {
+                  const res = await requestPhoneNotificationPermission();
+                  if (res === "granted") {
+                    void dispatchPhoneNotification({
+                      title: "🔔 Kailash Mandir Alerts Active",
+                      body: "Aapko ab Live Darshan, Online Puja aur Booking updates seedhe phone par milenge.",
+                      url: "/dashboard/notifications",
+                    });
+                    toast.success("Phone notifications enabled!");
+                  } else if (res === "denied") {
+                    toast.error("Please allow notifications in browser settings.");
+                  }
+                }}
+              >
+                <Smartphone className="h-4 w-4 mr-1.5" />
+                Enable Phone Alerts
+              </Button>
+            )}
+          <Button variant="outline" size="sm" onClick={markAllAsRead}>
+            <CheckCheck className="h-4 w-4 mr-1.5" />
+            Mark all as read
+          </Button>
+        </div>
       </div>
 
       {/* Search + Filters */}

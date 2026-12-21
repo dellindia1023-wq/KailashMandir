@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  isLocalViteOrigin,
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export interface VisitorStats {
   totalVisitors: number;
@@ -189,53 +194,69 @@ async function syncVisitorStats(options?: { readOnly?: boolean }): Promise<Visit
       const rpcName = isNewVisit ? "record_site_visit" : "get_site_visitor_stats";
       const rpcArgs = isNewVisit ? { p_is_new_visit: true } : undefined;
 
-      const { data, error } = await (supabase.rpc as any)(rpcName, rpcArgs);
-      if (!error && data) {
-        const row = Array.isArray(data) ? data[0] : data;
-        if (row) {
-          if (isNewVisit) markVisitCounted();
-          const resolved: VisitorStats = {
-            totalVisitors: Number(row.total_visitors ?? DEFAULT_BASE_OFFSET),
-            realVisits: Number(row.real_visits ?? 0),
-            todayVisits: Number(row.today_visits ?? 0),
-            baseOffset: Number(row.base_offset ?? DEFAULT_BASE_OFFSET),
-            lastVisitDate: String(row.last_visit_date || istToday),
-          };
-          writeLocalStats(resolved);
-          cachedStats = resolved;
-          return resolved;
+      if (!isOptionalEndpointMissing(`rpc:${rpcName}`)) {
+        const { data, error } = await (supabase.rpc as any)(rpcName, rpcArgs);
+        if (!error && data) {
+          const row = Array.isArray(data) ? data[0] : data;
+          if (row) {
+            if (isNewVisit) markVisitCounted();
+            const resolved: VisitorStats = {
+              totalVisitors: Number(row.total_visitors ?? DEFAULT_BASE_OFFSET),
+              realVisits: Number(row.real_visits ?? 0),
+              todayVisits: Number(row.today_visits ?? 0),
+              baseOffset: Number(row.base_offset ?? DEFAULT_BASE_OFFSET),
+              lastVisitDate: String(row.last_visit_date || istToday),
+            };
+            writeLocalStats(resolved);
+            cachedStats = resolved;
+            return resolved;
+          }
+        } else if (error) {
+          markOptionalEndpointMissingIf404(`rpc:${rpcName}`, error);
         }
       }
 
       // 2. Direct table read check in case get_site_visitor_stats RPC is absent
-      const { data: tableData, error: tableError } = await (supabase.from("site_visitor_stats" as any) as any)
-        .select("*")
-        .eq("id", "global")
-        .maybeSingle();
+      if (!isOptionalEndpointMissing("table:site_visitor_stats")) {
+        const { data: tableData, error: tableError } = await (supabase.from("site_visitor_stats" as any) as any)
+          .select("*")
+          .eq("id", "global")
+          .maybeSingle();
 
-      if (!tableError && tableData) {
-        const baseOffset = Number(tableData.base_offset ?? DEFAULT_BASE_OFFSET);
-        const realVisits = Number(tableData.real_visits ?? 0);
-        const resolved: VisitorStats = {
-          totalVisitors: baseOffset + realVisits,
-          realVisits,
-          todayVisits: tableData.last_visit_date === istToday ? Number(tableData.today_visits ?? 0) : 0,
-          baseOffset,
-          lastVisitDate: String(tableData.last_visit_date || istToday),
-        };
-        writeLocalStats(resolved);
-        cachedStats = resolved;
-        return resolved;
+        if (!tableError && tableData) {
+          const baseOffset = Number(tableData.base_offset ?? DEFAULT_BASE_OFFSET);
+          const realVisits = Number(tableData.real_visits ?? 0);
+          const resolved: VisitorStats = {
+            totalVisitors: baseOffset + realVisits,
+            realVisits,
+            todayVisits: tableData.last_visit_date === istToday ? Number(tableData.today_visits ?? 0) : 0,
+            baseOffset,
+            lastVisitDate: String(tableData.last_visit_date || istToday),
+          };
+          writeLocalStats(resolved);
+          cachedStats = resolved;
+          return resolved;
+        } else if (tableError) {
+          markOptionalEndpointMissingIf404("table:site_visitor_stats", tableError);
+        }
       }
 
-      // 3. Serverless Vercel API fallback (/api/visitors) — persists shared count via service role
-      if (typeof fetch !== "undefined" && typeof window !== "undefined" && !window.location.hostname.includes("vitest")) {
+      // 3. Serverless Vercel API fallback (/api/visitors) — skip on localhost Vite dev (no /api serverless proxy)
+      if (
+        typeof fetch !== "undefined" &&
+        typeof window !== "undefined" &&
+        !window.location.hostname.includes("vitest") &&
+        !isLocalViteOrigin() &&
+        !isOptionalEndpointMissing("api:visitors")
+      ) {
         try {
           const resp = await fetch("/api/visitors", {
             method: isNewVisit ? "POST" : "GET",
             headers: { "Content-Type": "application/json" },
           });
-          if (resp.ok) {
+          if (resp.status === 404) {
+            markOptionalEndpointMissingIf404("api:visitors", { status: 404 });
+          } else if (resp.ok) {
             const ct = resp.headers.get("content-type") || "";
             if (ct.includes("application/json")) {
               const apiData = await resp.json();

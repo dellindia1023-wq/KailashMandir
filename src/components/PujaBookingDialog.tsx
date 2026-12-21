@@ -30,6 +30,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { lookupAndValidateCoupon, type AppliedCouponResult } from "@/lib/coupons";
+import { triggerRuleNotification } from "@/lib/templeNotifications";
 import {
   fetchPujaSlotAvailability,
   formatSlotTime12h,
@@ -394,6 +395,17 @@ export const PujaBookingDialog = ({
               const backendMessage = (verifyData as any)?.error || "Payment verification failed";
               throw new Error(backendMessage);
             }
+
+            void triggerRuleNotification({
+              ruleKey: "puja_booked_devotee",
+              userIds: [user.id],
+              type: "booking",
+              vars: {
+                puja_name: puja?.name || "Vedic Puja",
+                booking_date: formattedDate,
+                devotee_name: devoteeName.trim(),
+              },
+            });
 
             toast.success("Puja booked successfully! 🙏 Confirmation email sent.");
             resetForm();

@@ -15,6 +15,7 @@ import { format } from "date-fns";
 import PriestCompletionPanel from "@/components/priest/PriestCompletionPanel";
 import SankalpParcheeModal, { type SankalpParcheeBooking } from "@/components/priest/SankalpParcheeModal";
 import { fetchCompletionForBooking, saveCompletionRecord } from "@/lib/pujaCompletion";
+import { triggerRuleNotification } from "@/lib/templeNotifications";
 import ProfileCompletionCard from "@/components/ProfileCompletionCard";
 import { EditProfileDialog } from "@/components/EditProfileDialog";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
@@ -43,6 +44,7 @@ import {
 
 interface AssignedBooking {
   id: string;
+  user_id?: string | null;
   devotee_name: string;
   devotee_gotra: string | null;
   booking_date: string;
@@ -100,7 +102,7 @@ const PriestDashboard = () => {
       const [bookingsRes, profileRes, aartiRes, unreadRes] = await Promise.allSettled([
         supabase
           .from("puja_bookings")
-          .select("id, devotee_name, devotee_gotra, booking_date, booking_time, amount, booking_status, special_instructions, pujas (name, category)")
+          .select("id, user_id, devotee_name, devotee_gotra, booking_date, booking_time, amount, booking_status, special_instructions, pujas (name, category)")
           .eq("assigned_priest_id", user.id)
           .eq("payment_status", "paid")
           .order("booking_date", { ascending: true }),
@@ -262,6 +264,18 @@ const PriestDashboard = () => {
       setBookings((prev) =>
         prev.map((b) => (b.id === bookingId ? { ...b, booking_status: "completed" } : b))
       );
+      if (targetBooking?.user_id) {
+        void triggerRuleNotification({
+          ruleKey: "puja_completed_devotee",
+          userIds: [targetBooking.user_id],
+          type: "booking",
+          vars: {
+            puja_name: targetBooking.pujas?.name || "Vedic Puja",
+            devotee_name: targetBooking.devotee_name,
+          },
+          metadata: { booking_id: bookingId },
+        });
+      }
       toast.success("🙏 Sankalp marked Completed! Devotee dashboard updated.");
     } catch (err: any) {
       toast.error(err?.message || "Failed to complete Sankalp.");
@@ -324,73 +338,90 @@ const PriestDashboard = () => {
           ॐ
         </div>
 
-        <div className="relative z-10 p-6 sm:p-8 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-saffron flex items-center justify-center text-white text-3xl font-heading font-bold overflow-hidden shadow-lg ring-2 ring-gold/60 shrink-0">
-              {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt={displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-              ) : (
-                displayName[0]?.toUpperCase() || "A"
-              )}
+        <div className="relative z-10 p-4 sm:p-7 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 sm:gap-6">
+          <div className="space-y-4 min-w-0 flex-1">
+            {/* Photo Left + Acharya Sanctuary, Duty Status & Sankalp Punya Badges Beside Photo */}
+            <div className="flex flex-row items-start sm:items-center gap-3.5 sm:gap-5">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-saffron flex items-center justify-center text-white text-2xl sm:text-3xl font-heading font-bold overflow-hidden shadow-lg ring-2 ring-gold/60 shrink-0">
+                {profile?.avatar_url ? (
+                  <img src={profile.avatar_url} alt={displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                ) : (
+                  displayName[0]?.toUpperCase() || "A"
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <Badge className="bg-white/15 text-amber-100 border border-white/20 backdrop-blur-xs text-[11px] px-2 py-0.5">
+                    <Sparkles className="h-3 w-3 mr-1 text-gold shrink-0" />
+                    Acharya Sanctuary
+                  </Badge>
+                  <Badge
+                    className={`text-[11px] px-2 py-0.5 ${
+                      profile?.is_available !== false
+                        ? "bg-emerald-500/25 text-emerald-100 border border-emerald-400/30"
+                        : "bg-amber-500/25 text-amber-100 border border-amber-400/30"
+                    }`}
+                  >
+                    {profile?.is_available !== false ? "On Duty" : "Away"}
+                  </Badge>
+                  <Badge className="bg-amber-500/25 text-amber-100 border border-amber-400/30 text-[11px] px-2 py-0.5">
+                    🙏 {completedCount} Sankalp Done
+                  </Badge>
+                </div>
+                <h1 className="font-heading text-xl sm:text-3xl font-bold tracking-tight text-white leading-tight break-words">
+                  Namaste, {displayName}
+                </h1>
+                <p className="text-xs sm:text-sm text-amber-100/85 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>{profile?.specialization || "Vedic Puja & Rituals Acharya"}</span>
+                  {profile?.phone && (
+                    <span className="inline-flex items-center gap-1">
+                      · <Phone className="h-3 w-3" /> {profile.phone}
+                    </span>
+                  )}
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="bg-white/15 text-amber-100 border border-white/20 backdrop-blur-xs">
-                  <Sparkles className="h-3 w-3 mr-1 text-gold" />
-                  Acharya / Priest Sanctuary
-                </Badge>
-                <Badge
-                  className={
-                    profile?.is_available !== false
-                      ? "bg-emerald-500/25 text-emerald-100 border border-emerald-400/30"
-                      : "bg-amber-500/25 text-amber-100 border border-amber-400/30"
-                  }
-                >
-                  {profile?.is_available !== false ? "On Temple Duty" : "Away / Leave"}
-                </Badge>
-              </div>
-              <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                Namaste, {displayName}
-              </h1>
-              <p className="text-sm text-amber-100/85 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>{profile?.specialization || "Vedic Puja & Rituals Acharya"}</span>
-                {profile?.phone && (
-                  <span className="inline-flex items-center gap-1">
-                    · <Phone className="h-3 w-3" /> {profile.phone}
-                  </span>
-                )}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            {/* Clean Balanced 2x2 Action Row */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5">
+              <Button
+                size="sm"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+                onClick={() => setEditProfileOpen(true)}
+              >
+                <Pencil className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                <span>Complete / Edit Profile</span>
+              </Button>
+              <Link to="/priest/notifications" className="min-w-0">
                 <Button
                   size="sm"
-                  className="bg-gradient-saffron hover:opacity-95 text-white border border-amber-300/30 shadow-md"
-                  onClick={() => setEditProfileOpen(true)}
+                  variant="secondary"
+                  className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
                 >
-                  <Pencil className="h-3.5 w-3.5 mr-1.5" />
-                  Complete / Edit Profile
+                  <BellRing className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1.5 text-amber-300 shrink-0" />
+                  <span>Alerts {unreadAlerts > 0 ? `(${unreadAlerts})` : ""}</span>
                 </Button>
-                <Link to="/priest/notifications">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-xs"
-                  >
-                    <BellRing className="h-4 w-4 mr-1.5 text-amber-300" />
-                    Alerts {unreadAlerts > 0 ? `(${unreadAlerts})` : ""}
-                  </Button>
-                </Link>
-                <Link to="/priest/profile">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-amber-100 hover:bg-white/15 hover:text-white border border-white/15"
-                  >
-                    View Profile
-                  </Button>
-                </Link>
-              </div>
+              </Link>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setStatusFilter("pending")}
+                className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 text-amber-100 hover:bg-white/15 hover:text-white border border-white/15 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+              >
+                <BookOpen className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                <span>Sankalp Queue ({pendingCount + inProgressCount})</span>
+              </Button>
+              <Link to="/priest/profile" className="min-w-0">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-w-0 w-full sm:w-auto min-h-[42px] h-auto py-2 px-2.5 sm:px-3.5 text-amber-100 hover:bg-white/15 hover:text-white border border-white/15 whitespace-normal sm:whitespace-nowrap text-center leading-tight text-xs sm:text-sm"
+                >
+                  <User className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                  <span>View Profile</span>
+                </Button>
+              </Link>
             </div>
           </div>
 
@@ -458,16 +489,16 @@ const PriestDashboard = () => {
       )}
 
       {/* Interactive Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <button type="button" onClick={() => setStatusFilter("all")} className="text-left group">
           <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "all" ? "border-primary/50 bg-primary/5" : "border-border/70"}`}>
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
-                <BookOpen className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                <BookOpen className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
-                <p className="text-2xl font-heading font-bold text-foreground">{bookings.length}</p>
-                <p className="text-sm font-medium text-foreground/90">Total Assigned</p>
+              <div className="min-w-0">
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{bookings.length}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Total Assigned</p>
               </div>
             </CardContent>
           </Card>
@@ -475,13 +506,13 @@ const PriestDashboard = () => {
 
         <button type="button" onClick={() => setStatusFilter("today")} className="text-left group">
           <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "today" ? "border-sky-500/50 bg-sky-500/5" : "border-border/70"}`}>
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Calendar className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Calendar className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
-                <p className="text-2xl font-heading font-bold text-foreground">{todayCount}</p>
-                <p className="text-sm font-medium text-foreground/90">Today's Pujas</p>
+              <div className="min-w-0">
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{todayCount}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Today&apos;s Pujas</p>
               </div>
             </CardContent>
           </Card>
@@ -489,13 +520,13 @@ const PriestDashboard = () => {
 
         <button type="button" onClick={() => setStatusFilter("pending")} className="text-left group">
           <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "pending" ? "border-amber-500/50 bg-amber-500/5" : "border-border/70"}`}>
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Circle className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Circle className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
-                <p className="text-2xl font-heading font-bold text-foreground">{pendingCount + inProgressCount}</p>
-                <p className="text-sm font-medium text-foreground/90">Pending / Active</p>
+              <div className="min-w-0">
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{pendingCount + inProgressCount}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Pending / Active</p>
               </div>
             </CardContent>
           </Card>
@@ -503,13 +534,13 @@ const PriestDashboard = () => {
 
         <button type="button" onClick={() => setStatusFilter("completed")} className="text-left group">
           <Card className={`h-full rounded-2xl border transition-all hover:shadow-md ${statusFilter === "completed" ? "border-emerald-500/50 bg-emerald-500/5" : "border-border/70"}`}>
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="h-6 w-6" />
+            <CardContent className="p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
-                <p className="text-2xl font-heading font-bold text-foreground">{completedCount}</p>
-                <p className="text-sm font-medium text-foreground/90">Completed</p>
+              <div className="min-w-0">
+                <p className="text-xl sm:text-2xl font-heading font-bold text-foreground">{completedCount}</p>
+                <p className="text-xs sm:text-sm font-medium text-foreground/90 leading-tight">Completed</p>
               </div>
             </CardContent>
           </Card>

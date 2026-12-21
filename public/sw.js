@@ -1,16 +1,16 @@
-/* Service worker — network-first for HTML, JS/CSS, icons & manifest so logo/deploy updates apply immediately */
-const CACHE_NAME = "kailash-temple-pwa-v6";
-const RUNTIME_DATA_CACHE = "kailash-temple-runtime-v1";
+/* Service worker — network-first for HTML, JS/CSS, icons & manifest, plus native PWA phone notifications */
+const CACHE_NAME = "kailash-temple-pwa-v7";
+const RUNTIME_DATA_CACHE = "kailash-temple-runtime-v2";
 
 const PRECACHE_ASSETS = [
-  "/manifest.json?v=6",
-  "/favicon.png?v=6",
-  "/apple-touch-icon.png?v=6",
-  "/logo.png?v=6",
-  "/icons/icon-192x192.png?v=6",
-  "/icons/icon-512x512.png?v=6",
-  "/icons/icon-maskable-192x192.png?v=6",
-  "/icons/icon-maskable-512x512.png?v=6",
+  "/manifest.json?v=7",
+  "/favicon.png?v=7",
+  "/apple-touch-icon.png?v=7",
+  "/logo.png?v=7",
+  "/icons/icon-192x192.png?v=7",
+  "/icons/icon-512x512.png?v=7",
+  "/icons/icon-maskable-192x192.png?v=7",
+  "/icons/icon-maskable-512x512.png?v=7",
 ];
 
 self.addEventListener("install", (event) => {
@@ -43,6 +43,65 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Native Web Push event handler
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Kailash Mahadev Mandir, Agra",
+    body: "Har Har Mahadev · New temple update received.",
+    url: "/",
+    tag: "kailash-temple-push",
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || parsed.message || payload.body,
+        url: parsed.data?.url || parsed.url || "/",
+        tag: parsed.tag || payload.tag,
+      };
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-maskable-192x192.png?v=7",
+      badge: "/icons/icon-192x192.png?v=7",
+      tag: payload.tag,
+      vibrate: [140, 70, 140],
+      data: { url: payload.url },
+    })
+  );
+});
+
+// Deep-link to exact temple / role page when user taps phone notification
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || "/";
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          client.focus();
+          if ("navigate" in client && typeof client.navigate === "function") {
+            return client.navigate(targetUrl);
+          }
+          return client;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
+});
+
 const isNavigation = (request) =>
   request.mode === "navigate" ||
   request.headers.get("accept")?.includes("text/html");
@@ -52,7 +111,6 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
 
-  // HTML / SPA routes — always fetch fresh
   if (isNavigation(event.request)) {
     event.respondWith(
       fetch(event.request).catch(() =>
@@ -62,17 +120,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Vite hashed bundles — never serve stale cache
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(fetch(event.request));
     return;
   }
 
-  // Runtime offline resilience for public temple schedules, pujas, and darshan info
   const isTempleReadApi =
     url.hostname.includes("supabase.co") &&
     url.pathname.includes("/rest/v1/") &&
-    /aarti_schedule|darshan_schedule|pujas|events|homepage_settings|about_settings|festival_darshan_passes|temple_deities|temple_sanctum_settings|yatra_guide_items|panchang_overrides/i.test(
+    /aarti_schedule|darshan_schedule|pujas|events|homepage_settings|about_settings|festival_darshan_passes|temple_deities|temple_sanctum_settings|yatra_guide_items|panchang_overrides|temple_notification_rules/i.test(
       url.pathname
     );
 
@@ -92,7 +148,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Icons, logos & manifest — network-first so updated brand assets take effect immediately
   const isBrandAsset =
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/favicon.png" ||
@@ -115,7 +170,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Other static requests — network with cache fallback
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );

@@ -1,6 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
 import { isMissingRelationError } from "@/lib/coupons";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export type ShrineMode = "twin_abhishek" | "single_abhishek" | "darshan_puja";
 
@@ -34,6 +38,8 @@ export interface TempleSanctumSettings {
   auto_play_audio: boolean;
   daily_darshan_heading: string;
   daily_note?: string | null;
+  /** Per-step Pandit mantra audio URLs keyed by stepNumber ("1" .. "14") */
+  step_audio_urls?: Record<string, string>;
 }
 
 export const DEFAULT_SANCTUM_SETTINGS: TempleSanctumSettings = {
@@ -42,6 +48,7 @@ export const DEFAULT_SANCTUM_SETTINGS: TempleSanctumSettings = {
   auto_play_audio: true,
   daily_darshan_heading: "Har Har Mahadev · Aaj Ke Darshan",
   daily_note: null,
+  step_audio_urls: {},
 };
 
 export const DEFAULT_TEMPLE_DEITIES: TempleDeity[] = [
@@ -202,23 +209,26 @@ async function writeSanctumCampaignStore<T>(
 export async function fetchTempleDeities(includeInactive = false): Promise<TempleDeity[]> {
   const cached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY);
   try {
-    let q = supabaseAny
-      .from("temple_deities")
-      .select("*")
-      .order("sort_order", { ascending: true });
-    if (!includeInactive) q = q.eq("is_active", true);
-    const { data, error } = await q;
-    if (!error && Array.isArray(data) && data.length > 0) {
-      const items = data as TempleDeity[];
-      if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, items);
-      return items;
-    }
-    if (error) {
-      const campDeities = await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG);
-      if (campDeities && campDeities.length > 0) {
-        const sorted = [...campDeities].sort((a, b) => a.sort_order - b.sort_order);
-        if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, sorted.filter((d) => d.is_active));
-        return includeInactive ? sorted : sorted.filter((d) => d.is_active);
+    if (!isOptionalEndpointMissing("table:temple_deities")) {
+      let q = supabaseAny
+        .from("temple_deities")
+        .select("*")
+        .order("sort_order", { ascending: true });
+      if (!includeInactive) q = q.eq("is_active", true);
+      const { data, error } = await q;
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const items = data as TempleDeity[];
+        if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, items);
+        return items;
+      }
+      if (error) {
+        markOptionalEndpointMissingIf404("table:temple_deities", error);
+        const campDeities = await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG);
+        if (campDeities && campDeities.length > 0) {
+          const sorted = [...campDeities].sort((a, b) => a.sort_order - b.sort_order);
+          if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, sorted.filter((d) => d.is_active));
+          return includeInactive ? sorted : sorted.filter((d) => d.is_active);
+        }
       }
     }
   } catch {
@@ -237,36 +247,54 @@ export async function fetchTempleDeities(includeInactive = false): Promise<Templ
 
 export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
   const cached = readSwrCache<TempleSanctumSettings>(SANCTUM_SETTINGS_SWR_KEY);
+  const campSettings = await readSanctumCampaignStore<TempleSanctumSettings>(SANCTUM_SETTINGS_CAMPAIGN_SLUG);
   try {
-    const { data, error } = await supabaseAny
-      .from("temple_sanctum_settings")
-      .select("*")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    if (!isOptionalEndpointMissing("table:temple_sanctum_settings")) {
+      const { data, error } = await supabaseAny
+        .from("temple_sanctum_settings")
+        .select("*")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-    if (!error && data) {
-      const normalized: TempleSanctumSettings = {
-        id: data.id,
-        background_audio_url: data.background_audio_url || null,
-        background_audio_title:
-          data.background_audio_title || DEFAULT_SANCTUM_SETTINGS.background_audio_title,
-        auto_play_audio: data.auto_play_audio !== false,
-        daily_darshan_heading:
-          data.daily_darshan_heading || DEFAULT_SANCTUM_SETTINGS.daily_darshan_heading,
-        daily_note: data.daily_note || null,
-      };
-      writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, normalized);
-      return normalized;
+      if (!error && data) {
+        const dbStepUrls =
+          data.step_audio_urls && typeof data.step_audio_urls === "object"
+            ? (data.step_audio_urls as Record<string, string>)
+            : undefined;
+        const mergedStepUrls: Record<string, string> = {
+          ...(campSettings?.step_audio_urls || {}),
+          ...(dbStepUrls || {}),
+        };
+        const normalized: TempleSanctumSettings = {
+          id: data.id,
+          background_audio_url: data.background_audio_url || null,
+          background_audio_title:
+            data.background_audio_title || DEFAULT_SANCTUM_SETTINGS.background_audio_title,
+          auto_play_audio: data.auto_play_audio !== false,
+          daily_darshan_heading:
+            data.daily_darshan_heading || DEFAULT_SANCTUM_SETTINGS.daily_darshan_heading,
+          daily_note: data.daily_note || null,
+          step_audio_urls: mergedStepUrls,
+        };
+        writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, normalized);
+        return normalized;
+      } else if (error) {
+        markOptionalEndpointMissingIf404("table:temple_sanctum_settings", error);
+      }
     }
   } catch {
     // Fallback below
   }
 
-  const campSettings = await readSanctumCampaignStore<TempleSanctumSettings>(SANCTUM_SETTINGS_CAMPAIGN_SLUG);
   if (campSettings) {
-    writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, campSettings);
-    return { ...DEFAULT_SANCTUM_SETTINGS, ...campSettings };
+    const merged = {
+      ...DEFAULT_SANCTUM_SETTINGS,
+      ...campSettings,
+      step_audio_urls: campSettings.step_audio_urls || {},
+    };
+    writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, merged);
+    return merged;
   }
 
   return cached || DEFAULT_SANCTUM_SETTINGS;
@@ -383,7 +411,15 @@ export async function saveSanctumSettings(
   input: TempleSanctumSettings,
   userId?: string | null
 ): Promise<TempleSanctumSettings> {
-  const row = {
+  const cleanStepAudioUrls: Record<string, string> = {};
+  if (input.step_audio_urls && typeof input.step_audio_urls === "object") {
+    for (const [k, v] of Object.entries(input.step_audio_urls)) {
+      const trimmed = typeof v === "string" ? v.trim() : "";
+      if (trimmed) cleanStepAudioUrls[k] = trimmed;
+    }
+  }
+
+  const baseRow = {
     background_audio_url: input.background_audio_url?.trim() || null,
     background_audio_title:
       input.background_audio_title.trim() || DEFAULT_SANCTUM_SETTINGS.background_audio_title,
@@ -395,51 +431,79 @@ export async function saveSanctumSettings(
     updated_at: new Date().toISOString(),
   };
 
+  const rowWithStepAudio = {
+    ...baseRow,
+    step_audio_urls: cleanStepAudioUrls,
+  };
+
   let primaryError: any = null;
-  if (input.id && !input.id.startsWith("cms-")) {
-    const { data, error } = await supabaseAny
+  let dbSavedData: any = null;
+
+  const attemptSave = async (payloadRow: Record<string, unknown>) => {
+    if (input.id && !input.id.startsWith("cms-")) {
+      return supabaseAny
+        .from("temple_sanctum_settings")
+        .update(payloadRow)
+        .eq("id", input.id)
+        .select()
+        .single();
+    }
+    return supabaseAny
       .from("temple_sanctum_settings")
-      .update(row)
-      .eq("id", input.id)
+      .insert(payloadRow)
       .select()
       .single();
-    if (!error && data) {
-      writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, data);
-      return data as TempleSanctumSettings;
-    }
-    primaryError = error;
+  };
+
+  const firstTry = await attemptSave(rowWithStepAudio);
+  if (!firstTry.error && firstTry.data) {
+    dbSavedData = firstTry.data;
   } else {
-    const { data, error } = await supabaseAny
-      .from("temple_sanctum_settings")
-      .insert(row)
-      .select()
-      .single();
-    if (!error && data) {
-      writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, data);
-      return data as TempleSanctumSettings;
+    primaryError = firstTry.error;
+    // Retry without step_audio_urls in case column migration has not been applied yet
+    const msg = String(primaryError?.message || "").toLowerCase();
+    if (msg.includes("step_audio_urls") || msg.includes("column")) {
+      const secondTry = await attemptSave(baseRow);
+      if (!secondTry.error && secondTry.data) {
+        dbSavedData = secondTry.data;
+        primaryError = null;
+      } else {
+        primaryError = secondTry.error;
+      }
     }
-    primaryError = error;
+  }
+
+  const saved: TempleSanctumSettings = {
+    id: dbSavedData?.id || input.id || "cms-sanctum-settings",
+    background_audio_url: baseRow.background_audio_url,
+    background_audio_title: baseRow.background_audio_title,
+    auto_play_audio: baseRow.auto_play_audio,
+    daily_darshan_heading: baseRow.daily_darshan_heading,
+    daily_note: baseRow.daily_note,
+    step_audio_urls: cleanStepAudioUrls,
+  };
+
+  // Always mirror full settings (including step_audio_urls) into campaigns CMS backup
+  try {
+    await writeSanctumCampaignStore(
+      SANCTUM_SETTINGS_CAMPAIGN_SLUG,
+      "Sanctum Audio & Header Settings",
+      saved,
+      userId
+    );
+  } catch {
+    // non-fatal when DB primary succeeded
+  }
+
+  if (dbSavedData) {
+    writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, saved);
+    return saved;
   }
 
   if (primaryError && !isMissingRelationError(primaryError)) {
     throw primaryError;
   }
 
-  const saved: TempleSanctumSettings = {
-    id: input.id || "cms-sanctum-settings",
-    background_audio_url: row.background_audio_url,
-    background_audio_title: row.background_audio_title,
-    auto_play_audio: row.auto_play_audio,
-    daily_darshan_heading: row.daily_darshan_heading,
-    daily_note: row.daily_note,
-  };
-
-  await writeSanctumCampaignStore(
-    SANCTUM_SETTINGS_CAMPAIGN_SLUG,
-    "Sanctum Audio & Header Settings",
-    saved,
-    userId
-  );
   writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, saved);
   return saved;
 }

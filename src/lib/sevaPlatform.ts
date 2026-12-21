@@ -1,5 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { readSwrCache, writeSwrCache } from "@/lib/sanctumDefaults";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export type VirtualSevaType = "jal_abhishek" | "belpatra" | "deepdan" | "ghanti";
 
@@ -84,30 +88,34 @@ export async function fetchVirtualSevaSummary(): Promise<{
   const cached = readSwrCache<{ recentOfferings: VirtualSevaRecord[]; todayCount: number }>(SEVA_CACHE_KEY);
 
   try {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    if (!isOptionalEndpointMissing("table:virtual_seva_offerings")) {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
 
-    const [recentRes, countRes] = await Promise.all([
-      supabaseAny
-        .from("virtual_seva_offerings")
-        .select("id, user_id, devotee_name, devotee_city, seva_type, sankalp_note, created_at")
-        .order("created_at", { ascending: false })
-        .limit(12),
-      supabaseAny
-        .from("virtual_seva_offerings")
-        .select("id", { count: "exact", head: true })
-        .gte("created_at", startOfToday.toISOString()),
-    ]);
+      const [recentRes, countRes] = await Promise.all([
+        supabaseAny
+          .from("virtual_seva_offerings")
+          .select("id, user_id, devotee_name, devotee_city, seva_type, sankalp_note, created_at")
+          .order("created_at", { ascending: false })
+          .limit(12),
+        supabaseAny
+          .from("virtual_seva_offerings")
+          .select("id", { count: "exact", head: true })
+          .gte("created_at", startOfToday.toISOString()),
+      ]);
 
-    if (!recentRes.error && Array.isArray(recentRes.data)) {
-      const dbCount = Number(countRes.count) || 0;
-      const payload = {
-        recentOfferings:
-          recentRes.data.length > 0 ? (recentRes.data as VirtualSevaRecord[]) : FALLBACK_SEVA_TICKER,
-        todayCount: 108 + dbCount,
-      };
-      writeSwrCache(SEVA_CACHE_KEY, payload);
-      return payload;
+      if (!recentRes.error && Array.isArray(recentRes.data)) {
+        const dbCount = Number(countRes.count) || 0;
+        const payload = {
+          recentOfferings:
+            recentRes.data.length > 0 ? (recentRes.data as VirtualSevaRecord[]) : FALLBACK_SEVA_TICKER,
+          todayCount: 108 + dbCount,
+        };
+        writeSwrCache(SEVA_CACHE_KEY, payload);
+        return payload;
+      } else if (recentRes.error) {
+        markOptionalEndpointMissingIf404("table:virtual_seva_offerings", recentRes.error);
+      }
     }
   } catch {
     // Graceful fallback when migration hasn't run yet or device is offline
@@ -141,20 +149,24 @@ export async function recordVirtualSevaOffering(input: {
   }
 
   try {
-    const { data, error } = await supabaseAny
-      .from("virtual_seva_offerings")
-      .insert({
-        user_id: entry.user_id,
-        devotee_name: entry.devotee_name,
-        devotee_city: entry.devotee_city,
-        seva_type: entry.seva_type,
-        sankalp_note: entry.sankalp_note,
-      })
-      .select()
-      .single();
+    if (!isOptionalEndpointMissing("table:virtual_seva_offerings")) {
+      const { data, error } = await supabaseAny
+        .from("virtual_seva_offerings")
+        .insert({
+          user_id: entry.user_id,
+          devotee_name: entry.devotee_name,
+          devotee_city: entry.devotee_city,
+          seva_type: entry.seva_type,
+          sankalp_note: entry.sankalp_note,
+        })
+        .select()
+        .single();
 
-    if (!error && data) {
-      return data as VirtualSevaRecord;
+      if (!error && data) {
+        return data as VirtualSevaRecord;
+      } else if (error) {
+        markOptionalEndpointMissingIf404("table:virtual_seva_offerings", error);
+      }
     }
   } catch {
     // Fallback gracefully to local entry if offline or migration pending
@@ -174,17 +186,21 @@ export async function fetchUserBhaktiHistory(userId: string): Promise<VirtualSev
   const cached = readSwrCache<VirtualSevaRecord[]>(historyKey) || [];
 
   try {
-    const { data, error } = await supabaseAny
-      .from("virtual_seva_offerings")
-      .select("id, user_id, devotee_name, devotee_city, seva_type, sankalp_note, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(20);
+    if (!isOptionalEndpointMissing("table:virtual_seva_offerings")) {
+      const { data, error } = await supabaseAny
+        .from("virtual_seva_offerings")
+        .select("id, user_id, devotee_name, devotee_city, seva_type, sankalp_note, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(20);
 
-    if (!error && Array.isArray(data)) {
-      const merged = data.length > 0 ? (data as VirtualSevaRecord[]) : cached;
-      writeSwrCache(historyKey, merged);
-      return merged;
+      if (!error && Array.isArray(data)) {
+        const merged = data.length > 0 ? (data as VirtualSevaRecord[]) : cached;
+        writeSwrCache(historyKey, merged);
+        return merged;
+      } else if (error) {
+        markOptionalEndpointMissingIf404("table:virtual_seva_offerings", error);
+      }
     }
   } catch {
     // offline fallback
@@ -198,17 +214,21 @@ export async function fetchUserDarshanPasses(userId: string): Promise<FestivalDa
   const cached = readSwrCache<FestivalDarshanPass[]>(cacheKey) || [];
 
   try {
-    const { data, error } = await supabaseAny
-      .from("festival_darshan_passes")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false });
+    if (!isOptionalEndpointMissing("table:festival_darshan_passes")) {
+      const { data, error } = await supabaseAny
+        .from("festival_darshan_passes")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
 
-    if (!error && Array.isArray(data)) {
-      const remote = data as FestivalDarshanPass[];
-      const merged = remote.length > 0 ? remote : cached;
-      writeSwrCache(cacheKey, merged);
-      return merged;
+      if (!error && Array.isArray(data)) {
+        const remote = data as FestivalDarshanPass[];
+        const merged = remote.length > 0 ? remote : cached;
+        writeSwrCache(cacheKey, merged);
+        return merged;
+      } else if (error) {
+        markOptionalEndpointMissingIf404("table:festival_darshan_passes", error);
+      }
     }
   } catch {
     // offline fallback

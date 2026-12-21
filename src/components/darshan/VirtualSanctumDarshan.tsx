@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useInRouterContext, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   Bell,
@@ -63,6 +63,7 @@ import {
 import {
   playDamruBeatAudio,
   playGhantaBellAudio,
+  stopSacredInstrumentLoops,
   VedicStepAudioEngine,
 } from "@/lib/vedicRitualAudio";
 
@@ -78,7 +79,34 @@ const RING_RADIUS = 28;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 const MEDALLION_BUTTON_CLASS =
-  "w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/90 text-amber-900 border border-amber-400/70 shadow-lg hover:bg-amber-50 dark:bg-black/60 dark:text-amber-200 dark:border-amber-300/55 dark:hover:bg-black/75 backdrop-blur-xl flex items-center justify-center transition-all active:scale-90";
+  "w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/40 group-hover:bg-white/95 group-hover:scale-110 group-hover:ring-2 group-hover:ring-amber-300/80 text-amber-950 border border-amber-300/55 group-hover:border-amber-400 shadow-md group-hover:shadow-[0_0_18px_rgba(251,191,36,0.6)] dark:bg-black/40 dark:group-hover:bg-black/85 dark:text-amber-100 dark:border-amber-200/45 dark:group-hover:border-amber-300 backdrop-blur-sm group-hover:backdrop-blur-md flex items-center justify-center transition-all duration-200 active:scale-90";
+
+const SIDE_PILL_LABEL_CLASS =
+  "text-[10px] font-semibold text-white bg-black/45 group-hover:bg-black/85 group-hover:text-amber-200 border border-white/15 px-2 py-0.5 rounded-full leading-none transition-colors duration-200";
+
+const SIDE_BUTTON_WRAPPER_CLASS =
+  "group flex flex-col items-center gap-0.5 cursor-pointer opacity-75 hover:opacity-100 focus-visible:opacity-100 active:opacity-100 transition-all duration-200";
+
+function isOnlinePujaPathname(pathname: string): boolean {
+  return (
+    pathname === "/online-puja" ||
+    pathname.startsWith("/online-puja/") ||
+    pathname === "/abhishek" ||
+    pathname === "/dashboard/online-puja"
+  );
+}
+
+function SanctumRouteWatcher({
+  onRouteChange,
+}: {
+  onRouteChange: (pathname: string) => void;
+}) {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    onRouteChange(pathname);
+  }, [pathname, onRouteChange]);
+  return null;
+}
 
 export const VirtualSanctumDarshan = ({
   onSevaRecorded,
@@ -153,6 +181,16 @@ export const VirtualSanctumDarshan = ({
   const stepRafRef = useRef<number | null>(null);
   const filterStripRef = useRef<HTMLDivElement | null>(null);
   const hintTimerRef = useRef<number | null>(null);
+  const bellTimerRef = useRef<number | null>(null);
+  const damruTimerRef = useRef<number | null>(null);
+
+  const inRouter = useInRouterContext();
+  const [currentPath, setCurrentPath] = useState<string>(() =>
+    typeof window !== "undefined" ? window.location.pathname : "/online-puja"
+  );
+  const isOnlinePujaRoute = inRouter
+    ? isOnlinePujaPathname(currentPath) || (dashboardEmbedded && currentPath === "/dashboard")
+    : true;
 
   if (!stepAudioEngineRef.current) {
     stepAudioEngineRef.current = new VedicStepAudioEngine();
@@ -256,16 +294,64 @@ export const VirtualSanctumDarshan = ({
     return () => window.clearInterval(id);
   }, [tickerItems.length]);
 
-  const stopSyntheticDrone = () => {
+  const stopSyntheticDrone = useCallback(() => {
     if (droneCtxRef.current) {
       void droneCtxRef.current.close().catch(() => {});
       droneCtxRef.current = null;
       droneGainRef.current = null;
     }
-  };
+  }, []);
+
+  const stopAllSanctumAudio = useCallback(() => {
+    if (quickTimerRef.current) {
+      window.clearTimeout(quickTimerRef.current);
+      quickTimerRef.current = null;
+    }
+    if (quickIntervalRef.current) {
+      window.clearInterval(quickIntervalRef.current);
+      quickIntervalRef.current = null;
+    }
+    if (stepRafRef.current !== null) {
+      cancelAnimationFrame(stepRafRef.current);
+      stepRafRef.current = null;
+    }
+    if (bellTimerRef.current !== null) {
+      window.clearTimeout(bellTimerRef.current);
+      bellTimerRef.current = null;
+    }
+    if (damruTimerRef.current !== null) {
+      window.clearTimeout(damruTimerRef.current);
+      damruTimerRef.current = null;
+    }
+    if (htmlAudioRef.current) {
+      try {
+        htmlAudioRef.current.pause();
+        htmlAudioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    stopSacredInstrumentLoops();
+    stopSyntheticDrone();
+    stepAudioEngineRef.current?.stopPreviousTrack();
+    setBellRinging(false);
+    setDamruShaking(false);
+    setMantraPlaying(false);
+    setIsStepRunning(false);
+    setQuickEffect(null);
+    setQuickCountdown(0);
+    setAartiRotating(false);
+  }, [stopSyntheticDrone]);
+
+  // Crucial for RouteCache persistence: immediately mute & stop all Sanctum audio when user leaves /online-puja
+  useEffect(() => {
+    if (!isOnlinePujaRoute) {
+      stopAllSanctumAudio();
+    }
+  }, [isOnlinePujaRoute, stopAllSanctumAudio]);
 
   const startBackgroundAudio = async () => {
-    if (userPausedRef.current || ritualMode === "vedic14") return;
+    if (!isOnlinePujaRoute || userPausedRef.current || ritualMode === "vedic14") return;
 
     if (resolvedAudioUrl && htmlAudioRef.current) {
       stopSyntheticDrone();
@@ -314,11 +400,16 @@ export const VirtualSanctumDarshan = ({
   };
 
   useEffect(() => {
-    if (sanctumSettings.auto_play_audio && !userPausedRef.current && ritualMode !== "vedic14") {
+    if (
+      isOnlinePujaRoute &&
+      sanctumSettings.auto_play_audio &&
+      !userPausedRef.current &&
+      ritualMode !== "vedic14"
+    ) {
       void startBackgroundAudio();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedAudioUrl, sanctumSettings.auto_play_audio, ritualMode]);
+  }, [isOnlinePujaRoute, resolvedAudioUrl, sanctumSettings.auto_play_audio, ritualMode]);
 
   const ensureAudioPlayingOnInteraction = () => {
     if (
@@ -435,7 +526,9 @@ export const VirtualSanctumDarshan = ({
       }
 
       stepAudioEngineRef.current?.playStepMantra(step, {
-        customTrackUrl: step.stepNumber === 14 ? resolvedAudioUrl || null : null,
+        customTrackUrl:
+          sanctumSettings.step_audio_urls?.[String(step.stepNumber)] ||
+          (step.stepNumber === 14 ? resolvedAudioUrl || null : null),
         muted,
         onInstrumentPulse: () => {
           setBellRinging(true);
@@ -549,7 +642,11 @@ export const VirtualSanctumDarshan = ({
     setQuickCountdown(STRICT_STEP_DURATION_SECONDS);
 
     const stepObj = VEDIC_RITUAL_STEPS[matchingStepIdx] || VEDIC_RITUAL_STEPS[0];
-    stepAudioEngineRef.current?.playStepMantra(stepObj, { muted });
+    stepAudioEngineRef.current?.playStepMantra(stepObj, {
+      customTrackUrl:
+        sanctumSettings.step_audio_urls?.[String(stepObj.stepNumber)] || null,
+      muted,
+    });
     if (!muted) playGhantaBellAudio();
 
     if (quickTimerRef.current) window.clearTimeout(quickTimerRef.current);
@@ -583,6 +680,10 @@ export const VirtualSanctumDarshan = ({
       if (stageMode === "live") setStageMode("shringar_photo");
       const mahaAartiStep = VEDIC_RITUAL_STEPS[13];
       stepAudioEngineRef.current?.playStepMantra(mahaAartiStep, {
+        customTrackUrl:
+          sanctumSettings.step_audio_urls?.[String(mahaAartiStep.stepNumber)] ||
+          resolvedAudioUrl ||
+          null,
         muted,
         onInstrumentPulse: () => {
           setBellRinging(true);
@@ -603,21 +704,33 @@ export const VirtualSanctumDarshan = ({
 
   const handleRingGhanti = () => {
     ensureAudioPlayingOnInteraction();
+    if (bellTimerRef.current !== null) {
+      window.clearTimeout(bellTimerRef.current);
+    }
     setBellRinging(false);
     window.setTimeout(() => setBellRinging(true), 15);
-    if (!muted) playGhantaBellAudio();
-    window.setTimeout(() => setBellRinging(false), 1400);
-    setStatusLabel("🔔 Temple Ghanta Resonating inside Sanctum");
+    if (!muted) playGhantaBellAudio(10500);
+    bellTimerRef.current = window.setTimeout(() => {
+      setBellRinging(false);
+      bellTimerRef.current = null;
+    }, 10500);
+    setStatusLabel("🔔 Temple Ghanta Resonating for 10s inside Sanctum");
     void logSeva("ghanti");
   };
 
   const handlePlayDamru = () => {
     ensureAudioPlayingOnInteraction();
+    if (damruTimerRef.current !== null) {
+      window.clearTimeout(damruTimerRef.current);
+    }
     setDamruShaking(false);
     window.setTimeout(() => setDamruShaking(true), 15);
-    if (!muted) playDamruBeatAudio();
-    window.setTimeout(() => setDamruShaking(false), 1200);
-    setStatusLabel("🥁 Shiv Damru Ninad — Har Har Mahadev!");
+    if (!muted) playDamruBeatAudio(10500);
+    damruTimerRef.current = window.setTimeout(() => {
+      setDamruShaking(false);
+      damruTimerRef.current = null;
+    }, 10500);
+    setStatusLabel("🥁 Shiv Damru Ninad Playing for 10s — Har Har Mahadev!");
     void logSeva("ghanti");
   };
 
@@ -691,6 +804,7 @@ export const VirtualSanctumDarshan = ({
 
   return (
     <div
+      onClick={ensureAudioPlayingOnInteraction}
       className={
         fullScreenMode
           ? `relative w-full ${
@@ -699,6 +813,7 @@ export const VirtualSanctumDarshan = ({
           : "relative w-full max-w-4xl mx-auto h-[82dvh] min-h-[540px] rounded-3xl border-2 border-gold/45 bg-amber-50 text-amber-950 dark:bg-[#14050a] dark:text-white flex flex-col overflow-hidden shadow-2xl transition-colors"
       }
     >
+      {inRouter && <SanctumRouteWatcher onRouteChange={setCurrentPath} />}
       {resolvedAudioUrl && (
         <audio ref={htmlAudioRef} src={resolvedAudioUrl} loop preload="auto" />
       )}
@@ -865,25 +980,25 @@ export const VirtualSanctumDarshan = ({
         {/* ═══ MODE A: DARSHAN FLOATING CONTROLS ═══ */}
         {ritualMode === "darshan" && (
           <>
-            {/* Left Floating Orbs */}
-            <div className="absolute left-2.5 sm:left-5 bottom-20 z-30 flex flex-col gap-2 sm:gap-3">
+            {/* Left Floating Hover-Reveal Orbs */}
+            <div className="absolute left-1.5 sm:left-3.5 bottom-16 sm:bottom-20 z-40 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() =>
                   triggerQuickOffering15s(
-                    "pushpa_mala",
+                    "pushp",
                     "belpatra",
-                    `🌺 Pushpa Mala Arpan (${activeDeity.name})`,
+                    `🌺 Divya Pushp Varsha (${activeDeity.name})`,
                     false,
                     11
                   )
                 }
-                className="flex flex-col items-center gap-1"
+                className={SIDE_BUTTON_WRAPPER_CLASS}
               >
                 <div className={MEDALLION_BUTTON_CLASS}>
-                  <Flower2 className="h-5 w-5 text-rose-600 dark:text-rose-300" />
+                  <Flower2 className="h-4 w-4 sm:h-5 sm:w-5 text-rose-500 dark:text-rose-300 drop-shadow" />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                <span className={SIDE_PILL_LABEL_CLASS}>
                   Pushp
                 </span>
               </button>
@@ -899,12 +1014,12 @@ export const VirtualSanctumDarshan = ({
                     10
                   )
                 }
-                className="flex flex-col items-center gap-1"
+                className={SIDE_BUTTON_WRAPPER_CLASS}
               >
                 <div className={MEDALLION_BUTTON_CLASS}>
-                  <Leaf className="h-5 w-5 text-emerald-700 dark:text-emerald-300" />
+                  <Leaf className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-600 dark:text-emerald-300 drop-shadow" />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                <span className={SIDE_PILL_LABEL_CLASS}>
                   Bilvapatra
                 </span>
               </button>
@@ -912,16 +1027,16 @@ export const VirtualSanctumDarshan = ({
               <button
                 type="button"
                 onClick={handleToggleAarti}
-                className="flex flex-col items-center gap-1"
+                className={`${SIDE_BUTTON_WRAPPER_CLASS} ${aartiRotating ? "!opacity-100" : ""}`}
               >
                 <div
                   className={`${MEDALLION_BUTTON_CLASS} ${
-                    aartiRotating ? "!bg-amber-500 !text-slate-950 border-white ring-4 ring-amber-400/50" : ""
+                    aartiRotating ? "!bg-amber-500/90 !text-slate-950 border-white ring-4 ring-amber-400/50" : ""
                   }`}
                 >
-                  <Flame className={`h-5 w-5 ${aartiRotating ? "text-slate-950" : "text-orange-600 dark:text-amber-300"}`} />
+                  <Flame className={`h-4 w-4 sm:h-5 sm:w-5 drop-shadow ${aartiRotating ? "text-slate-950" : "text-orange-500 dark:text-amber-300"}`} />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                <span className={SIDE_PILL_LABEL_CLASS}>
                   {aartiRotating ? "Stop Aarti" : "Aarti"}
                 </span>
               </button>
@@ -929,23 +1044,23 @@ export const VirtualSanctumDarshan = ({
               <button
                 type="button"
                 onClick={handleRingGhanti}
-                className="flex flex-col items-center gap-1"
+                className={`${SIDE_BUTTON_WRAPPER_CLASS} ${bellRinging ? "!opacity-100" : ""}`}
               >
                 <div
                   className={`${MEDALLION_BUTTON_CLASS} ${
-                    bellRinging ? "ring-4 ring-amber-400/60" : ""
+                    bellRinging ? "ring-4 ring-amber-400/60 !bg-amber-500/35" : ""
                   }`}
                 >
-                  <Bell className={`h-5 w-5 text-amber-700 dark:text-amber-300 ${bellRinging ? "animate-ghanta-swing" : ""}`} />
+                  <Bell className={`h-4 w-4 sm:h-5 sm:w-5 text-amber-600 dark:text-amber-300 drop-shadow ${bellRinging ? "animate-ghanta-swing" : ""}`} />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
-                  Ghanta
+                <span className={SIDE_PILL_LABEL_CLASS}>
+                  {bellRinging ? "10s Bell" : "Ghanta"}
                 </span>
               </button>
             </div>
 
-            {/* Right Floating Orbs */}
-            <div className="absolute right-2.5 sm:right-5 bottom-20 z-30 flex flex-col gap-2 sm:gap-3">
+            {/* Right Floating Hover-Reveal Orbs */}
+            <div className="absolute right-1.5 sm:right-3.5 bottom-16 sm:bottom-20 z-40 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -959,16 +1074,16 @@ export const VirtualSanctumDarshan = ({
                       : "shringar_photo"
                   )
                 }
-                className="flex flex-col items-center gap-1"
+                className={`${SIDE_BUTTON_WRAPPER_CLASS} ${stageMode === "live" ? "!opacity-100" : ""}`}
               >
                 <div
                   className={`${MEDALLION_BUTTON_CLASS} ${
-                    stageMode === "live" ? "!bg-rose-600 !text-white border-rose-200" : ""
+                    stageMode === "live" ? "!bg-rose-600/90 !text-white border-rose-200" : ""
                   }`}
                 >
-                  <Radio className={`h-5 w-5 ${stageMode === "live" ? "text-white" : "text-orange-600 dark:text-orange-300"}`} />
+                  <Radio className={`h-4 w-4 sm:h-5 sm:w-5 drop-shadow ${stageMode === "live" ? "text-white" : "text-orange-500 dark:text-orange-300"}`} />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                <span className={SIDE_PILL_LABEL_CLASS}>
                   {stageMode === "live" ? "Photo" : streamConfig.url ? "Live" : "Swaroop"}
                 </span>
               </button>
@@ -985,12 +1100,12 @@ export const VirtualSanctumDarshan = ({
                       0
                     )
                   }
-                  className="flex flex-col items-center gap-1"
+                  className={SIDE_BUTTON_WRAPPER_CLASS}
                 >
                   <div className={MEDALLION_BUTTON_CLASS}>
-                    <Droplets className="h-5 w-5 text-sky-600 dark:text-sky-300" />
+                    <Droplets className="h-4 w-4 sm:h-5 sm:w-5 text-sky-500 dark:text-sky-300 drop-shadow" />
                   </div>
-                  <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                  <span className={SIDE_PILL_LABEL_CLASS}>
                     Jal Snan
                   </span>
                 </button>
@@ -999,19 +1114,19 @@ export const VirtualSanctumDarshan = ({
               <button
                 type="button"
                 onClick={handlePlayDamru}
-                className="flex flex-col items-center gap-1"
+                className={`${SIDE_BUTTON_WRAPPER_CLASS} ${damruShaking ? "!opacity-100" : ""}`}
               >
                 <div
                   className={`${MEDALLION_BUTTON_CLASS} ${
-                    damruShaking ? "ring-4 ring-orange-400/60" : ""
+                    damruShaking ? "ring-4 ring-orange-400/60 !bg-orange-500/35" : ""
                   }`}
                 >
-                  <span className={`text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>
+                  <span className={`text-lg sm:text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>
                     🥁
                   </span>
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
-                  Damru
+                <span className={SIDE_PILL_LABEL_CLASS}>
+                  {damruShaking ? "10s Beat" : "Damru"}
                 </span>
               </button>
 
@@ -1019,12 +1134,12 @@ export const VirtualSanctumDarshan = ({
                 type="button"
                 onClick={handleWhatsAppShare}
                 aria-label="Share Online Puja on WhatsApp"
-                className="flex flex-col items-center gap-1"
+                className={SIDE_BUTTON_WRAPPER_CLASS}
               >
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-emerald-600 text-white shadow-lg border border-emerald-300/70 flex items-center justify-center transition-all active:scale-90">
-                  <MessageCircle className="h-5 w-5" />
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-emerald-600/45 group-hover:bg-emerald-600 group-hover:scale-110 group-hover:ring-2 group-hover:ring-emerald-300/80 text-white shadow-md group-hover:shadow-[0_0_18px_rgba(16,185,129,0.55)] border border-emerald-200/50 group-hover:border-emerald-200 backdrop-blur-sm flex items-center justify-center transition-all duration-200 active:scale-90">
+                  <MessageCircle className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                <span className={SIDE_PILL_LABEL_CLASS}>
                   Share
                 </span>
               </button>
@@ -1058,35 +1173,35 @@ export const VirtualSanctumDarshan = ({
         {ritualMode === "vedic14" && (
           <>
             {/* Quick Instrument Medallions on Right Side During 14-Step Puja */}
-            <div className="absolute right-3 sm:right-5 top-[42%] -translate-y-1/2 z-30 flex flex-col gap-3">
-              <button type="button" onClick={handleRingGhanti} className="flex flex-col items-center gap-1">
-                <div className={`${MEDALLION_BUTTON_CLASS} ${bellRinging ? "ring-4 ring-amber-400/60" : ""}`}>
-                  <Bell className={`h-5 w-5 text-amber-700 dark:text-amber-300 ${bellRinging ? "animate-ghanta-swing" : ""}`} />
+            <div className="absolute right-1.5 sm:right-3.5 top-[42%] -translate-y-1/2 z-40 flex flex-col gap-2">
+              <button type="button" onClick={handleRingGhanti} className={`${SIDE_BUTTON_WRAPPER_CLASS} ${bellRinging ? "!opacity-100" : ""}`}>
+                <div className={`${MEDALLION_BUTTON_CLASS} ${bellRinging ? "ring-4 ring-amber-400/60 !bg-amber-500/35" : ""}`}>
+                  <Bell className={`h-4 w-4 sm:h-5 sm:w-5 text-amber-600 dark:text-amber-300 drop-shadow ${bellRinging ? "animate-ghanta-swing" : ""}`} />
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">Ghanta</span>
+                <span className={SIDE_PILL_LABEL_CLASS}>{bellRinging ? "10s Bell" : "Ghanta"}</span>
               </button>
-              <button type="button" onClick={handlePlayDamru} className="flex flex-col items-center gap-1">
-                <div className={`${MEDALLION_BUTTON_CLASS} ${damruShaking ? "ring-4 ring-orange-400/60" : ""}`}>
-                  <span className={`text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>🥁</span>
+              <button type="button" onClick={handlePlayDamru} className={`${SIDE_BUTTON_WRAPPER_CLASS} ${damruShaking ? "!opacity-100" : ""}`}>
+                <div className={`${MEDALLION_BUTTON_CLASS} ${damruShaking ? "ring-4 ring-orange-400/60 !bg-orange-500/35" : ""}`}>
+                  <span className={`text-lg sm:text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>🥁</span>
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">Damru</span>
+                <span className={SIDE_PILL_LABEL_CLASS}>{damruShaking ? "10s Beat" : "Damru"}</span>
               </button>
-              <button type="button" onClick={handleToggleMute} className="flex flex-col items-center gap-1">
+              <button type="button" onClick={handleToggleMute} className={SIDE_BUTTON_WRAPPER_CLASS}>
                 <div className={MEDALLION_BUTTON_CLASS}>
                   {muted ? (
-                    <VolumeX className="h-5 w-5 text-slate-600 dark:text-white/70" />
+                    <VolumeX className="h-4 w-4 sm:h-5 sm:w-5 text-slate-600 dark:text-white/70" />
                   ) : (
-                    <Volume2 className="h-5 w-5 text-amber-700 dark:text-amber-300" />
+                    <Volume2 className="h-4 w-4 sm:h-5 sm:w-5 text-amber-600 dark:text-amber-300 drop-shadow" />
                   )}
                 </div>
-                <span className="text-[10px] font-semibold text-white bg-black/70 px-2 py-0.5 rounded-full">
+                <span className={SIDE_PILL_LABEL_CLASS}>
                   {muted ? "Muted" : "Mantra"}
                 </span>
               </button>
             </div>
 
             {/* Bottom Floating Instagram-Style Filter Strip Overlay */}
-            <div className="absolute bottom-0 inset-x-0 z-30 px-2 sm:px-6 pb-3 pt-8 bg-gradient-to-t from-black/95 via-black/75 to-transparent text-white space-y-2">
+            <div className="absolute bottom-0 inset-x-0 z-30 px-2 sm:px-6 pb-3 pt-6 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white space-y-2">
               {allStepsDone && (
                 <div className="max-w-xl mx-auto rounded-2xl border border-emerald-400/60 bg-emerald-950/85 backdrop-blur-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xl">
                   <span className="font-semibold text-emerald-100 flex items-center gap-1.5">

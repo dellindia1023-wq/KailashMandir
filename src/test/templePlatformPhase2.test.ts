@@ -14,6 +14,15 @@ import { DEFAULT_SANCTUM_SETTINGS, DEFAULT_TEMPLE_DEITIES } from "@/lib/sanctumD
 import { isConfirmedDonationStatus } from "@/pages/user/UserDashboardHome";
 import { STRICT_STEP_DURATION_SECONDS, VEDIC_RITUAL_STEPS } from "@/lib/vedicRitualSteps";
 import { resolveTargetsForPhoto } from "@/components/darshan/AspectLockedStage";
+import {
+  DEFAULT_NOTIFICATION_RULES,
+  renderNotificationTemplate,
+} from "@/lib/templeNotifications";
+import {
+  clearOptionalEndpointMissing,
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
   it("provides instant future Shiva festival fallbacks with no expired dates", () => {
@@ -241,6 +250,61 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
 
     const headerSrc = readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
     expect(headerSrc).toContain('{ name: "Online Puja", href: "/online-puja", isRoute: true }');
+  });
+
+  it("separates /live-darshan from Online Puja, scopes audio strictly to Online Puja route, and updates v7 filled PWA push assets", () => {
+    const root = process.cwd();
+    const liveDarshanPageSrc = readFileSync(path.join(root, "src/pages/LiveDarshanPage.tsx"), "utf8");
+    expect(liveDarshanPageSrc).not.toContain("<VirtualSanctumDarshan");
+    expect(liveDarshanPageSrc).toContain("LiveDarshan simple");
+
+    const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(sanctumSrc).toContain("stopAllSanctumAudio");
+    expect(sanctumSrc).toContain("step_audio_urls");
+    expect(sanctumSrc).toContain("isOnlinePujaPathname");
+
+    const aspectStageSrc = readFileSync(path.join(root, "src/components/darshan/AspectLockedStage.tsx"), "utf8");
+    expect(aspectStageSrc).toContain("perspective(1100px) translateZ(10px)");
+
+    const manifestSrc = readFileSync(path.join(root, "public/manifest.json"), "utf8");
+    expect(manifestSrc).toContain("?v=7");
+
+    const swSrc = readFileSync(path.join(root, "public/sw.js"), "utf8");
+    expect(swSrc).toContain('self.addEventListener("push"');
+    expect(swSrc).toContain('self.addEventListener("notificationclick"');
+  });
+
+  it("provides dynamic role-based notification rules and template rendering for devotees, priests, and admins", () => {
+    const ruleKeys = DEFAULT_NOTIFICATION_RULES.map((r) => r.rule_key);
+    expect(ruleKeys).toContain("daily_online_puja");
+    expect(ruleKeys).toContain("darshan_live_started");
+    expect(ruleKeys).toContain("priest_assigned_priest");
+    expect(ruleKeys).toContain("puja_booked_devotee");
+    expect(ruleKeys).toContain("puja_completed_devotee");
+    expect(ruleKeys).toContain("donation_confirmed");
+
+    const priestRule = DEFAULT_NOTIFICATION_RULES.find((r) => r.rule_key === "priest_assigned_priest")!;
+    expect(priestRule.target_role).toBe("priest");
+    const rendered = renderNotificationTemplate(priestRule.body_template, {
+      puja_name: "Mahashivratri Rudrabhishek",
+      booking_date: "2026-12-22",
+    });
+    expect(rendered).toContain("Mahashivratri Rudrabhishek");
+    expect(rendered).toContain("2026-12-22");
+  });
+
+  it("uses subtle hover-reveal side buttons, 10s+ Ghanta/Damru playback, and suppresses repeated 404 optional-table polls", () => {
+    const root = process.cwd();
+    const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(sanctumSrc).toContain("cursor-pointer opacity-75 hover:opacity-100");
+    expect(sanctumSrc).toContain("playGhantaBellAudio(10500)");
+    expect(sanctumSrc).toContain("playDamruBeatAudio(10500)");
+
+    clearOptionalEndpointMissing("table:test_404_check");
+    expect(isOptionalEndpointMissing("table:test_404_check")).toBe(false);
+    expect(markOptionalEndpointMissingIf404("table:test_404_check", { status: 404 })).toBe(true);
+    expect(isOptionalEndpointMissing("table:test_404_check")).toBe(true);
+    clearOptionalEndpointMissing("table:test_404_check");
   });
 });
 
