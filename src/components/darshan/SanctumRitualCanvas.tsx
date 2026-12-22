@@ -28,6 +28,7 @@ interface SanctumRitualCanvasProps {
   appliedShringar?: AppliedShringarState;
   bellRinging?: boolean;
   damruShaking?: boolean;
+  showKalash?: boolean;
   /** "aligned" draws target-locked liquid & shringar inside AspectLockedStage; "ambient" draws petals, Aarti & instruments full-viewport; "all" renders both */
   layerMode?: "all" | "aligned" | "ambient";
 }
@@ -72,6 +73,7 @@ interface RippleRing {
 }
 
 interface LiquidStyle {
+  label: string;
   topRgba: string;
   midRgba: string;
   botRgba: string;
@@ -83,99 +85,114 @@ interface LiquidStyle {
   waveSpeed: number;
   sprayWidth: number;
   domeWashRgba: string;
+  poolAlpha: number;
 }
 
 const LIQUID_STYLES: Record<string, LiquidStyle> = {
   jal: {
-    topRgba: "rgba(255, 255, 255, 0.34)",
-    midRgba: "rgba(241, 245, 249, 0.22)",
-    botRgba: "rgba(255, 255, 255, 0.12)",
-    highlightRgba: "rgba(255, 255, 255, 0.52)",
+    label: "💧 Shuddhodaka Jal Snan",
+    topRgba: "rgba(255, 255, 255, 0.42)",
+    midRgba: "rgba(241, 245, 249, 0.28)",
+    botRgba: "rgba(255, 255, 255, 0.14)",
+    highlightRgba: "rgba(255, 255, 255, 0.65)",
     glowColor: "rgba(255, 255, 255, 0.45)",
     rippleRgb: "248, 250, 252",
     particleKind: "water",
-    streamWidthFactor: 0.0042,
-    waveSpeed: 4.2,
+    streamWidthFactor: 0.0046,
+    waveSpeed: 4.5,
     sprayWidth: 0.14,
-    domeWashRgba: "rgba(255, 255, 255, 0.14)",
+    domeWashRgba: "rgba(255, 255, 255, 0.18)",
+    poolAlpha: 0.25,
   },
   doodh: {
-    topRgba: "rgba(255, 255, 255, 0.68)",
-    midRgba: "rgba(255, 253, 248, 0.55)",
-    botRgba: "rgba(255, 255, 255, 0.36)",
-    highlightRgba: "rgba(255, 255, 255, 0.85)",
-    glowColor: "rgba(255, 255, 255, 0.5)",
+    label: "🥛 Payah (Cow Milk) Snan",
+    topRgba: "rgba(255, 255, 255, 0.94)",
+    midRgba: "rgba(255, 253, 248, 0.86)",
+    botRgba: "rgba(255, 255, 255, 0.65)",
+    highlightRgba: "rgba(255, 255, 255, 0.98)",
+    glowColor: "rgba(255, 255, 255, 0.68)",
     rippleRgb: "255, 255, 255",
     particleKind: "milk",
-    streamWidthFactor: 0.0065,
-    waveSpeed: 2.7,
-    sprayWidth: 0.16,
-    domeWashRgba: "rgba(255, 255, 255, 0.28)",
+    streamWidthFactor: 0.0088,
+    waveSpeed: 2.6,
+    sprayWidth: 0.18,
+    domeWashRgba: "rgba(255, 255, 255, 0.56)",
+    poolAlpha: 0.58,
   },
   dahi: {
-    topRgba: "rgba(255, 252, 235, 0.76)",
-    midRgba: "rgba(254, 249, 220, 0.62)",
-    botRgba: "rgba(255, 253, 240, 0.44)",
-    highlightRgba: "rgba(255, 255, 255, 0.82)",
-    glowColor: "rgba(254, 243, 199, 0.45)",
+    label: "🥣 Dahi (Yogurt) Abhishek",
+    topRgba: "rgba(255, 251, 235, 0.95)",
+    midRgba: "rgba(254, 249, 219, 0.88)",
+    botRgba: "rgba(255, 253, 240, 0.72)",
+    highlightRgba: "rgba(255, 255, 255, 0.94)",
+    glowColor: "rgba(254, 243, 199, 0.65)",
     rippleRgb: "254, 249, 225",
     particleKind: "dahi",
-    streamWidthFactor: 0.0085,
-    waveSpeed: 1.6,
-    sprayWidth: 0.14,
-    domeWashRgba: "rgba(254, 249, 225, 0.34)",
+    streamWidthFactor: 0.0135,
+    waveSpeed: 1.05,
+    sprayWidth: 0.16,
+    domeWashRgba: "rgba(254, 249, 225, 0.62)",
+    poolAlpha: 0.64,
   },
   ghee: {
-    topRgba: "rgba(253, 224, 71, 0.48)",
-    midRgba: "rgba(245, 158, 11, 0.38)",
-    botRgba: "rgba(251, 191, 36, 0.24)",
-    highlightRgba: "rgba(254, 249, 195, 0.68)",
-    glowColor: "rgba(250, 204, 21, 0.48)",
+    label: "🧈 Go-Ghrit (Liquid Gold) Snan",
+    topRgba: "rgba(254, 240, 138, 0.82)",
+    midRgba: "rgba(245, 158, 11, 0.72)",
+    botRgba: "rgba(251, 191, 36, 0.45)",
+    highlightRgba: "rgba(254, 249, 195, 0.92)",
+    glowColor: "rgba(250, 204, 21, 0.72)",
     rippleRgb: "253, 224, 71",
     particleKind: "ghee",
-    streamWidthFactor: 0.0055,
-    waveSpeed: 2.1,
-    sprayWidth: 0.14,
-    domeWashRgba: "rgba(251, 191, 36, 0.22)",
+    streamWidthFactor: 0.0074,
+    waveSpeed: 1.85,
+    sprayWidth: 0.16,
+    domeWashRgba: "rgba(251, 191, 36, 0.42)",
+    poolAlpha: 0.45,
   },
   shahad: {
-    topRgba: "rgba(217, 119, 6, 0.56)",
-    midRgba: "rgba(180, 83, 9, 0.46)",
-    botRgba: "rgba(217, 119, 6, 0.28)",
-    highlightRgba: "rgba(253, 186, 116, 0.64)",
-    glowColor: "rgba(217, 119, 6, 0.45)",
+    label: "🍯 Madhu (Golden Honey) Snan",
+    topRgba: "rgba(217, 119, 6, 0.88)",
+    midRgba: "rgba(180, 83, 9, 0.78)",
+    botRgba: "rgba(146, 64, 14, 0.56)",
+    highlightRgba: "rgba(253, 186, 116, 0.86)",
+    glowColor: "rgba(217, 119, 6, 0.65)",
     rippleRgb: "245, 158, 11",
     particleKind: "honey",
-    streamWidthFactor: 0.0062,
-    waveSpeed: 1.4,
-    sprayWidth: 0.13,
-    domeWashRgba: "rgba(217, 119, 6, 0.22)",
+    streamWidthFactor: 0.011,
+    waveSpeed: 0.9,
+    sprayWidth: 0.14,
+    domeWashRgba: "rgba(217, 119, 6, 0.46)",
+    poolAlpha: 0.52,
   },
   sharkara: {
-    topRgba: "rgba(255, 255, 255, 0.38)",
-    midRgba: "rgba(254, 249, 231, 0.24)",
-    botRgba: "rgba(255, 255, 255, 0.14)",
-    highlightRgba: "rgba(255, 255, 255, 0.78)",
-    glowColor: "rgba(255, 255, 255, 0.45)",
+    label: "🍬 Sharkara (Mishri Crystals) Snan",
+    topRgba: "rgba(255, 255, 255, 0.58)",
+    midRgba: "rgba(254, 249, 231, 0.42)",
+    botRgba: "rgba(255, 255, 255, 0.25)",
+    highlightRgba: "rgba(255, 255, 255, 0.96)",
+    glowColor: "rgba(255, 255, 255, 0.68)",
     rippleRgb: "255, 255, 255",
     particleKind: "sugar",
-    streamWidthFactor: 0.004,
+    streamWidthFactor: 0.0044,
     waveSpeed: 3.1,
-    sprayWidth: 0.15,
-    domeWashRgba: "rgba(255, 255, 255, 0.18)",
+    sprayWidth: 0.17,
+    domeWashRgba: "rgba(255, 255, 255, 0.34)",
+    poolAlpha: 0.38,
   },
   gangajal: {
-    topRgba: "rgba(248, 250, 252, 0.4)",
-    midRgba: "rgba(226, 232, 240, 0.26)",
-    botRgba: "rgba(255, 255, 255, 0.14)",
-    highlightRgba: "rgba(255, 255, 255, 0.68)",
-    glowColor: "rgba(248, 250, 252, 0.52)",
+    label: "✨ Pavitra Ganga Jal Snan",
+    topRgba: "rgba(248, 250, 252, 0.52)",
+    midRgba: "rgba(226, 232, 240, 0.34)",
+    botRgba: "rgba(255, 255, 255, 0.18)",
+    highlightRgba: "rgba(255, 255, 255, 0.85)",
+    glowColor: "rgba(248, 250, 252, 0.65)",
     rippleRgb: "248, 250, 252",
     particleKind: "gangajal",
-    streamWidthFactor: 0.0045,
-    waveSpeed: 4.5,
-    sprayWidth: 0.16,
-    domeWashRgba: "rgba(248, 250, 252, 0.16)",
+    streamWidthFactor: 0.0052,
+    waveSpeed: 4.8,
+    sprayWidth: 0.18,
+    domeWashRgba: "rgba(248, 250, 252, 0.25)",
+    poolAlpha: 0.32,
   },
 };
 
@@ -544,6 +561,7 @@ export const SanctumRitualCanvas = ({
   appliedShringar,
   bellRinging = false,
   damruShaking = false,
+  showKalash = true,
   layerMode = "all",
 }: SanctumRitualCanvasProps) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -800,9 +818,9 @@ export const SanctumRitualCanvas = ({
               const wave = Math.sin(t * liquidStyle.waveSpeed + idx * 1.4 + rIdx * 0.75) * (w * 0.004);
               const flutter = Math.cos(t * (liquidStyle.waveSpeed * 1.3) + rIdx * 1.1) * (w * 0.0022);
               ctx.strokeStyle = rIdx % 2 === 0 ? grad : liquidStyle.highlightRgba;
-              ctx.globalAlpha = rIdx === 5 ? 0.78 : rIdx % 2 === 0 ? 0.56 : 0.34;
+              ctx.globalAlpha = rIdx === 5 ? Math.min(0.96, liquidStyle.poolAlpha + 0.35) : rIdx % 2 === 0 ? Math.min(0.88, liquidStyle.poolAlpha + 0.22) : 0.46;
               ctx.lineCap = "round";
-              ctx.lineWidth = Math.max(1.2, w * liquidStyle.streamWidthFactor * (rIdx === 5 ? 1.45 : 0.78));
+              ctx.lineWidth = Math.max(1.4, w * liquidStyle.streamWidthFactor * (rIdx === 5 ? 1.55 : 0.85));
               ctx.beginPath();
               ctx.moveTo(p.sx + spread * w * 0.25, p.sy);
               ctx.quadraticCurveTo(
@@ -1130,13 +1148,16 @@ export const SanctumRitualCanvas = ({
     };
   }, []);
 
-  const showAlignedKalash = (layerMode === "all" || layerMode === "aligned") && Boolean(activeEffect && LIQUID_STYLES[activeEffect]);
+  const isLiquidAlignedStage =
+    (layerMode === "all" || layerMode === "aligned") &&
+    Boolean(activeEffect && LIQUID_STYLES[activeEffect]);
+  const showAlignedKalash = showKalash !== false && isLiquidAlignedStage;
   const showAmbientOverlays = layerMode === "all" || layerMode === "ambient";
   const kalashTargets = singleStream ? [targets.leftX] : [targets.leftX, targets.rightX];
   const activeLiquidStyle = activeEffect ? LIQUID_STYLES[activeEffect] : undefined;
   const bellVisualActive = bellRinging || aartiActive || activeEffect === "maha_aarti";
   const damruVisualActive = damruShaking || aartiActive || activeEffect === "maha_aarti";
-  const showBhogThali = showAlignedKalash === false && (layerMode === "all" || layerMode === "aligned") && (activeEffect === "prashad" || appliedShringar?.prashad);
+  const showBhogThali = isLiquidAlignedStage === false && (layerMode === "all" || layerMode === "aligned") && (activeEffect === "prashad" || appliedShringar?.prashad);
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
@@ -1206,45 +1227,91 @@ export const SanctumRitualCanvas = ({
         </>
       )}
 
-      {/* Ornate Brass Kalash Positioned Directly Above Exact Shivling Target(s) */}
+      {/* Ornate Tamra-Suvarna Vedic Abhishek Kalash (when enabled in Admin Sanctum CMS) */}
       {showAlignedKalash && (
         <>
-          {kalashTargets.map((xFrac, idx) => (
-            <div
-              key={`kalash-${idx}`}
-              style={{
-                left: `${(xFrac - 0.03) * 100}%`,
-                top: `${Math.max(2, (idx === 0 ? targets.leftY : targets.rightY) * 100 - 24)}%`,
-              }}
-              className="absolute -translate-x-1/2 animate-seva-kalash drop-shadow-[0_6px_18px_rgba(251,191,36,0.75)]"
-            >
-              <svg viewBox="0 0 80 72" className="w-11 h-10 sm:w-14 sm:h-12">
-                <defs>
-                  <linearGradient id={`brass-${idx}`} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#fef08a" />
-                    <stop offset="45%" stopColor="#f59e0b" />
-                    <stop offset="100%" stopColor="#78350f" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M24 22 C14 30, 12 48, 26 60 C34 66, 46 66, 54 60 C68 48, 66 30, 56 22 Z"
-                  fill={`url(#brass-${idx})`}
-                  stroke="#fde68a"
-                  strokeWidth="1.5"
-                />
-                <ellipse cx="40" cy="18" rx="16" ry="5" fill="#d97706" stroke="#fef08a" strokeWidth="1.5" />
-                <ellipse
-                  cx="40"
-                  cy="18"
-                  rx="11"
-                  ry="3"
-                  fill={activeLiquidStyle ? activeLiquidStyle.midRgba : "#38bdf8"}
-                />
-                <circle cx="40" cy="43" r="6" fill="none" stroke="#fef3c7" strokeWidth="1.4" />
-              </svg>
-            </div>
-          ))}
+          {kalashTargets.map((xFrac, idx) => {
+            const targetY = idx === 0 ? targets.leftY : targets.rightY;
+            const streamTopPct = Math.max(6, targetY * 100 - 21);
+            return (
+              <div
+                key={`kalash-${idx}`}
+                style={{
+                  left: `${(xFrac - 0.042) * 100}%`,
+                  top: `${Math.max(1.5, streamTopPct - 8)}%`,
+                }}
+                className="absolute -translate-x-1/2 animate-seva-kalash drop-shadow-[0_10px_22px_rgba(120,53,15,0.65)]"
+              >
+                <svg viewBox="0 0 96 86" className="w-12 h-11 sm:w-16 sm:h-14 overflow-visible">
+                  <defs>
+                    <radialGradient id={`tamra-body-${idx}`} cx="36%" cy="34%" r="68%">
+                      <stop offset="0%" stopColor="#fef3c7" />
+                      <stop offset="24%" stopColor="#f59e0b" />
+                      <stop offset="65%" stopColor="#b45309" />
+                      <stop offset="100%" stopColor="#451a03" />
+                    </radialGradient>
+                    <linearGradient id={`rim-gold-${idx}`} x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#92400e" />
+                      <stop offset="45%" stopColor="#fde68a" />
+                      <stop offset="100%" stopColor="#78350f" />
+                    </linearGradient>
+                  </defs>
+                  <g transform="rotate(28 58 46)">
+                    <path d="M26 22 Q16 8 30 6 Q36 16 32 23 Z" fill="#15803d" stroke="#86efac" strokeWidth="0.9" />
+                    <path d="M35 20 Q36 4 47 7 Q46 18 40 22 Z" fill="#166534" stroke="#86efac" strokeWidth="0.9" />
+                    <path
+                      d="M27 25 C14 34, 12 56, 28 69 C37 76, 55 76, 64 69 C80 56, 78 34, 65 25 L68 18 L58 18 L56 23 L36 23 L34 18 L24 18 Z"
+                      fill={`url(#tamra-body-${idx})`}
+                      stroke="#fde68a"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M64 25 L82 22 C84 23, 83 28, 79 30 L67 34 Z"
+                      fill={`url(#rim-gold-${idx})`}
+                      stroke="#fef08a"
+                      strokeWidth="1.1"
+                    />
+                    <path
+                      d="M28 26 Q46 30 64 26"
+                      fill="none"
+                      stroke="#dc2626"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M29 28.5 Q46 32 63 28.5"
+                      fill="none"
+                      stroke="#facc15"
+                      strokeWidth="1.1"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M19 46 Q46 52 73 46"
+                      fill="none"
+                      stroke="#fef08a"
+                      strokeOpacity="0.55"
+                      strokeWidth="1.3"
+                    />
+                    <ellipse
+                      cx="35"
+                      cy="45"
+                      rx="5.5"
+                      ry="12"
+                      fill="#ffffff"
+                      fillOpacity="0.22"
+                      transform="rotate(-14 35 45)"
+                    />
+                  </g>
+                </svg>
+              </div>
+            );
+          })}
         </>
+      )}
+      {isLiquidAlignedStage && activeLiquidStyle && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/75 border border-amber-300/55 px-3 py-0.5 text-[10.5px] font-bold text-amber-100 shadow-lg backdrop-blur-md whitespace-nowrap">
+          {activeLiquidStyle.label}
+        </div>
       )}
 
       {/* Sacred Naivedhya Bhog Thali on Aligned Stage */}

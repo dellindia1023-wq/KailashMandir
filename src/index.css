@@ -110,11 +110,22 @@
 
   body {
     @apply bg-background text-foreground font-body;
+    top: 0px !important;
   }
 
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading;
   }
+}
+
+/* Hide Google Website Translator's intrusive top banner while preserving live page translation */
+.goog-te-banner-frame.skiptranslate,
+iframe.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+#goog-gt-tt,
+.goog-te-balloon-frame {
+  display: none !important;
 }
 
 @layer components {

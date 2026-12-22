@@ -36,6 +36,7 @@ export interface TempleSanctumSettings {
   background_audio_url?: string | null;
   background_audio_title: string;
   auto_play_audio: boolean;
+  show_abhishek_kalash: boolean;
   daily_darshan_heading: string;
   daily_note?: string | null;
   /** Per-step Pandit mantra audio URLs keyed by stepNumber ("1" .. "14") */
@@ -46,6 +47,7 @@ export const DEFAULT_SANCTUM_SETTINGS: TempleSanctumSettings = {
   background_audio_url: null,
   background_audio_title: "ॐ नमः शिवाय · Shiv Panchakshara Mantra",
   auto_play_audio: true,
+  show_abhishek_kalash: true,
   daily_darshan_heading: "Har Har Mahadev · Aaj Ke Darshan",
   daily_note: null,
   step_audio_urls: {},
@@ -272,6 +274,10 @@ export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
           background_audio_title:
             data.background_audio_title || DEFAULT_SANCTUM_SETTINGS.background_audio_title,
           auto_play_audio: data.auto_play_audio !== false,
+          show_abhishek_kalash:
+            typeof data.show_abhishek_kalash === "boolean"
+              ? data.show_abhishek_kalash
+              : campSettings?.show_abhishek_kalash !== false,
           daily_darshan_heading:
             data.daily_darshan_heading || DEFAULT_SANCTUM_SETTINGS.daily_darshan_heading,
           daily_note: data.daily_note || null,
@@ -334,7 +340,17 @@ export async function upsertTempleDeity(
       .eq("id", payload.id)
       .select()
       .single();
-    if (!error && data) return data as TempleDeity;
+    if (!error && data) {
+      const savedRow = data as TempleDeity;
+      const existingCached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY);
+      if (existingCached) {
+        const nextCached = existingCached
+          .map((d) => (d.id === savedRow.id || d.slug === savedRow.slug ? savedRow : d))
+          .filter((d) => d.is_active);
+        writeSwrCache(DEITIES_SWR_KEY, nextCached);
+      }
+      return savedRow;
+    }
     primaryError = error;
   } else {
     const { data, error } = await supabaseAny
@@ -342,7 +358,20 @@ export async function upsertTempleDeity(
       .upsert(row, { onConflict: "slug" })
       .select()
       .single();
-    if (!error && data) return data as TempleDeity;
+    if (!error && data) {
+      const savedRow = data as TempleDeity;
+      const existingCached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY) || [];
+      const existsIdx = existingCached.findIndex(
+        (d) => d.id === savedRow.id || d.slug === savedRow.slug
+      );
+      const nextCached = (
+        existsIdx >= 0
+          ? existingCached.map((d, i) => (i === existsIdx ? savedRow : d))
+          : [...existingCached, savedRow]
+      ).filter((d) => d.is_active);
+      writeSwrCache(DEITIES_SWR_KEY, nextCached);
+      return savedRow;
+    }
     primaryError = error;
   }
 
@@ -431,8 +460,9 @@ export async function saveSanctumSettings(
     updated_at: new Date().toISOString(),
   };
 
-  const rowWithStepAudio = {
+  const rowWithExtensions = {
     ...baseRow,
+    show_abhishek_kalash: input.show_abhishek_kalash !== false,
     step_audio_urls: cleanStepAudioUrls,
   };
 
@@ -455,14 +485,18 @@ export async function saveSanctumSettings(
       .single();
   };
 
-  const firstTry = await attemptSave(rowWithStepAudio);
+  const firstTry = await attemptSave(rowWithExtensions);
   if (!firstTry.error && firstTry.data) {
     dbSavedData = firstTry.data;
   } else {
     primaryError = firstTry.error;
-    // Retry without step_audio_urls in case column migration has not been applied yet
+    // Retry without newer columns in case migration has not been applied yet
     const msg = String(primaryError?.message || "").toLowerCase();
-    if (msg.includes("step_audio_urls") || msg.includes("column")) {
+    if (
+      msg.includes("step_audio_urls") ||
+      msg.includes("show_abhishek_kalash") ||
+      msg.includes("column")
+    ) {
       const secondTry = await attemptSave(baseRow);
       if (!secondTry.error && secondTry.data) {
         dbSavedData = secondTry.data;
@@ -478,6 +512,7 @@ export async function saveSanctumSettings(
     background_audio_url: baseRow.background_audio_url,
     background_audio_title: baseRow.background_audio_title,
     auto_play_audio: baseRow.auto_play_audio,
+    show_abhishek_kalash: input.show_abhishek_kalash !== false,
     daily_darshan_heading: baseRow.daily_darshan_heading,
     daily_note: baseRow.daily_note,
     step_audio_urls: cleanStepAudioUrls,

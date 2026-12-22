@@ -9,9 +9,10 @@ const LanguageToggle = () => {
     <Button
       variant="ghost"
       size="sm"
+      translate="no"
       onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-      className="gap-1.5 text-foreground/80 hover:text-primary px-2"
-      title={language === "en" ? "हिंदी में देखें" : "View in English"}
+      className="notranslate gap-1.5 text-foreground/80 hover:text-primary px-2"
+      title={language === "en" ? "Translate to Hindi (Google Translate)" : "Switch to English"}
     >
       <Globe className="h-4 w-4" />
       <span className="text-xs font-semibold">{language === "en" ? "हिं" : "EN"}</span>

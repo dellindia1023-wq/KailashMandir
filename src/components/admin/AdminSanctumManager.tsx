@@ -415,15 +415,32 @@ export const AdminSanctumManager = () => {
               )}
             </div>
 
-            <div className="md:col-span-4 flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/60 px-4 py-2.5">
-              <div>
-                <Label className="text-sm font-semibold">Auto-Play on Puja / Darshan</Label>
-                <p className="text-[11px] text-muted-foreground">Plays softly when devotee opens Sanctum</p>
+            <div className="md:col-span-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/60 px-4 py-2.5">
+                <div>
+                  <Label className="text-sm font-semibold">Auto-Play on Puja / Darshan</Label>
+                  <p className="text-[11px] text-muted-foreground">Plays only while on Online Puja page</p>
+                </div>
+                <Switch
+                  checked={settings.auto_play_audio}
+                  onCheckedChange={(checked) => setSettings({ ...settings, auto_play_audio: checked })}
+                />
               </div>
-              <Switch
-                checked={settings.auto_play_audio}
-                onCheckedChange={(checked) => setSettings({ ...settings, auto_play_audio: checked })}
-              />
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/60 px-4 py-2.5">
+                <div>
+                  <Label className="text-sm font-semibold">Show Pouring Kalash in Abhishek</Label>
+                  <p className="text-[11px] text-muted-foreground">
+                    Turn OFF to pour sacred streams cleanly without the floating Kalash
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.show_abhishek_kalash !== false}
+                  onCheckedChange={(checked) =>
+                    setSettings({ ...settings, show_abhishek_kalash: checked })
+                  }
+                />
+              </div>
             </div>
           </div>
 
@@ -754,23 +771,53 @@ export const AdminSanctumManager = () => {
                 </div>
               </div>
 
-              {/* Per-Deity Mantra & Audio Override */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Sanskrit / Hindi Mantra Title</Label>
-                  <Input
-                    value={mantraTitle}
-                    onChange={(e) => setMantraTitle(e.target.value)}
-                    placeholder="e.g. श्री महालक्ष्मी मंत्र"
-                  />
+              {/* Per-Deity Mantra & Dedicated Audio (Laxmi Ji, Ganesh Ji, or Custom Deities) */}
+              <div className="rounded-xl border border-amber-500/25 bg-background/70 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold flex items-center gap-1.5">
+                    <Music2 className="w-3.5 h-3.5 text-amber-500" />
+                    Deity Specific Mantra &amp; Bhajan Audio (Optional per Bhagwan)
+                  </Label>
+                  {deityAudioUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeityAudioUrl("");
+                        setDeityAudioTitle("");
+                      }}
+                      className="text-[11px] text-destructive hover:underline"
+                    >
+                      Clear Audio
+                    </button>
+                  )}
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Deity Specific MP3 URL (Optional)</Label>
-                  <div className="flex gap-2">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Sanskrit / Hindi Mantra Title</Label>
+                    <Input
+                      value={mantraTitle}
+                      onChange={(e) => setMantraTitle(e.target.value)}
+                      placeholder="e.g. श्री महालक्ष्मी मंत्र"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Deity Audio / Bhajan Title</Label>
+                    <Input
+                      value={deityAudioTitle}
+                      onChange={(e) => setDeityAudioTitle(e.target.value)}
+                      placeholder="e.g. ॐ श्रीं महालक्ष्म्यै नमः · Laxmi Aarti"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Deity Specific MP3 / Audio URL</Label>
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <Input
                       value={deityAudioUrl}
                       onChange={(e) => setDeityAudioUrl(e.target.value)}
-                      placeholder="Leave empty to use global Sanctum Bhajan"
+                      placeholder="Leave empty to use Global Sanctum Bhajan above"
                     />
                     <label className="inline-flex">
                       <input
@@ -781,13 +828,24 @@ export const AdminSanctumManager = () => {
                           void handleUploadAsset(e.target.files?.[0], "audio", "deity-audio", setDeityAudioUrl)
                         }
                       />
-                      <Button type="button" variant="outline" size="icon" asChild disabled={uploadingField === "deity-audio"}>
-                        <span className="cursor-pointer" title="Upload Deity Audio MP3">
-                          <Upload className="w-4 h-4" />
+                      <Button type="button" variant="outline" size="sm" asChild disabled={uploadingField === "deity-audio"}>
+                        <span className="cursor-pointer whitespace-nowrap h-10 px-3">
+                          {uploadingField === "deity-audio" ? (
+                            <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-4 h-4 mr-1.5" />
+                          )}
+                          Upload Deity MP3
                         </span>
                       </Button>
                     </label>
                   </div>
+                  {deityAudioUrl && (
+                    <div className="pt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                      <Volume2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <audio controls src={deityAudioUrl} className="h-8 w-full max-w-sm" />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -921,6 +979,11 @@ export const AdminSanctumManager = () => {
                           <p className="text-[11px] text-muted-foreground truncate mt-0.5">
                             {SHRINE_MODE_LABELS[deity.shrine_mode] || deity.shrine_mode}
                           </p>
+                          {deity.audio_url && (
+                            <Badge variant="outline" className="mt-1 text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-300">
+                              🎵 {deity.audio_title || "Custom Deity Audio"}
+                            </Badge>
+                          )}
                         </div>
                       </div>
 

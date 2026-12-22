@@ -601,6 +601,184 @@ export default async function handler(req: any, res: any) {
       return res.status(200).send(html);
     }
 
+    if (type === "home" || type === "about" || type === "darshan-timings" || type === "pujas" || type === "online-puja" || type === "live-darshan" || type === "events") {
+      const [aartiRes, pujasRes, eventsRes] = await Promise.all([
+        supabase
+          .from("aarti_schedule")
+          .select("name, start_time, end_time, description")
+          .eq("is_active", true)
+          .order("order", { ascending: true }),
+        supabase
+          .from("pujas")
+          .select("id, name, description, price, duration_minutes, category, puja_details(slug, short_description), puja_booking_settings(price, duration_minutes)")
+          .eq("is_active", true),
+        supabase
+          .from("events")
+          .select("id, event_name, description, start_date, end_date, location")
+          .eq("is_active", true)
+          .order("start_date", { ascending: true })
+          .limit(8),
+      ]);
+
+      const aartis = aartiRes.data || [];
+      const pujas = pujasRes.data || [];
+      const events = eventsRes.data || [];
+
+      const aartiHtml = aartis
+        .map((a: any) => `<li><strong>${escapeHtml(a.name)}</strong>: <time>${escapeHtml(String(a.start_time || ""))}</time> – <time>${escapeHtml(String(a.end_time || ""))}</time> ${a.description ? `(${escapeHtml(stripMarkdown(a.description))})` : ""}</li>`)
+        .join("");
+
+      const pujasHtml = pujas
+        .slice(0, 12)
+        .map((p: any) => {
+          const settings = Array.isArray(p.puja_booking_settings) ? p.puja_booking_settings[0] : p.puja_booking_settings;
+          const details = Array.isArray(p.puja_details) ? p.puja_details[0] : p.puja_details;
+          const price = settings?.price ?? p.price ?? 0;
+          return `<article><h3>${escapeHtml(p.name)} — ₹${escapeHtml(String(price))}</h3><p>${escapeHtml(stripMarkdown(details?.short_description || p.description || ""))}</p></article>`;
+        })
+        .join("");
+
+      const faqNode = {
+        "@type": "FAQPage",
+        mainEntity: [
+          {
+            "@type": "Question",
+            name: "Why are there Twin Shivlings at Kailash Mahadev Mandir Agra?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "According to sacred tradition, Maharishi Parashuram and his father Maharishi Jamadagni performed intense penance and brought and established these twin Shivlings side-by-side on the banks of the Yamuna in Sikandra, Agra.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "What are the daily Mangala and Sandhya Aarti timings of Kailash Mahadev Mandir Agra?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: aartis.length > 0
+                ? aartis.map((a: any) => `${a.name}: ${a.start_time} to ${a.end_time}`).join("; ")
+                : "Kailash Mahadev Temple Agra is open daily for Mangla Aarti, Shringar Aarti, Bhog Aarti, Sandhya Aarti, and Shayan Aarti.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "How can devotees book online Rudrabhishek or perform free Virtual Abhishek?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Devotees can perform free 14-step Virtual Panchamrit Abhishek & Maha Aarti daily on kailashmahadev.in/online-puja or book priest-performed Sankalp Pujas such as Laghu Rudra & Rudrabhishek on kailashmahadev.in/pujas.",
+            },
+          },
+        ],
+      };
+
+      const routeMeta: Record<string, { title: string; desc: string; path: string; heading: string; extraBody: string; extraLd: unknown[] }> = {
+        home: {
+          title: `Kailash Mandir Agra | ${SITE_NAME} — Twin Shivlings, Timings, Live Darshan & Online Puja`,
+          desc: "Official website of historic Kailash Mahadev Mandir (Twin Shivlings established by Maharishi Parashuram) on Yamuna Bank, Sikandra, Agra. View daily Aarti timings, Live Darshan, 14-step Virtual Abhishek & Puja booking.",
+          path: "/",
+          heading: "Shri Kailash Mahadev Mandir — Historic Twin Shivlings, Sikandra, Agra",
+          extraBody: `<section><h2>Historic Twin Shivlings (Maharishi Parashuram &amp; Jamadagni)</h2><p>Situated along the sacred banks of the Yamuna River in Sikandra, Agra, Kailash Mahadev Temple houses rare twin Shivlings consecrated in antiquity by Maharishi Parashuram and Maharishi Jamadagni.</p><address>Kailash Gate, Sikandra, Agra, Uttar Pradesh 282007, India</address></section><section><h2>Daily Aarti Schedule</h2><ul>${aartiHtml}</ul></section><section><h2>Online &amp; Temple Pujas</h2>${pujasHtml}</section>`,
+          extraLd: [faqNode],
+        },
+        about: {
+          title: `About & Twin Shivlings History | ${SITE_NAME}`,
+          desc: "Read the sacred history of Maharishi Parashuram and Maharishi Jamadagni establishing the Twin Shivlings of Shri Kailash Mahadev Temple in Sikandra, Agra.",
+          path: "/about",
+          heading: "History & Twin Shivlings Legacy — Kailash Mahadev Temple Agra",
+          extraBody: `<section><p>Over 500+ years of recorded worship and Treta Yuga tradition attribute the twin Shivlings of Kailash Mahadev Mandir, Sikandra, Agra to Maharishi Parashuram and Maharishi Jamadagni.</p><address>Sikandra, Yamuna Bank, Agra, Uttar Pradesh 282007</address></section>`,
+          extraLd: [faqNode],
+        },
+        "darshan-timings": {
+          title: `Daily Darshan & Aarti Timings | ${SITE_NAME}`,
+          desc: `Daily Mangla, Shringar, Sandhya, and Shayan Aarti schedule at ${SITE_NAME}, Sikandra, Agra.`,
+          path: "/darshan-timings",
+          heading: "Daily Darshan & Aarti Timings — Kailash Mahadev Temple Agra",
+          extraBody: `<section><ul>${aartiHtml}</ul></section>`,
+          extraLd: [
+            faqNode,
+            ...aartis.map((a: any) => ({
+              "@type": "Event",
+              name: `${a.name} — ${SITE_NAME}`,
+              description: stripMarkdown(a.description) || `${a.name} daily ceremony`,
+              eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+              location: templeGeoNode,
+            })),
+          ],
+        },
+        pujas: {
+          title: `Book Sacred Pujas & Rudrabhishek Online | ${SITE_NAME}`,
+          desc: `Book authentic Vedic pujas, Laghu Rudra, and Mahashivratri Rudrabhishek performed by temple Acharyas at ${SITE_NAME}.`,
+          path: "/pujas",
+          heading: "Book Sacred Vedic Pujas — Kailash Mahadev Temple Agra",
+          extraBody: `<section>${pujasHtml}</section>`,
+          extraLd: pujas.map((p: any) => {
+            const settings = Array.isArray(p.puja_booking_settings) ? p.puja_booking_settings[0] : p.puja_booking_settings;
+            const price = settings?.price ?? p.price ?? 0;
+            return {
+              "@type": "Service",
+              name: p.name,
+              provider: templeGeoNode,
+              offers: { "@type": "Offer", price, priceCurrency: "INR" },
+            };
+          }),
+        },
+        "online-puja": {
+          title: `Online Puja, 14-Step Vedic Abhishek & 108 Japa | ${SITE_NAME}`,
+          desc: "Perform free 14-step Panchamrit Vedic Abhishek, Shringar, Bilvapatra, Maha Aarti, and 108 Rudraksha Japa on the historic Twin Shivlings of Kailash Mahadev Mandir Agra.",
+          path: "/online-puja",
+          heading: "Online Puja & 14-Step Sacred Vedic Abhishek",
+          extraBody: "<section><p>1. Jal Snan → 2. Doodh → 3. Dahi → 4. Ghee → 5. Shahad → 6. Sharkara → 7. Ganga Jal → 8. Itra → 9. Chandan → 10. Lal Chandan → 11. Bilvapatra → 12. Pushpa Mala → 13. Prashad → 14. Maha Aarti.</p></section>",
+          extraLd: [faqNode],
+        },
+        "live-darshan": {
+          title: `24/7 Live Darshan & Sanctum Stream | ${SITE_NAME}`,
+          desc: `Watch live Garbhagriha Darshan and Aarti broadcast from Shri Kailash Mahadev Temple, Sikandra, Agra.`,
+          path: "/live-darshan",
+          heading: "24/7 Live Sanctum Darshan — Kailash Mahadev Temple Agra",
+          extraBody: `<section><ul>${aartiHtml}</ul></section>`,
+          extraLd: [faqNode],
+        },
+        events: {
+          title: `Upcoming Festivals & Temple Events | ${SITE_NAME}`,
+          desc: `Mahashivratri, Shravan Somwar, Kailash Mela, and upcoming Hindu festivals at ${SITE_NAME}.`,
+          path: "/events",
+          heading: "Temple Events & Festivals — Kailash Mahadev Temple Agra",
+          extraBody: `<section>${events.map((e: any) => `<article><h3>${escapeHtml(e.event_name)}</h3><time datetime="${escapeHtml(e.start_date)}">${escapeHtml(e.start_date)}</time><p>${escapeHtml(e.description || "")}</p></article>`).join("")}</section>`,
+          extraLd: events.map((e: any) => ({
+            "@type": "Event",
+            name: e.event_name,
+            startDate: e.start_date,
+            ...(e.end_date ? { endDate: e.end_date } : {}),
+            description: e.description || e.event_name,
+            location: templeGeoNode,
+          })),
+        },
+      };
+
+      const cfg = routeMeta[type] || routeMeta.home;
+      const html = renderPage({
+        title: cfg.title,
+        description: cfg.desc,
+        keywords: "kailash mandir agra, kailash mahadev agra, twin shivlings sikandra, parashuram jamadagni temple agra, rudrabhishek online",
+        canonicalUrl: `${BASE_URL}${cfg.path}`,
+        bodyHtml: `<h1>${escapeHtml(cfg.heading)}</h1>${cfg.extraBody}`,
+        extraNodes: [visitorInteractionNode],
+        jsonLd: [
+          ...cfg.extraLd,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: BASE_URL },
+              ...(cfg.path !== "/" ? [{ "@type": "ListItem", position: 2, name: cfg.heading, item: `${BASE_URL}${cfg.path}` }] : []),
+            ],
+          },
+        ],
+      });
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=900, s-maxage=900");
+      return res.status(200).send(html);
+    }
+
     return res.status(400).send("Unknown metadata type");
   } catch (error) {
     console.error("Error in api/meta:", error);

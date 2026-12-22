@@ -23,6 +23,12 @@ import {
   isOptionalEndpointMissing,
   markOptionalEndpointMissingIf404,
 } from "@/lib/supabaseTableAvailability";
+import {
+  getSadhanaStats,
+  incrementJapaBead,
+  recordDailySadhanaCompletion,
+} from "@/lib/sadhanaStreak";
+import { buildTempleAeoFaqs } from "@/components/TempleAeoFaqSection";
 
 describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
   it("provides instant future Shiva festival fallbacks with no expired dates", () => {
@@ -305,6 +311,126 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(markOptionalEndpointMissingIf404("table:test_404_check", { status: 404 })).toBe(true);
     expect(isOptionalEndpointMissing("table:test_404_check")).toBe(true);
     clearOptionalEndpointMissing("table:test_404_check");
+  });
+
+  it("tracks LocalStorage Sadhana Streak & 108-bead Japa counter, wires Shankh + Quick 2-Min + Ashirwad card, and serves full GEO/AEO/SSR bot routes", () => {
+    localStorage.clear();
+    expect(getSadhanaStats().streakDays).toBe(0);
+    const afterRitual = recordDailySadhanaCompletion();
+    expect(afterRitual.streakDays).toBe(1);
+    expect(afterRitual.totalRituals).toBe(1);
+
+    let lastRes = incrementJapaBead();
+    expect(lastRes.stats.japaCount).toBe(1);
+    for (let i = 1; i < 107; i++) {
+      lastRes = incrementJapaBead();
+    }
+    expect(lastRes.stats.japaCount).toBe(107);
+    const malaDone = incrementJapaBead();
+    expect(malaDone.malaCompleted).toBe(true);
+    expect(malaDone.stats.japaCount).toBe(0);
+    expect(malaDone.stats.completedJapaMalas).toBe(1);
+
+    const faqs = buildTempleAeoFaqs([]);
+    expect(faqs.length).toBeGreaterThanOrEqual(4);
+    expect(faqs.some((f) => f.answer.includes("Maharishi Parashuram"))).toBe(true);
+    expect(faqs.some((f) => f.answer.includes("Rudrabhishek"))).toBe(true);
+
+    const root = process.cwd();
+    const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(sanctumSrc).toContain("playShankhAudio");
+    expect(sanctumSrc).toContain("VEDIC PUJA (14 Steps)");
+    expect(sanctumSrc).toContain("RadhaKeliStyleMalaModal");
+    expect(sanctumSrc).toContain("9:16 Card");
+    expect(sanctumSrc).not.toContain("quick2m");
+
+    const malaSrc = readFileSync(path.join(root, "src/components/darshan/RadhaKeliStyleMalaModal.tsx"), "utf8");
+    expect(malaSrc).toContain("Digital 108 Rudraksha Mala Japa");
+    expect(malaSrc).toContain("SHIVA_JAPA_MANTRAS");
+
+    const robotsSrc = readFileSync(path.join(root, "public/robots.txt"), "utf8");
+    expect(robotsSrc).toContain("Allow: /online-puja");
+    expect(robotsSrc).toContain("User-agent: OAI-SearchBot");
+    expect(robotsSrc).toContain("User-agent: GPTBot");
+    expect(robotsSrc).toContain("User-agent: Google-Extended");
+    expect(robotsSrc).toContain("User-agent: PerplexityBot");
+    expect(robotsSrc).toContain("User-agent: ClaudeBot");
+
+    const vercelSrc = readFileSync(path.join(root, "vercel.json"), "utf8");
+    expect(vercelSrc).toContain("/api/meta?type=home");
+    expect(vercelSrc).toContain("/api/meta?type=online-puja");
+    expect(vercelSrc).toContain("/api/llms");
+  });
+
+  it("stops Sanctum audio off-page or when other media plays, supports per-deity audio titles, and wires dynamic DB Kalash toggle", () => {
+    const root = process.cwd();
+    const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(sanctumSrc).toContain("BACKGROUND_AUDIO_AUTO_STOP_MS");
+    expect(sanctumSrc).toContain("km:other-audio-play");
+    expect(sanctumSrc).toContain('document.addEventListener("visibilitychange"');
+    expect(sanctumSrc).toContain('document.addEventListener("play", onDocumentMediaPlay, true)');
+    expect(sanctumSrc).not.toContain('loop preload="auto"');
+    expect(sanctumSrc).toContain("showKalash={sanctumSettings.show_abhishek_kalash !== false}");
+
+    const routeCacheSrc = readFileSync(path.join(root, "src/components/RouteCache.tsx"), "utf8");
+    expect(routeCacheSrc).toContain("isMediaLiveRoute");
+    expect(routeCacheSrc).toContain("/online-puja");
+
+    const adminSanctumSrc = readFileSync(path.join(root, "src/components/admin/AdminSanctumManager.tsx"), "utf8");
+    expect(adminSanctumSrc).toContain("show_abhishek_kalash");
+    expect(adminSanctumSrc).toContain("deityAudioTitle");
+    expect(adminSanctumSrc).toContain("Upload Deity MP3");
+
+    const canvasSrc = readFileSync(path.join(root, "src/components/darshan/SanctumRitualCanvas.tsx"), "utf8");
+    expect(canvasSrc).toContain("showKalash = true");
+
+    expect(DEFAULT_SANCTUM_SETTINGS.show_abhishek_kalash).toBe(true);
+  });
+
+  it("wires Google Website Translator, CMS Contact page, subscriber confirmation email, and geometric devotee progression", async () => {
+    const root = process.cwd();
+    const {
+      computeGeometricProgressionOffset,
+      GEOMETRIC_BASE_START,
+      GEOMETRIC_EPOCH_MS,
+      GEOMETRIC_STAGE_INTERVAL_DAYS,
+    } = await import("@/hooks/useVisitorCounter");
+
+    const day0 = computeGeometricProgressionOffset(GEOMETRIC_EPOCH_MS);
+    const day7 = computeGeometricProgressionOffset(
+      GEOMETRIC_EPOCH_MS + GEOMETRIC_STAGE_INTERVAL_DAYS * 86400000
+    );
+    const day14 = computeGeometricProgressionOffset(
+      GEOMETRIC_EPOCH_MS + 2 * GEOMETRIC_STAGE_INTERVAL_DAYS * 86400000
+    );
+    expect(GEOMETRIC_BASE_START).toBe(100);
+    expect(day0.currentTerm).toBe(100);
+    expect(day7.currentTerm).toBe(200);
+    expect(day14.currentTerm).toBe(400);
+
+    const langCtxSrc = readFileSync(path.join(root, "src/contexts/LanguageContext.tsx"), "utf8");
+    expect(langCtxSrc).toContain("translate.google.com/translate_a/element.js");
+    expect(langCtxSrc).toContain("goog-te-combo");
+    expect(langCtxSrc).toContain("googtrans");
+
+    const cssSrc = readFileSync(path.join(root, "src/index.css"), "utf8");
+    expect(cssSrc).toContain("goog-te-banner-frame");
+
+    const contactSrc = readFileSync(path.join(root, "src/components/Contact.tsx"), "utf8");
+    const contactPageSrc = readFileSync(path.join(root, "src/pages/ContactPage.tsx"), "utf8");
+    const adminContactSrc = readFileSync(path.join(root, "src/pages/admin/AdminContactPage.tsx"), "utf8");
+    expect(contactSrc).toContain("submitContactInquiry");
+    expect(contactSrc).toContain("fetchContactPageSettings");
+    expect(contactPageSrc).toContain("fetchContactPageSettings");
+    expect(adminContactSrc).toContain("saveContactPageSettings");
+    expect(adminContactSrc).toContain("fetchContactMessagesAdmin");
+
+    const newsletterEdgeSrc = readFileSync(
+      path.join(root, "supabase/functions/send-newsletter-email/index.ts"),
+      "utf8"
+    );
+    expect(newsletterEdgeSrc).toContain("You Have Subscribed");
+    expect(newsletterEdgeSrc).toContain("contact_confirmation");
   });
 });
 

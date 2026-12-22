@@ -6,6 +6,7 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  Download,
   Droplets,
   Flame,
   Flower2,
@@ -18,6 +19,7 @@ import {
   Play,
   Radio,
   RotateCcw,
+  Share2,
   Sparkles,
   Volume2,
   VolumeX,
@@ -63,9 +65,17 @@ import {
 import {
   playDamruBeatAudio,
   playGhantaBellAudio,
+  playShankhAudio,
   stopSacredInstrumentLoops,
   VedicStepAudioEngine,
 } from "@/lib/vedicRitualAudio";
+import {
+  getSadhanaStats,
+  recordDailySadhanaCompletion,
+  type SadhanaStats,
+} from "@/lib/sadhanaStreak";
+import { downloadOrShareAshirwadCard } from "@/lib/ashirwadCardGenerator";
+import RadhaKeliStyleMalaModal from "@/components/darshan/RadhaKeliStyleMalaModal";
 
 interface VirtualSanctumDarshanProps {
   onSevaRecorded?: () => void;
@@ -75,6 +85,7 @@ interface VirtualSanctumDarshanProps {
 }
 
 const STEP_DURATION_MS = STRICT_STEP_DURATION_SECONDS * 1000;
+const BACKGROUND_AUDIO_AUTO_STOP_MS = 15 * 60 * 1000;
 const RING_RADIUS = 28;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -148,11 +159,17 @@ export const VirtualSanctumDarshan = ({
   const [aartiRotating, setAartiRotating] = useState(false);
   const [bellRinging, setBellRinging] = useState(false);
   const [damruShaking, setDamruShaking] = useState(false);
+  const [shankhResonating, setShankhResonating] = useState(false);
   const [statusLabel, setStatusLabel] = useState<string>(
-    "Tap VEDIC PUJA for 14-Step Vidhi · Or tap Pushp, Aarti, Ghanta, Damru"
+    "Tap VEDIC PUJA for 14-Step Vidhi · Or tap Pushp, Aarti, Ghanta, Damru, Shankh"
   );
 
-  // 14-Step Instagram Filter Ritual State
+  // Habit & Retention Mechanics (Zero Login Barrier: Sadhana Streak + Radha Keli-Inspired 108 Mala Japa)
+  const [sadhanaStats, setSadhanaStats] = useState<SadhanaStats>(() => getSadhanaStats());
+  const [japaModalOpen, setJapaModalOpen] = useState(false);
+  const [generatingCard, setGeneratingCard] = useState(false);
+
+  // Full 14-Step Vedic Rudrabhishek & Maha Aarti State
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [unlockedStepIndex, setUnlockedStepIndex] = useState(0);
   const [completedStepNumbers, setCompletedStepNumbers] = useState<number[]>([]);
@@ -171,6 +188,9 @@ export const VirtualSanctumDarshan = ({
   const [mantraPlaying, setMantraPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const userPausedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const otherAudioPlayingRef = useRef(false);
+  const autoStopTimerRef = useRef<number | null>(null);
   const htmlAudioRef = useRef<HTMLAudioElement | null>(null);
   const quickTimerRef = useRef<number | null>(null);
   const quickIntervalRef = useRef<number | null>(null);
@@ -183,14 +203,23 @@ export const VirtualSanctumDarshan = ({
   const hintTimerRef = useRef<number | null>(null);
   const bellTimerRef = useRef<number | null>(null);
   const damruTimerRef = useRef<number | null>(null);
+  const shankhTimerRef = useRef<number | null>(null);
 
   const inRouter = useInRouterContext();
   const [currentPath, setCurrentPath] = useState<string>(() =>
     typeof window !== "undefined" ? window.location.pathname : "/online-puja"
   );
-  const isOnlinePujaRoute = inRouter
-    ? isOnlinePujaPathname(currentPath) || (dashboardEmbedded && currentPath === "/dashboard")
-    : true;
+  const isOnlinePujaRoute = inRouter ? isOnlinePujaPathname(currentPath) : true;
+  const routeActiveRef = useRef<boolean>(isOnlinePujaRoute);
+  routeActiveRef.current = isOnlinePujaRoute;
+
+  const isOnlinePujaRouteRuntime = useCallback(() => {
+    if (!mountedRef.current || !routeActiveRef.current) return false;
+    if (typeof window !== "undefined" && inRouter) {
+      return isOnlinePujaPathname(window.location.pathname);
+    }
+    return true;
+  }, [inRouter]);
 
   if (!stepAudioEngineRef.current) {
     stepAudioEngineRef.current = new VedicStepAudioEngine();
@@ -264,13 +293,35 @@ export const VirtualSanctumDarshan = ({
 
     return () => {
       active = false;
+      mountedRef.current = false;
+      routeActiveRef.current = false;
+      if (autoStopTimerRef.current !== null) {
+        window.clearTimeout(autoStopTimerRef.current);
+        autoStopTimerRef.current = null;
+      }
       if (quickTimerRef.current) window.clearTimeout(quickTimerRef.current);
       if (quickIntervalRef.current) window.clearInterval(quickIntervalRef.current);
       if (stepRafRef.current !== null) cancelAnimationFrame(stepRafRef.current);
       if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current);
+      if (bellTimerRef.current !== null) window.clearTimeout(bellTimerRef.current);
+      if (damruTimerRef.current !== null) window.clearTimeout(damruTimerRef.current);
+      if (shankhTimerRef.current !== null) window.clearTimeout(shankhTimerRef.current);
+      if (htmlAudioRef.current) {
+        try {
+          htmlAudioRef.current.pause();
+          htmlAudioRef.current.currentTime = 0;
+          htmlAudioRef.current.removeAttribute("src");
+          htmlAudioRef.current.load();
+        } catch {
+          // ignore
+        }
+      }
+      stopSacredInstrumentLoops();
       stepAudioEngineRef.current?.stopPreviousTrack();
       if (droneCtxRef.current) {
         void droneCtxRef.current.close().catch(() => {});
+        droneCtxRef.current = null;
+        droneGainRef.current = null;
       }
     };
   }, []);
@@ -302,27 +353,192 @@ export const VirtualSanctumDarshan = ({
     }
   }, []);
 
-  const stopAllSanctumAudio = useCallback(() => {
-    if (quickTimerRef.current) {
-      window.clearTimeout(quickTimerRef.current);
-      quickTimerRef.current = null;
+  const clearAutoStopTimer = useCallback(() => {
+    if (autoStopTimerRef.current !== null) {
+      window.clearTimeout(autoStopTimerRef.current);
+      autoStopTimerRef.current = null;
     }
-    if (quickIntervalRef.current) {
-      window.clearInterval(quickIntervalRef.current);
-      quickIntervalRef.current = null;
+  }, []);
+
+  const pauseBackgroundAudioOnly = useCallback(
+    (clearSrc = false) => {
+      clearAutoStopTimer();
+      if (htmlAudioRef.current) {
+        try {
+          htmlAudioRef.current.pause();
+          htmlAudioRef.current.currentTime = 0;
+          if (clearSrc) {
+            htmlAudioRef.current.removeAttribute("src");
+            htmlAudioRef.current.load();
+          }
+        } catch {
+          // ignore
+        }
+      }
+      stopSyntheticDrone();
+      setMantraPlaying(false);
+    },
+    [clearAutoStopTimer, stopSyntheticDrone]
+  );
+
+  const stopAllSanctumAudio = useCallback(
+    (clearSrc = false) => {
+      clearAutoStopTimer();
+      if (quickTimerRef.current) {
+        window.clearTimeout(quickTimerRef.current);
+        quickTimerRef.current = null;
+      }
+      if (quickIntervalRef.current) {
+        window.clearInterval(quickIntervalRef.current);
+        quickIntervalRef.current = null;
+      }
+      if (stepRafRef.current !== null) {
+        cancelAnimationFrame(stepRafRef.current);
+        stepRafRef.current = null;
+      }
+      if (bellTimerRef.current !== null) {
+        window.clearTimeout(bellTimerRef.current);
+        bellTimerRef.current = null;
+      }
+      if (damruTimerRef.current !== null) {
+        window.clearTimeout(damruTimerRef.current);
+        damruTimerRef.current = null;
+      }
+      if (shankhTimerRef.current !== null) {
+        window.clearTimeout(shankhTimerRef.current);
+        shankhTimerRef.current = null;
+      }
+      pauseBackgroundAudioOnly(clearSrc);
+      stopSacredInstrumentLoops();
+      stepAudioEngineRef.current?.stopPreviousTrack();
+      setBellRinging(false);
+      setDamruShaking(false);
+      setShankhResonating(false);
+      setIsStepRunning(false);
+      setQuickEffect(null);
+      setQuickCountdown(0);
+      setAartiRotating(false);
+    },
+    [clearAutoStopTimer, pauseBackgroundAudioOnly]
+  );
+
+  const armBackgroundAutoStopTimer = useCallback(() => {
+    clearAutoStopTimer();
+    autoStopTimerRef.current = window.setTimeout(() => {
+      pauseBackgroundAudioOnly(false);
+      userPausedRef.current = true;
+      setStatusLabel("🔇 Background audio auto-stopped (tap Play to resume)");
+    }, BACKGROUND_AUDIO_AUTO_STOP_MS);
+  }, [clearAutoStopTimer, pauseBackgroundAudioOnly]);
+
+  // Crucial: immediately mute, pause & clear Sanctum audio whenever leaving /online-puja,
+  // hiding the browser tab/PWA, starting Live Darshan video, or when any other audio/video plays
+  useEffect(() => {
+    if (!isOnlinePujaRoute) {
+      stopAllSanctumAudio(true);
     }
-    if (stepRafRef.current !== null) {
-      cancelAnimationFrame(stepRafRef.current);
-      stepRafRef.current = null;
+  }, [isOnlinePujaRoute, stopAllSanctumAudio]);
+
+  useEffect(() => {
+    if (stageMode === "live" || ritualMode === "vedic14") {
+      pauseBackgroundAudioOnly(false);
     }
-    if (bellTimerRef.current !== null) {
-      window.clearTimeout(bellTimerRef.current);
-      bellTimerRef.current = null;
+  }, [pauseBackgroundAudioOnly, ritualMode, stageMode]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+
+    const onVisibilityOrHide = () => {
+      if (document.hidden) {
+        stopAllSanctumAudio(false);
+      }
+    };
+    const onPageHide = () => stopAllSanctumAudio(true);
+    const onPopState = () => {
+      if (!isOnlinePujaPathname(window.location.pathname)) {
+        stopAllSanctumAudio(true);
+      }
+    };
+    const onDocumentMediaPlay = (e: Event) => {
+      const target = e.target as HTMLMediaElement | null;
+      if (!target || target === htmlAudioRef.current) return;
+      otherAudioPlayingRef.current = true;
+      pauseBackgroundAudioOnly(false);
+    };
+    const onDocumentMediaStop = (e: Event) => {
+      const target = e.target as HTMLMediaElement | null;
+      if (!target || target === htmlAudioRef.current) return;
+      otherAudioPlayingRef.current = false;
+    };
+    const onExternalOtherAudio = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.source === "sanctum-bg") return;
+      otherAudioPlayingRef.current = true;
+      pauseBackgroundAudioOnly(false);
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityOrHide);
+    document.addEventListener("play", onDocumentMediaPlay, true);
+    document.addEventListener("ended", onDocumentMediaStop, true);
+    document.addEventListener("pause", onDocumentMediaStop, true);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onPageHide);
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("km:other-audio-play", onExternalOtherAudio);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityOrHide);
+      document.removeEventListener("play", onDocumentMediaPlay, true);
+      document.removeEventListener("ended", onDocumentMediaStop, true);
+      document.removeEventListener("pause", onDocumentMediaStop, true);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onPageHide);
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("km:other-audio-play", onExternalOtherAudio);
+    };
+  }, [pauseBackgroundAudioOnly, stopAllSanctumAudio]);
+
+  const canPlayBackgroundAudio = useCallback(() => {
+    if (!isOnlinePujaRouteRuntime()) return false;
+    if (typeof document !== "undefined" && document.hidden) return false;
+    if (userPausedRef.current) return false;
+    if (ritualMode === "vedic14" || stageMode === "live") return false;
+    if (otherAudioPlayingRef.current) return false;
+    return true;
+  }, [isOnlinePujaRouteRuntime, ritualMode, stageMode]);
+
+  const startBackgroundAudio = async (forceAllowResetOther = false) => {
+    if (forceAllowResetOther) {
+      otherAudioPlayingRef.current = false;
     }
-    if (damruTimerRef.current !== null) {
-      window.clearTimeout(damruTimerRef.current);
-      damruTimerRef.current = null;
+    if (!canPlayBackgroundAudio()) return;
+
+    if (resolvedAudioUrl && htmlAudioRef.current) {
+      stopSyntheticDrone();
+      const audioEl = htmlAudioRef.current;
+      try {
+        if (audioEl.getAttribute("src") !== resolvedAudioUrl) {
+          audioEl.setAttribute("src", resolvedAudioUrl);
+          audioEl.load();
+        }
+        audioEl.muted = muted;
+        audioEl.volume = 0.45;
+        await audioEl.play();
+        if (!canPlayBackgroundAudio()) {
+          audioEl.pause();
+          audioEl.currentTime = 0;
+          setMantraPlaying(false);
+          return;
+        }
+        armBackgroundAutoStopTimer();
+        setMantraPlaying(true);
+        return;
+      } catch {
+        setMantraPlaying(false);
+        return;
+      }
     }
+
     if (htmlAudioRef.current) {
       try {
         htmlAudioRef.current.pause();
@@ -331,42 +547,9 @@ export const VirtualSanctumDarshan = ({
         // ignore
       }
     }
-    stopSacredInstrumentLoops();
-    stopSyntheticDrone();
-    stepAudioEngineRef.current?.stopPreviousTrack();
-    setBellRinging(false);
-    setDamruShaking(false);
-    setMantraPlaying(false);
-    setIsStepRunning(false);
-    setQuickEffect(null);
-    setQuickCountdown(0);
-    setAartiRotating(false);
-  }, [stopSyntheticDrone]);
-
-  // Crucial for RouteCache persistence: immediately mute & stop all Sanctum audio when user leaves /online-puja
-  useEffect(() => {
-    if (!isOnlinePujaRoute) {
-      stopAllSanctumAudio();
-    }
-  }, [isOnlinePujaRoute, stopAllSanctumAudio]);
-
-  const startBackgroundAudio = async () => {
-    if (!isOnlinePujaRoute || userPausedRef.current || ritualMode === "vedic14") return;
-
-    if (resolvedAudioUrl && htmlAudioRef.current) {
-      stopSyntheticDrone();
-      try {
-        htmlAudioRef.current.muted = muted;
-        htmlAudioRef.current.volume = 0.45;
-        await htmlAudioRef.current.play();
-        setMantraPlaying(true);
-        return;
-      } catch {
-        return;
-      }
-    }
 
     if (droneCtxRef.current) {
+      armBackgroundAutoStopTimer();
       setMantraPlaying(true);
       return;
     }
@@ -376,6 +559,10 @@ export const VirtualSanctumDarshan = ({
 
     try {
       const ctx = new AudioCtx();
+      if (!canPlayBackgroundAudio()) {
+        void ctx.close().catch(() => {});
+        return;
+      }
       const masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(muted ? 0.0001 : 0.06, ctx.currentTime);
       masterGain.connect(ctx.destination);
@@ -393,6 +580,7 @@ export const VirtualSanctumDarshan = ({
 
       droneCtxRef.current = ctx;
       droneGainRef.current = masterGain;
+      armBackgroundAutoStopTimer();
       setMantraPlaying(true);
     } catch {
       // Waiting for first user tap
@@ -400,23 +588,28 @@ export const VirtualSanctumDarshan = ({
   };
 
   useEffect(() => {
+    if (!isOnlinePujaRoute) return;
     if (
-      isOnlinePujaRoute &&
       sanctumSettings.auto_play_audio &&
       !userPausedRef.current &&
-      ritualMode !== "vedic14"
+      ritualMode !== "vedic14" &&
+      stageMode !== "live"
     ) {
-      void startBackgroundAudio();
+      otherAudioPlayingRef.current = false;
+      void startBackgroundAudio(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnlinePujaRoute, resolvedAudioUrl, sanctumSettings.auto_play_audio, ritualMode]);
+  }, [isOnlinePujaRoute, activeDeity.slug, resolvedAudioUrl, sanctumSettings.auto_play_audio, ritualMode, stageMode]);
 
   const ensureAudioPlayingOnInteraction = () => {
     if (
+      isOnlinePujaRouteRuntime() &&
       sanctumSettings.auto_play_audio &&
       !userPausedRef.current &&
       !mantraPlaying &&
-      ritualMode !== "vedic14"
+      !otherAudioPlayingRef.current &&
+      ritualMode !== "vedic14" &&
+      stageMode !== "live"
     ) {
       void startBackgroundAudio();
     }
@@ -425,13 +618,13 @@ export const VirtualSanctumDarshan = ({
   const handleToggleMantraAudio = () => {
     if (mantraPlaying) {
       userPausedRef.current = true;
-      htmlAudioRef.current?.pause();
-      stopSyntheticDrone();
+      pauseBackgroundAudioOnly(false);
       stepAudioEngineRef.current?.stopPreviousTrack();
-      setMantraPlaying(false);
     } else {
       userPausedRef.current = false;
-      void startBackgroundAudio();
+      otherAudioPlayingRef.current = false;
+      stepAudioEngineRef.current?.stopPreviousTrack();
+      void startBackgroundAudio(true);
     }
   };
 
@@ -473,7 +666,7 @@ export const VirtualSanctumDarshan = ({
     [activeDeity.name, devoteeDisplayName, onSevaRecorded, user?.id]
   );
 
-  // ═══ 14-STEP INLINE INSTAGRAM FILTER ENGINE ═══
+  // ═══ STRICT 14-STEP VEDIC RUDRABHISHEK & MAHA AARTI ENGINE ═══
   const finishVedicStep = useCallback(
     async (stepIdx: number) => {
       const finishedStep = VEDIC_RITUAL_STEPS[stepIdx];
@@ -500,6 +693,9 @@ export const VirtualSanctumDarshan = ({
         }
       } else {
         setAllStepsDone(true);
+        const updatedStreak = recordDailySadhanaCompletion();
+        setSadhanaStats(updatedStreak);
+        showHint(`🔥 ${updatedStreak.streakDays}-Day Sadhana Streak! Ashirwad Card Ready`);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -509,7 +705,7 @@ export const VirtualSanctumDarshan = ({
   const startVedicStep = useCallback(
     (stepIdx: number) => {
       const step = VEDIC_RITUAL_STEPS[stepIdx];
-      if (!step) return;
+      if (!step || !isOnlinePujaRouteRuntime()) return;
 
       if (stepRafRef.current !== null) {
         cancelAnimationFrame(stepRafRef.current);
@@ -520,15 +716,21 @@ export const VirtualSanctumDarshan = ({
       setStepElapsedMs(0);
       setIsStepRunning(true);
       setInlineHint(null);
+      pauseBackgroundAudioOnly(false);
+      otherAudioPlayingRef.current = true;
 
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
         navigator.vibrate(35);
       }
 
+      const customStepTrack =
+        step.stepNumber === 14 && activeDeity.slug !== "kailash-mahadev" && activeDeity.audio_url
+          ? activeDeity.audio_url
+          : sanctumSettings.step_audio_urls?.[String(step.stepNumber)] ||
+            (step.stepNumber === 14 ? resolvedAudioUrl || null : null);
+
       stepAudioEngineRef.current?.playStepMantra(step, {
-        customTrackUrl:
-          sanctumSettings.step_audio_urls?.[String(step.stepNumber)] ||
-          (step.stepNumber === 14 ? resolvedAudioUrl || null : null),
+        customTrackUrl: customStepTrack,
         muted,
         onInstrumentPulse: () => {
           setBellRinging(true);
@@ -543,6 +745,10 @@ export const VirtualSanctumDarshan = ({
       stepStartTsRef.current = performance.now();
 
       const tickProgress = (now: number) => {
+        if (!isOnlinePujaRouteRuntime()) {
+          stepRafRef.current = null;
+          return;
+        }
         const diff = now - stepStartTsRef.current;
         if (diff >= STEP_DURATION_MS) {
           setStepElapsedMs(STEP_DURATION_MS);
@@ -556,16 +762,24 @@ export const VirtualSanctumDarshan = ({
 
       stepRafRef.current = requestAnimationFrame(tickProgress);
     },
-    [finishVedicStep, muted, resolvedAudioUrl]
+    [
+      activeDeity.audio_url,
+      activeDeity.slug,
+      finishVedicStep,
+      isOnlinePujaRouteRuntime,
+      muted,
+      pauseBackgroundAudioOnly,
+      resolvedAudioUrl,
+      sanctumSettings.step_audio_urls,
+    ]
   );
 
   const enter14StepRitual = () => {
-    htmlAudioRef.current?.pause();
-    stopSyntheticDrone();
+    pauseBackgroundAudioOnly(false);
     setQuickEffect(null);
     setQuickCountdown(0);
     setRitualMode("vedic14");
-    setStatusLabel("14-Step Vedic Ritual Mode");
+    setStatusLabel("14-Step Sacred Vedic Rudrabhishek & Maha Aarti");
   };
 
   const exit14StepRitual = () => {
@@ -574,6 +788,7 @@ export const VirtualSanctumDarshan = ({
       stepRafRef.current = null;
     }
     stepAudioEngineRef.current?.stopPreviousTrack();
+    otherAudioPlayingRef.current = false;
     setIsStepRunning(false);
     setRitualMode("darshan");
     setStatusLabel("🙏 Darshan Mode — Har Har Mahadev");
@@ -641,10 +856,14 @@ export const VirtualSanctumDarshan = ({
     setStatusLabel(bannerText);
     setQuickCountdown(STRICT_STEP_DURATION_SECONDS);
 
-    const stepObj = VEDIC_RITUAL_STEPS[matchingStepIdx] || VEDIC_RITUAL_STEPS[0];
+      const stepObj = VEDIC_RITUAL_STEPS[matchingStepIdx] || VEDIC_RITUAL_STEPS[0];
+    pauseBackgroundAudioOnly(false);
+    otherAudioPlayingRef.current = true;
     stepAudioEngineRef.current?.playStepMantra(stepObj, {
       customTrackUrl:
-        sanctumSettings.step_audio_urls?.[String(stepObj.stepNumber)] || null,
+        activeDeity.slug !== "kailash-mahadev" && activeDeity.audio_url
+          ? activeDeity.audio_url
+          : sanctumSettings.step_audio_urls?.[String(stepObj.stepNumber)] || null,
       muted,
     });
     if (!muted) playGhantaBellAudio();
@@ -666,6 +885,7 @@ export const VirtualSanctumDarshan = ({
       setQuickEffect(null);
       setQuickCountdown(0);
       stepAudioEngineRef.current?.stopPreviousTrack();
+      otherAudioPlayingRef.current = false;
       setStatusLabel(`🙏 ${activeDeity.name} Seva Arpit — Har Har Mahadev`);
     }, STEP_DURATION_MS);
 
@@ -673,17 +893,21 @@ export const VirtualSanctumDarshan = ({
   };
 
   const handleToggleAarti = () => {
-    ensureAudioPlayingOnInteraction();
     const next = !aartiRotating;
     setAartiRotating(next);
     if (next) {
       if (stageMode === "live") setStageMode("shringar_photo");
+      pauseBackgroundAudioOnly(false);
+      otherAudioPlayingRef.current = true;
       const mahaAartiStep = VEDIC_RITUAL_STEPS[13];
+      const preferredTrack =
+        activeDeity.slug !== "kailash-mahadev" && activeDeity.audio_url
+          ? activeDeity.audio_url
+          : sanctumSettings.step_audio_urls?.[String(mahaAartiStep.stepNumber)] ||
+            resolvedAudioUrl ||
+            null;
       stepAudioEngineRef.current?.playStepMantra(mahaAartiStep, {
-        customTrackUrl:
-          sanctumSettings.step_audio_urls?.[String(mahaAartiStep.stepNumber)] ||
-          resolvedAudioUrl ||
-          null,
+        customTrackUrl: preferredTrack,
         muted,
         onInstrumentPulse: () => {
           setBellRinging(true);
@@ -698,6 +922,7 @@ export const VirtualSanctumDarshan = ({
       void logSeva("deepdan");
     } else {
       stepAudioEngineRef.current?.stopPreviousTrack();
+      otherAudioPlayingRef.current = false;
       setStatusLabel("🙏 Aarti Sampann — Om Namah Shivaya");
     }
   };
@@ -720,6 +945,9 @@ export const VirtualSanctumDarshan = ({
 
   const handlePlayDamru = () => {
     ensureAudioPlayingOnInteraction();
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([30, 30, 30]);
+    }
     if (damruTimerRef.current !== null) {
       window.clearTimeout(damruTimerRef.current);
     }
@@ -732,6 +960,51 @@ export const VirtualSanctumDarshan = ({
     }, 10500);
     setStatusLabel("🥁 Shiv Damru Ninad Playing for 10s — Har Har Mahadev!");
     void logSeva("ghanti");
+  };
+
+  const handlePlayShankh = () => {
+    ensureAudioPlayingOnInteraction();
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([45, 25, 45]);
+    }
+    if (shankhTimerRef.current !== null) {
+      window.clearTimeout(shankhTimerRef.current);
+    }
+    setShankhResonating(true);
+    if (!muted) playShankhAudio(3800);
+    shankhTimerRef.current = window.setTimeout(() => {
+      setShankhResonating(false);
+      shankhTimerRef.current = null;
+    }, 3900);
+    setStatusLabel("🐚 Panchjanya Shankhnaad — ॐ नमः शिवाय");
+    void logSeva("ghanti");
+  };
+
+  const handleAshirwadCard = async (mode: "download" | "whatsapp") => {
+    setGeneratingCard(true);
+    try {
+      const label = allStepsDone
+        ? "14-Step Sacred Vedic Maha Aarti Complete"
+        : "Daily Sanctum Shringar Darshan";
+      await downloadOrShareAshirwadCard(
+        {
+          deityName: activeDeity.name,
+          hindiDeityName: activeDeity.hindi_name,
+          imageSrc: currentImageSrc,
+          panchang,
+          streakDays: sadhanaStats.streakDays,
+          ritualLabel: label,
+        },
+        mode
+      );
+      showHint(
+        mode === "whatsapp"
+          ? "✨ 9:16 Ashirwad Card Ready for WhatsApp Status"
+          : "📥 9:16 Ashirwad Card Downloaded"
+      );
+    } finally {
+      setGeneratingCard(false);
+    }
   };
 
   const handleWhatsAppShare = () => {
@@ -801,6 +1074,13 @@ export const VirtualSanctumDarshan = ({
   const stepProgressFraction = Math.min(1, Math.max(0, stepElapsedMs / STEP_DURATION_MS));
   const stepRemainingSec = Math.max(0, Math.ceil((STEP_DURATION_MS - stepElapsedMs) / 1000));
   const dashOffset = RING_CIRCUMFERENCE * (1 - stepProgressFraction);
+  const translitWords = useMemo(
+    () => currentVedicStep.chantSpeechText.split(" "),
+    [currentVedicStep.chantSpeechText]
+  );
+  const activeKaraokeWordIndex = isStepRunning
+    ? Math.floor(stepProgressFraction * translitWords.length)
+    : -1;
 
   return (
     <div
@@ -815,7 +1095,18 @@ export const VirtualSanctumDarshan = ({
     >
       {inRouter && <SanctumRouteWatcher onRouteChange={setCurrentPath} />}
       {resolvedAudioUrl && (
-        <audio ref={htmlAudioRef} src={resolvedAudioUrl} loop preload="auto" />
+        <audio
+          ref={htmlAudioRef}
+          src={resolvedAudioUrl}
+          preload="auto"
+          onEnded={() => {
+            if (canPlayBackgroundAudio() && sanctumSettings.auto_play_audio) {
+              void startBackgroundAudio(false);
+            } else {
+              setMantraPlaying(false);
+            }
+          }}
+        />
       )}
 
       {/* TOP BAR (THEME-AWARE LIGHT & DARK MODE) + MULTI-DEITY SWITCHER */}
@@ -857,6 +1148,19 @@ export const VirtualSanctumDarshan = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setJapaModalOpen(true)}
+              className="rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/45 text-amber-900 dark:text-amber-100 px-2.5 py-0.5 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              title="Open Radha Keli-style 108 Rudraksha Mala Japa Sanctuary"
+            >
+              📿 {sadhanaStats.japaCount}/108
+            </button>
+            {sadhanaStats.streakDays > 0 && (
+              <Badge className="rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-900 dark:text-rose-200 px-2 py-0.5 text-[11px] font-bold">
+                🔥 {sadhanaStats.streakDays}d
+              </Badge>
+            )}
             <Badge className="rounded-full bg-amber-500/20 border border-amber-500/45 text-amber-900 dark:text-amber-100 px-2.5 py-0.5 text-[11px] font-bold">
               🪔 {sevaCount.toLocaleString("en-IN")}+
             </Badge>
@@ -947,6 +1251,7 @@ export const VirtualSanctumDarshan = ({
                 targets={activeTargets}
                 bellRinging={bellRinging}
                 damruShaking={damruShaking}
+                showKalash={sanctumSettings.show_abhishek_kalash !== false}
               />
             }
           >
@@ -958,6 +1263,7 @@ export const VirtualSanctumDarshan = ({
               singleStream={singleStream}
               targets={activeTargets}
               appliedShringar={appliedShringar}
+              showKalash={sanctumSettings.show_abhishek_kalash !== false}
             />
           </AspectLockedStage>
         )}
@@ -1132,6 +1438,23 @@ export const VirtualSanctumDarshan = ({
 
               <button
                 type="button"
+                onClick={handlePlayShankh}
+                className={`${SIDE_BUTTON_WRAPPER_CLASS} ${shankhResonating ? "!opacity-100" : ""}`}
+              >
+                <div
+                  className={`${MEDALLION_BUTTON_CLASS} ${
+                    shankhResonating ? "ring-4 ring-amber-300/70 !bg-amber-400/35" : ""
+                  }`}
+                >
+                  <span className="text-base sm:text-lg inline-block">🐚</span>
+                </div>
+                <span className={SIDE_PILL_LABEL_CLASS}>
+                  Shankh
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleWhatsAppShare}
                 aria-label="Share Online Puja on WhatsApp"
                 className={SIDE_BUTTON_WRAPPER_CLASS}
@@ -1145,23 +1468,44 @@ export const VirtualSanctumDarshan = ({
               </button>
             </div>
 
-            {/* Center Glowing 14-Step Trigger Orb */}
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5">
-              <button
-                type="button"
-                onClick={enter14StepRitual}
-                className="group flex flex-col items-center active:scale-95 transition-transform"
-              >
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-amber-100 via-amber-300 to-orange-500 p-1 shadow-[0_0_28px_rgba(245,158,11,0.75)] ring-4 ring-amber-400/35 flex items-center justify-center">
-                  <div className="w-full h-full rounded-full bg-[#3a120a] flex flex-col items-center justify-center text-amber-200">
-                    <span className="text-2xl sm:text-3xl leading-none">🏺</span>
+            {/* Center Glowing 14-Step Vedic Puja + Mala Japa Sanctuary Controls */}
+            <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5">
+              <div className="flex items-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setJapaModalOpen(true)}
+                  className="mb-1 rounded-full bg-amber-950/85 hover:bg-amber-900 border border-amber-400/65 text-amber-200 text-[10px] font-bold px-2.5 py-1 shadow-md flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <span>📿</span>
+                  Mala Japa ({sadhanaStats.japaCount}/108)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={enter14StepRitual}
+                  className="group flex flex-col items-center active:scale-95 transition-transform cursor-pointer"
+                >
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-amber-100 via-amber-300 to-orange-500 p-1 shadow-[0_0_28px_rgba(245,158,11,0.75)] ring-4 ring-amber-400/35 flex items-center justify-center">
+                    <div className="w-full h-full rounded-full bg-[#3a120a] flex flex-col items-center justify-center text-amber-200">
+                      <span className="text-2xl sm:text-3xl leading-none">🏺</span>
+                    </div>
                   </div>
-                </div>
-                <span className="-mt-2 rounded-full bg-gradient-to-r from-red-600 via-rose-600 to-orange-600 text-white text-[11px] sm:text-xs font-extrabold tracking-wide px-4 py-1 shadow-lg border border-amber-200/70 flex items-center gap-1 whitespace-nowrap">
-                  <Sparkles className="h-3 w-3 text-amber-200" />
-                  VEDIC PUJA (14 Steps)
-                </span>
-              </button>
+                  <span className="-mt-2 rounded-full bg-gradient-to-r from-red-600 via-rose-600 to-orange-600 text-white text-[11px] sm:text-xs font-extrabold tracking-wide px-4 py-1 shadow-lg border border-amber-200/70 flex items-center gap-1 whitespace-nowrap">
+                    <Sparkles className="h-3 w-3 text-amber-200" />
+                    VEDIC PUJA (14 Steps)
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={generatingCard}
+                  onClick={() => void handleAshirwadCard("whatsapp")}
+                  className="mb-1 rounded-full bg-black/75 hover:bg-black/90 border border-amber-300/50 text-amber-100 text-[10px] font-bold px-2.5 py-1 shadow-md flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Share2 className="h-3 w-3 text-amber-300" />
+                  9:16 Card
+                </button>
+              </div>
               <span className="text-[10px] text-white bg-black/70 px-3 py-0.5 rounded-full backdrop-blur-md border border-white/10 max-w-[74vw] truncate">
                 {statusLabel}
               </span>
@@ -1173,7 +1517,7 @@ export const VirtualSanctumDarshan = ({
         {ritualMode === "vedic14" && (
           <>
             {/* Quick Instrument Medallions on Right Side During 14-Step Puja */}
-            <div className="absolute right-1.5 sm:right-3.5 top-[42%] -translate-y-1/2 z-40 flex flex-col gap-2">
+            <div className="absolute right-1.5 sm:right-3.5 top-[40%] -translate-y-1/2 z-40 flex flex-col gap-2">
               <button type="button" onClick={handleRingGhanti} className={`${SIDE_BUTTON_WRAPPER_CLASS} ${bellRinging ? "!opacity-100" : ""}`}>
                 <div className={`${MEDALLION_BUTTON_CLASS} ${bellRinging ? "ring-4 ring-amber-400/60 !bg-amber-500/35" : ""}`}>
                   <Bell className={`h-4 w-4 sm:h-5 sm:w-5 text-amber-600 dark:text-amber-300 drop-shadow ${bellRinging ? "animate-ghanta-swing" : ""}`} />
@@ -1185,6 +1529,12 @@ export const VirtualSanctumDarshan = ({
                   <span className={`text-lg sm:text-xl inline-block ${damruShaking ? "animate-damru-shake" : ""}`}>🥁</span>
                 </div>
                 <span className={SIDE_PILL_LABEL_CLASS}>{damruShaking ? "10s Beat" : "Damru"}</span>
+              </button>
+              <button type="button" onClick={handlePlayShankh} className={`${SIDE_BUTTON_WRAPPER_CLASS} ${shankhResonating ? "!opacity-100" : ""}`}>
+                <div className={`${MEDALLION_BUTTON_CLASS} ${shankhResonating ? "ring-4 ring-amber-300/70 !bg-amber-400/35" : ""}`}>
+                  <span className="text-base sm:text-lg inline-block">🐚</span>
+                </div>
+                <span className={SIDE_PILL_LABEL_CLASS}>Shankh</span>
               </button>
               <button type="button" onClick={handleToggleMute} className={SIDE_BUTTON_WRAPPER_CLASS}>
                 <div className={MEDALLION_BUTTON_CLASS}>
@@ -1203,12 +1553,31 @@ export const VirtualSanctumDarshan = ({
             {/* Bottom Floating Instagram-Style Filter Strip Overlay */}
             <div className="absolute bottom-0 inset-x-0 z-30 px-2 sm:px-6 pb-3 pt-6 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white space-y-2">
               {allStepsDone && (
-                <div className="max-w-xl mx-auto rounded-2xl border border-emerald-400/60 bg-emerald-950/85 backdrop-blur-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xl">
+                <div className="max-w-2xl mx-auto rounded-2xl border border-emerald-400/60 bg-emerald-950/90 backdrop-blur-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xl">
                   <span className="font-semibold text-emerald-100 flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-amber-300 shrink-0" />
-                    सम्पूर्ण १४-चरण पूजा पूर्ण — हर हर महादेव!
+                    सम्पूर्ण १४-चरण पूजा एवं महाआरती पूर्ण — हर हर महादेव!
+                    {sadhanaStats.streakDays > 0 && ` 🔥 ${sadhanaStats.streakDays}d`}
                   </span>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={generatingCard}
+                      onClick={() => void handleAshirwadCard("download")}
+                      className="h-7 rounded-full border-amber-300/60 bg-amber-500/20 text-amber-100 text-[11px]"
+                    >
+                      <Download className="h-3 w-3 mr-1" /> 9:16 Card
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={generatingCard}
+                      onClick={() => void handleAshirwadCard("whatsapp")}
+                      className="h-7 rounded-full border-emerald-300/60 bg-emerald-600/35 text-white text-[11px]"
+                    >
+                      <Share2 className="h-3 w-3 mr-1" /> WhatsApp
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -1228,13 +1597,24 @@ export const VirtualSanctumDarshan = ({
                 </div>
               )}
 
-              {/* Mantra & Progress */}
+              {/* Synchronized Dual-Script Mantra Karaoke */}
               <div className="max-w-2xl mx-auto text-center space-y-0.5 px-2">
                 <p className="font-heading text-xs sm:text-base font-bold text-amber-200 leading-snug drop-shadow">
                   {currentVedicStep.sanskritMantra}
                 </p>
-                <p className="text-[10px] sm:text-xs text-white/80 line-clamp-1">
-                  {currentVedicStep.meaning}
+                <p className="text-[10.5px] sm:text-xs leading-snug">
+                  {translitWords.map((word, wIdx) => (
+                    <span
+                      key={`${currentVedicStep.id}-w-${wIdx}`}
+                      className={`inline-block mr-1 transition-colors duration-150 ${
+                        wIdx <= activeKaraokeWordIndex
+                          ? "text-amber-300 font-semibold"
+                          : "text-white/70"
+                      }`}
+                    >
+                      {word}
+                    </span>
+                  ))}
                 </p>
               </div>
 
@@ -1422,6 +1802,20 @@ export const VirtualSanctumDarshan = ({
           )}
         </div>
       )}
+
+      {/* Radha Keli Kunj-Inspired 108 Rudraksha Mala Japa Sanctuary */}
+      <RadhaKeliStyleMalaModal
+        open={japaModalOpen}
+        onClose={() => setJapaModalOpen(false)}
+        stats={sadhanaStats}
+        onStatsChange={setSadhanaStats}
+        sanghaTotalCount={sevaCount}
+        onMalaCompleted={() => {
+          showHint(`🙏 108 Naam Japa Mala Sampann! (${sadhanaStats.streakDays + 1 > 0 ? sadhanaStats.streakDays : 1}-Day Streak)`);
+          void logSeva("deepdan");
+        }}
+        onAshirwadCard={(mode) => void handleAshirwadCard(mode)}
+      />
     </div>
   );
 };

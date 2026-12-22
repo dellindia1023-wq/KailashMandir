@@ -170,6 +170,9 @@ const HLSVideoPlayer = ({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("km:other-audio-play", { detail: { source: "hls-video" } }));
+      }
       video.play().then(() => setPlaying(true));
     } else {
       video.pause();
@@ -270,6 +273,9 @@ const HLSVideoPlayer = ({
 
   if (resolvedStreamType === "youtube") {
     const ytId = getYouTubeId(activeStreamUrl || streamUrl);
+    if (ytId && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("km:other-audio-play", { detail: { source: "youtube-live" } }));
+    }
     return (
       <div ref={containerRef} className="relative w-full h-full aspect-video bg-black overflow-hidden">
         {ytId ? (

@@ -30,11 +30,11 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
     try {
       const res = await subscribeTempleUpdates(trimmed);
       if (res.alreadySubscribed) {
-        toast.info("This email is already subscribed to Temple Updates! 🙏");
+        toast.info("You are already subscribed to Temple Updates! 🙏");
       } else if (res.emailSent) {
-        toast.success("Subscribed! Confirmation email sent to your inbox. 🙏");
+        toast.success("You have subscribed! Confirmation email sent to your inbox. 🙏");
       } else {
-        toast.success("Subscribed cleanly! You'll receive alerts when new temple notices are published. 🙏");
+        toast.success("You have subscribed! You'll receive updates whenever new temple notices are published. 🙏");
       }
       setEmail("");
     } catch (err: any) {

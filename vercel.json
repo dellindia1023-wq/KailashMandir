@@ -106,6 +106,83 @@
       "destination": "/api/meta?type=social"
     },
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=home"
+    },
+    {
+      "source": "/about",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=about"
+    },
+    {
+      "source": "/pujas",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=pujas"
+    },
+    {
+      "source": "/darshan-timings",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=darshan-timings"
+    },
+    {
+      "source": "/online-puja",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=online-puja"
+    },
+    {
+      "source": "/live-darshan",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=live-darshan"
+    },
+    {
+      "source": "/events",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|crawl|spider|gpt|chatgpt|oai-searchbot|claude|anthropic|perplexity|google|bing|facebook|twitter|whatsapp|linkedin|slack|telegram|applebot|duckduckbot|slurp).*"
+        }
+      ],
+      "destination": "/api/meta?type=events"
+    },
+    {
       "source": "/((?!.*\\..*).*)",
       "destination": "/index.html"
     }

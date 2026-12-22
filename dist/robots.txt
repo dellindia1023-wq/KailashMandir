@@ -11,6 +11,7 @@ Crawl-delay: 1
 # Public content — explicitly allowed for search engines & AI models
 Allow: /about
 Allow: /pujas
+Allow: /online-puja
 Allow: /contact
 Allow: /darshan-timings
 Allow: /donate
@@ -40,8 +41,14 @@ Disallow: /api/
 Disallow: /private/
 
 # ===== AI CRAWLERS =====
-# ChatGPT / GPT Models (OpenAI)
+# ChatGPT / GPT Models & Search (OpenAI)
 User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Allow: /ai.txt
+Crawl-delay: 0
+
+User-agent: OAI-SearchBot
 Allow: /
 Allow: /llms.txt
 Allow: /ai.txt

@@ -78,8 +78,8 @@ export default async function handler(req: any, res: any) {
         body: JSON.stringify({
           from: `${fromName} <${fromEmail}>`,
           to: [email],
-          subject: "🙏 Subscribed to Kailash Mahadev Temple Updates & Notices",
-          html: `<p>Har Har Mahadev! You are subscribed to official notices &amp; festival updates from Kailash Mahadev Mandir, Agra.</p><p><a href="https://kailashmahadev.in/notice-board">View Latest Notices</a></p>`,
+          subject: "🙏 You Have Subscribed — Kailash Mahadev Temple Updates",
+          html: `<p>Har Har Mahadev! <strong>You have subscribed</strong> to official notices, darshan updates &amp; festival alerts from Shri Kailash Mahadev Mandir, Agra.</p><p><a href="https://kailashmahadev.in/notice-board">View Latest Temple Updates</a></p>`,
         }),
       });
       emailSent = mailResp.ok;

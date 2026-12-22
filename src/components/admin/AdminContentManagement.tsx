@@ -323,6 +323,7 @@ export const AdminContentManagement = () => {
               { label: "Darshan & Aarti Timings", count: sectionCounts.timings, href: "/admin/timings", cta: "Manage Timings" },
               { label: "Blogs & Insights", count: sectionCounts.blogs, href: "/admin/blogs", cta: "Manage Blogs" },
               { label: "Notice Board / Marquee", count: sectionCounts.notices, href: "/admin/notices", cta: "Manage Notices" },
+              { label: "Contact Page & Subscribers", count: 1, href: "/admin/contact", cta: "Manage Contact CMS" },
             ].map((sec) => (
               <div key={sec.href} className="rounded-xl border border-border/70 bg-card p-3 flex flex-col justify-between gap-2">
                 <div>

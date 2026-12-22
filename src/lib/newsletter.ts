@@ -40,11 +40,49 @@ export async function subscribeTempleUpdates(
     }
   }
 
-  // 2. Dispatch Welcome Email (Edge Function -> /api/subscribe fallback)
+  // 1b. If newsletter_subscribers table is missing in current DB, mirror directly into campaigns store too
+  if (savedSource === "api") {
+    try {
+      const slug = `subscriber-${email.replace(/[^a-z0-9]/g, "-").slice(0, 40)}-${email.length}`;
+      const { data: existingCamp } = await supabase
+        .from("campaigns")
+        .select("id")
+        .eq("type", "newsletter_subscriber")
+        .eq("slug", slug)
+        .maybeSingle();
+
+      if ((existingCamp as any)?.id) {
+        alreadySubscribed = true;
+        savedSource = "campaigns";
+      } else {
+        const { error: campInsErr } = await supabase.from("campaigns").insert({
+          name: email,
+          slug,
+          type: "newsletter_subscriber",
+          status: "running",
+          priority: 999,
+          is_active: true,
+          locations: [],
+          targeting_rules: { internal_subscriber_store: true },
+          content: { email, name: name?.trim() || null },
+          ctas: [],
+        } as any);
+        if (!campInsErr) savedSource = "campaigns";
+      }
+    } catch {
+      // Ignore if /api/subscribe handles persistence next
+    }
+  }
+
+  // 2. Dispatch Welcome Email ("You have subscribed") via Edge Function -> /api/subscribe fallback
   let emailSent = false;
   try {
     const { data: fnData, error: fnErr } = await supabase.functions.invoke("send-newsletter-email", {
-      body: { action: "welcome", email, name: name?.trim() || null },
+      body: {
+        action: "welcome",
+        email,
+        name: name?.trim() || null,
+      },
     });
     if (!fnErr && (fnData?.sent || fnData?.ok)) {
       emailSent = true;
@@ -111,6 +149,23 @@ export async function fetchSubscribersAdmin(): Promise<NewsletterSubscriber[]> {
     subscribed_at: r.created_at ?? null,
     storage_source: "campaigns",
   }));
+}
+
+export async function removeSubscriberAdmin(
+  sub: NewsletterSubscriber
+): Promise<void> {
+  if (sub.storage_source === "campaigns") {
+    const { error } = await supabase
+      .from("campaigns")
+      .update({ is_active: false } as any)
+      .eq("id", sub.id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await (supabase.from("newsletter_subscribers" as any) as any)
+    .update({ is_active: false })
+    .eq("id", sub.id);
+  if (error) throw error;
 }
 
 export async function broadcastNoticeToSubscribers(notice: {

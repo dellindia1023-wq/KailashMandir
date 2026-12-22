@@ -6,8 +6,9 @@ declare const process: {
 
 const STATIC_URLS = [
   { loc: "https://kailashmahadev.in/", lastmod: "2026-12-06", changefreq: "daily", priority: "1.0" },
-  { loc: "https://kailashmahadev.in/about", lastmod: "2026-12-06", changefreq: "monthly", priority: "0.95" },
-  { loc: "https://kailashmahadev.in/darshan-timings", lastmod: "2026-12-06", changefreq: "daily", priority: "0.95" },
+  { loc: "https://kailashmahadev.in/about", lastmod: "2026-12-22", changefreq: "monthly", priority: "0.95" },
+  { loc: "https://kailashmahadev.in/online-puja", lastmod: "2026-12-22", changefreq: "daily", priority: "0.95" },
+  { loc: "https://kailashmahadev.in/darshan-timings", lastmod: "2026-12-22", changefreq: "daily", priority: "0.95" },
   { loc: "https://kailashmahadev.in/pujas", lastmod: "2026-12-06", changefreq: "weekly", priority: "0.95" },
   { loc: "https://kailashmahadev.in/donate", lastmod: "2026-12-06", changefreq: "weekly", priority: "0.90" },
   { loc: "https://kailashmahadev.in/live-darshan", lastmod: "2026-12-06", changefreq: "daily", priority: "0.90" },

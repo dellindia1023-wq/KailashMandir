@@ -4,6 +4,7 @@ let activeBellTimer: number | null = null;
 let activeBellCtx: AudioContext | null = null;
 let activeDamruTimer: number | null = null;
 let activeDamruCtx: AudioContext | null = null;
+let activeShankhCtx: AudioContext | null = null;
 
 function stopActiveBellLoop() {
   if (activeBellTimer !== null) {
@@ -29,10 +30,69 @@ function stopActiveDamruLoop() {
   }
 }
 
+function stopActiveShankh() {
+  if (activeShankhCtx) {
+    const closing = activeShankhCtx;
+    activeShankhCtx = null;
+    void closing.close().catch(() => {});
+  }
+}
+
 export function stopSacredInstrumentLoops(): void {
   if (typeof window === "undefined") return;
   stopActiveBellLoop();
   stopActiveDamruLoop();
+  stopActiveShankh();
+}
+
+/**
+ * Synthesizes auspicious Panchjanya Shankhnaad (Conch Shell) sacred resonance.
+ */
+export function playShankhAudio(durationMs = 3800): void {
+  if (typeof window === "undefined") return;
+  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    stopActiveShankh();
+    const ctx = new AudioCtx();
+    activeShankhCtx = ctx;
+    const now = ctx.currentTime;
+    const durSec = Math.max(1.8, durationMs / 1000);
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.linearRampToValueAtTime(0.24, now + 0.35);
+    master.gain.setValueAtTime(0.22, now + durSec - 0.8);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+    master.connect(ctx.destination);
+
+    // Warm conch brass harmonics with subtle breath vibrato
+    const vibrato = ctx.createOscillator();
+    const vibGain = ctx.createGain();
+    vibrato.frequency.setValueAtTime(5.2, now);
+    vibGain.gain.setValueAtTime(3.2, now);
+    vibrato.connect(vibGain);
+    vibrato.start(now);
+    vibrato.stop(now + durSec + 0.05);
+
+    [220, 440, 660].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? "sawtooth" : "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      vibGain.connect(osc.frequency);
+      g.gain.setValueAtTime(idx === 0 ? 0.35 : 0.22 / idx, now);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(now);
+      osc.stop(now + durSec + 0.05);
+    });
+
+    window.setTimeout(() => stopActiveShankh(), durationMs + 150);
+  } catch {
+    // Silent browser fallback
+  }
 }
 
 /**
@@ -262,6 +322,11 @@ export class VedicStepAudioEngine {
     }
   ) {
     this.stopPreviousTrack();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("km:other-audio-play", { detail: { source: "vedic-step" } })
+      );
+    }
     if (typeof options?.muted === "boolean") {
       this.muted = options.muted;
     }

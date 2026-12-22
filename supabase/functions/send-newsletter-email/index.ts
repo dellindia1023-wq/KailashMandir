@@ -48,20 +48,56 @@ serve(async (req: Request) => {
       const sendRes = await resend.emails.send({
         from: fromAddress,
         to: [email],
-        subject: "🙏 Subscribed to Kailash Mahadev Temple Updates & Notices",
+        subject: "🙏 You Have Subscribed — Kailash Mahadev Temple Updates",
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e5d5b5; border-radius: 12px; overflow: hidden;">
             <div style="background: linear-gradient(135deg, #4A0E0E, #C2410C); color: #fff; padding: 24px; text-align: center;">
               <h1 style="margin: 0; font-size: 22px;">ॐ Kailash Mahadev Mandir, Agra</h1>
-              <p style="margin: 6px 0 0; font-size: 13px; color: #fde68a;">Sikandra, Agra · Uttar Pradesh</p>
+              <p style="margin: 6px 0 0; font-size: 13px; color: #fde68a;">Sikandra, Yamuna Bank · Uttar Pradesh</p>
             </div>
             <div style="padding: 24px; color: #1f2937; line-height: 1.6;">
               <p>Har Har Mahadev 🙏,</p>
-              <p>You are now subscribed to official <strong>Temple Updates &amp; Notice Alerts</strong> from Kailash Mahadev Mandir, Agra.</p>
-              <p>Whenever our temple administration publishes festival schedules, darshan timing changes, or important notices, you will receive an immediate email alert.</p>
+              <p><strong>You have subscribed</strong> to official <strong>Temple Updates, Notices &amp; Festival Alerts</strong> from Shri Kailash Mahadev Mandir, Agra.</p>
+              <p>Whenever our temple administration publishes festival schedules, darshan timing updates, or important temple announcements, you will receive an email alert directly in your inbox.</p>
               <p style="margin-top: 20px;">
-                <a href="https://kailashmahadev.in/notice-board" style="background: #C2410C; color: #fff; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: bold;">View Latest Temple Notices</a>
+                <a href="https://kailashmahadev.in/notice-board" style="background: #C2410C; color: #fff; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: bold;">View Latest Temple Updates</a>
               </p>
+            </div>
+          </div>
+        `,
+      });
+
+      return new Response(JSON.stringify({ ok: !sendRes.error, sent: !sendRes.error }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+
+    if (action === "contact_confirmation") {
+      const email = String(body?.email || "").trim().toLowerCase();
+      const name = String(body?.name || "Devotee").trim();
+      const inquiryType = String(body?.inquiryType || "General Darshan").trim();
+      const subjectLine = String(body?.subject || "").trim();
+      if (!email) {
+        return new Response(JSON.stringify({ error: "Email required" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        });
+      }
+
+      const sendRes = await resend.emails.send({
+        from: fromAddress,
+        to: [email],
+        subject: "🙏 Inquiry Received — Kailash Mahadev Mandir, Agra",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e5d5b5; border-radius: 12px; overflow: hidden;">
+            <div style="background: linear-gradient(135deg, #4A0E0E, #C2410C); color: #fff; padding: 20px; text-align: center;">
+              <h2 style="margin: 0;">ॐ Shri Kailash Mahadev Mandir, Agra</h2>
+            </div>
+            <div style="padding: 22px; color: #1f2937; line-height: 1.6;">
+              <p>Har Har Mahadev ${name} Ji 🙏,</p>
+              <p>Thank you for contacting Shri Kailash Mahadev Mandir Trust (${inquiryType}${subjectLine ? ` — ${subjectLine}` : ""}). Our temple office has received your message and will respond shortly.</p>
+              <p>Temple Helpline: <strong>+91 88596-92841</strong></p>
             </div>
           </div>
         `,

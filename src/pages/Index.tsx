@@ -38,6 +38,7 @@ import { useFeaturedPujas } from "@/hooks/usePujas";
 import { useVisitorCounter, getIstFormattedDate } from "@/hooks/useVisitorCounter";
 import { cleanPujaDisplayText, getPujaCategoryLabel, getPujaImage } from "@/lib/pujaCms";
 import { fetchApprovedTestimonials, type DevoteeTestimonial } from "@/lib/devoteeTestimonials";
+import { buildTempleAeoFaqs, TempleAeoFaqSection } from "@/components/TempleAeoFaqSection";
 
 const formatBlogDate = (publishedAt?: string | null, createdAt?: string | null) => {
   const date = publishedAt ? new Date(publishedAt) : createdAt ? new Date(createdAt) : null;
@@ -358,6 +359,18 @@ const Index = () => {
               interactionType: "https://schema.org/VisitAction",
               userInteractionCount: visitorStats.totalVisitors,
             },
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: buildTempleAeoFaqs(aartiSchedule).map((faq) => ({
+              "@type": "Question",
+              name: faq.question,
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: `${faq.answer} (${faq.hindiAnswer})`,
+              },
+            })),
           },
           {
             "@context": "https://schema.org",
@@ -1100,6 +1113,9 @@ const Index = () => {
             </div>
           </div>
         </section>
+
+        {/* ═══ Bilingual Direct-Answer AEO FAQ & Geographic Authority ═══ */}
+        <TempleAeoFaqSection aartiTimings={aartiSchedule} />
 
         {/* ═══ Engage With Us ═══ */}
         <section ref={revealEngage.ref} className={`py-10 md:py-16 bg-muted ${revealEngage.className}`}>

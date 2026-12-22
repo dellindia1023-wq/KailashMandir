@@ -12,6 +12,38 @@ export interface VisitorStats {
   todayVisits: number;
   baseOffset: number;
   lastVisitDate: string;
+  geometricTerm?: number;
+  nextGeometricTerm?: number;
+}
+
+export const GEOMETRIC_BASE_START = 100;
+export const GEOMETRIC_EPOCH_MS = Date.UTC(2026, 11, 1, 0, 0, 0);
+export const GEOMETRIC_STAGE_INTERVAL_DAYS = 7;
+
+export function computeGeometricProgressionOffset(nowMs = Date.now()): {
+  stage: number;
+  currentTerm: number;
+  nextTerm: number;
+  automaticTotal: number;
+} {
+  const daysElapsed = Math.max(0, (nowMs - GEOMETRIC_EPOCH_MS) / (1000 * 60 * 60 * 24));
+  const stage = Math.min(10, Math.floor(daysElapsed / GEOMETRIC_STAGE_INTERVAL_DAYS));
+  const stageFraction =
+    (daysElapsed % GEOMETRIC_STAGE_INTERVAL_DAYS) / GEOMETRIC_STAGE_INTERVAL_DAYS;
+  const currentTerm = GEOMETRIC_BASE_START * Math.pow(2, stage); // 100, 200, 400, 800...
+  const nextTerm = currentTerm * 2;
+  const automaticTotal = Math.round(currentTerm + (nextTerm - currentTerm) * stageFraction);
+  return { stage, currentTerm, nextTerm, automaticTotal };
+}
+
+function withGeometricProgress(raw: Omit<VisitorStats, "geometricTerm" | "nextGeometricTerm">): VisitorStats {
+  const gp = computeGeometricProgressionOffset();
+  return {
+    ...raw,
+    totalVisitors: raw.baseOffset + gp.automaticTotal + raw.realVisits,
+    geometricTerm: gp.currentTerm,
+    nextGeometricTerm: gp.nextTerm,
+  };
 }
 
 const DEFAULT_BASE_OFFSET = 912;
@@ -200,13 +232,15 @@ async function syncVisitorStats(options?: { readOnly?: boolean }): Promise<Visit
           const row = Array.isArray(data) ? data[0] : data;
           if (row) {
             if (isNewVisit) markVisitCounted();
-            const resolved: VisitorStats = {
-              totalVisitors: Number(row.total_visitors ?? DEFAULT_BASE_OFFSET),
-              realVisits: Number(row.real_visits ?? 0),
+            const baseOffset = Number(row.base_offset ?? DEFAULT_BASE_OFFSET);
+            const realVisits = Number(row.real_visits ?? 0);
+            const resolved = withGeometricProgress({
+              totalVisitors: baseOffset + realVisits,
+              realVisits,
               todayVisits: Number(row.today_visits ?? 0),
-              baseOffset: Number(row.base_offset ?? DEFAULT_BASE_OFFSET),
+              baseOffset,
               lastVisitDate: String(row.last_visit_date || istToday),
-            };
+            });
             writeLocalStats(resolved);
             cachedStats = resolved;
             return resolved;
@@ -226,13 +260,13 @@ async function syncVisitorStats(options?: { readOnly?: boolean }): Promise<Visit
         if (!tableError && tableData) {
           const baseOffset = Number(tableData.base_offset ?? DEFAULT_BASE_OFFSET);
           const realVisits = Number(tableData.real_visits ?? 0);
-          const resolved: VisitorStats = {
+          const resolved = withGeometricProgress({
             totalVisitors: baseOffset + realVisits,
             realVisits,
             todayVisits: tableData.last_visit_date === istToday ? Number(tableData.today_visits ?? 0) : 0,
             baseOffset,
             lastVisitDate: String(tableData.last_visit_date || istToday),
-          };
+          });
           writeLocalStats(resolved);
           cachedStats = resolved;
           return resolved;
@@ -262,13 +296,15 @@ async function syncVisitorStats(options?: { readOnly?: boolean }): Promise<Visit
               const apiData = await resp.json();
               if (typeof apiData?.totalVisitors === "number") {
                 if (isNewVisit) markVisitCounted();
-                const resolved: VisitorStats = {
+                const baseOffset = Number(apiData.baseOffset ?? DEFAULT_BASE_OFFSET);
+                const realVisits = Number(apiData.realVisits ?? 0);
+                const resolved = withGeometricProgress({
                   totalVisitors: Number(apiData.totalVisitors),
-                  realVisits: Number(apiData.realVisits ?? 0),
+                  realVisits,
                   todayVisits: Number(apiData.todayVisits ?? 0),
-                  baseOffset: Number(apiData.baseOffset ?? DEFAULT_BASE_OFFSET),
+                  baseOffset,
                   lastVisitDate: String(apiData.lastVisitDate || istToday),
-                };
+                });
                 writeLocalStats(resolved);
                 cachedStats = resolved;
                 return resolved;
@@ -295,13 +331,13 @@ async function syncVisitorStats(options?: { readOnly?: boolean }): Promise<Visit
           : Math.max(campStats.todayVisits, local?.todayVisits ?? 0);
 
         if (isNewVisit) markVisitCounted();
-        const merged: VisitorStats = {
+        const merged = withGeometricProgress({
           totalVisitors: baseOffset + effectiveReal,
           realVisits: effectiveReal,
           todayVisits: effectiveToday,
           baseOffset,
           lastVisitDate: istToday,
-        };
+        });
         writeLocalStats(merged);
         cachedStats = merged;
         return merged;
@@ -315,13 +351,13 @@ async function syncVisitorStats(options?: { readOnly?: boolean }): Promise<Visit
     const nextReal = (existingLocal?.realVisits ?? 0) + (isNewVisit ? 1 : 0);
     const nextToday = (existingLocal?.todayVisits ?? 0) + (isNewVisit ? 1 : 0);
     if (isNewVisit) markVisitCounted();
-    const resolvedFallback: VisitorStats = {
+    const resolvedFallback = withGeometricProgress({
       totalVisitors: DEFAULT_BASE_OFFSET + nextReal,
       realVisits: nextReal,
       todayVisits: nextToday,
       baseOffset: DEFAULT_BASE_OFFSET,
       lastVisitDate: istToday,
-    };
+    });
     writeLocalStats(resolvedFallback);
     cachedStats = resolvedFallback;
     return resolvedFallback;
@@ -337,13 +373,15 @@ export function useVisitorCounter() {
   const [stats, setStats] = useState<VisitorStats>(
     () =>
       cachedStats ??
-      readLocalStats(getIstDateIso()) ?? {
-        totalVisitors: DEFAULT_BASE_OFFSET,
-        realVisits: 0,
-        todayVisits: 0,
-        baseOffset: DEFAULT_BASE_OFFSET,
-        lastVisitDate: getIstDateIso(),
-      }
+      withGeometricProgress(
+        readLocalStats(getIstDateIso()) ?? {
+          totalVisitors: DEFAULT_BASE_OFFSET,
+          realVisits: 0,
+          todayVisits: 0,
+          baseOffset: DEFAULT_BASE_OFFSET,
+          lastVisitDate: getIstDateIso(),
+        }
+      )
   );
   const [loading, setLoading] = useState(!cachedStats);
 
