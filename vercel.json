@@ -2,6 +2,34 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/api/leaderboard",
+      "destination": "/api/community?action=leaderboard"
+    },
+    {
+      "source": "/api/auth/whatsapp/send-otp",
+      "destination": "/api/community?action=whatsapp-send"
+    },
+    {
+      "source": "/api/auth/whatsapp/verify-otp",
+      "destination": "/api/community?action=whatsapp-verify"
+    },
+    {
+      "source": "/api/subscribe",
+      "destination": "/api/newsletter?action=subscribe"
+    },
+    {
+      "source": "/api/notify-subscribers",
+      "destination": "/api/newsletter?action=notify"
+    },
+    {
+      "source": "/api/tour-order",
+      "destination": "/api/tours?action=order"
+    },
+    {
+      "source": "/api/tour-verify",
+      "destination": "/api/tours?action=verify"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },
