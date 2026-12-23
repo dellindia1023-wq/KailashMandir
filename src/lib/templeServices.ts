@@ -1,5 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isMissingRelationError } from "@/lib/coupons";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export type TempleServiceType = "prasad_delivery" | "temple_tour" | "volunteer";
 export type ServiceRequestStatus = "pending" | "confirmed" | "approved" | "completed" | "cancelled";
@@ -176,24 +180,27 @@ export async function fetchServiceOfferings(
   serviceType?: TempleServiceType,
   includeInactive = false
 ): Promise<TempleServiceOffering[]> {
-  let query = (supabase.from("temple_service_offerings" as any) as any)
-    .select("*")
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: false });
+  if (!isOptionalEndpointMissing("table:temple_service_offerings")) {
+    let query = (supabase.from("temple_service_offerings" as any) as any)
+      .select("*")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false });
 
-  if (serviceType) query = query.eq("service_type", serviceType);
-  if (!includeInactive) query = query.eq("is_active", true);
+    if (serviceType) query = query.eq("service_type", serviceType);
+    if (!includeInactive) query = query.eq("is_active", true);
 
-  const { data, error } = await query;
-  if (!error) {
-    return ((data || []) as any[]).map((r) => ({
-      ...r,
-      price: Number(r.price ?? 0),
-      storage_source: "temple_service_offerings" as const,
-    }));
+    const { data, error } = await query;
+    if (!error) {
+      return ((data || []) as any[]).map((r) => ({
+        ...r,
+        price: Number(r.price ?? 0),
+        storage_source: "temple_service_offerings" as const,
+      }));
+    }
+
+    if (!isMissingRelationError(error)) throw error;
+    markOptionalEndpointMissingIf404("table:temple_service_offerings", error);
   }
-
-  if (!isMissingRelationError(error)) throw error;
 
   const { data: campData, error: campErr } = await supabase
     .from("campaigns")

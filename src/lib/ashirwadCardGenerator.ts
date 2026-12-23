@@ -1,4 +1,5 @@
-import type { DailyPanchang } from "@/lib/panchang";
+import { formatPakshaTithi, type DailyPanchang } from "@/lib/panchang";
+import { shareContentOrCard } from "@/lib/shareUtils";
 
 export interface AshirwadCardOptions {
   deityName: string;
@@ -90,22 +91,29 @@ export async function generateAshirwadCardBlob(opts: AshirwadCardOptions): Promi
   ctx.font = "600 28px system-ui, sans-serif";
   ctx.fillText("HISTORIC TWIN SHIVLINGS · YAMUNA BANK, SIKANDRA", 540, 255);
 
-  // Dynamic Agra Panchang Tithi Banner
-  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  // Dynamic Agra Panchang Tithi Banner (sanitized + wrapped so text never overflows)
+  const sanitizedTithi = formatPakshaTithi(opts.panchang.paksha, opts.panchang.tithi);
+  const tithiBannerText = `${opts.panchang.dateLabel} · ${sanitizedTithi} · संवत् ${opts.panchang.vikramSamvat}`;
+  ctx.font = "bold 25px system-ui, sans-serif";
+  const bannerBoxW = 900;
+  const bannerBoxX = (1080 - bannerBoxW) / 2;
+  const needsTwoLines = ctx.measureText(tithiBannerText).width > bannerBoxW - 60;
+  const bannerBoxH = needsTwoLines ? 104 : 74;
+
+  ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
   ctx.beginPath();
-  ctx.roundRect(140, 290, 800, 74, 37);
+  ctx.roundRect(bannerBoxX, 286, bannerBoxW, bannerBoxH, 32);
   ctx.fill();
-  ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
   ctx.fillStyle = "#fde68a";
-  ctx.font = "bold 28px system-ui, sans-serif";
-  ctx.fillText(
-    `${opts.panchang.dateLabel} · ${opts.panchang.paksha} ${opts.panchang.tithi} · संवत् ${opts.panchang.vikramSamvat}`,
-    540,
-    337
-  );
+  if (needsTwoLines) {
+    wrapCenteredText(ctx, tithiBannerText, 540, 328, bannerBoxW - 56, 36);
+  } else {
+    ctx.fillText(tithiBannerText, 540, 333);
+  }
 
   // 2. Deity Shringar Portrait Inside Golden Mandala Frame
   const img = await loadImageSafe(opts.imageSrc);
@@ -197,22 +205,19 @@ export async function downloadOrShareAshirwadCard(
   mode: "download" | "whatsapp"
 ): Promise<boolean> {
   const blob = await generateAshirwadCardBlob(opts);
-  const shareText = `🙏 ${opts.hindiDeityName || opts.deityName} (${opts.panchang.tithi}) ke Aaj ke Ashirwad Darshan — Kailash Mahadev Mandir, Agra: https://kailashmahadev.in/online-puja`;
+  const cleanTithi = formatPakshaTithi(opts.panchang.paksha, opts.panchang.tithi);
+  const shareText = `🙏 ${opts.hindiDeityName || opts.deityName} (${cleanTithi}) ke Aaj ke Ashirwad Darshan — Kailash Mahadev Mandir, Agra:`;
 
-  if (mode === "whatsapp" && typeof navigator !== "undefined" && typeof navigator.share === "function" && blob) {
-    try {
-      const file = new File([blob], "kailash-mahadev-ashirwad.png", { type: "image/png" });
-      if ((navigator as any).canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: "Kailash Mahadev Ashirwad Card",
-          text: shareText,
-        });
-        return true;
-      }
-    } catch {
-      // Fall through to download + WhatsApp deep-link below
-    }
+  if (mode === "whatsapp") {
+    await shareContentOrCard({
+      title: "Kailash Mahadev Ashirwad Card",
+      text: shareText,
+      url: "https://kailashmahadev.in/online-puja",
+      blob,
+      fileName: `kailash-mahadev-ashirwad-${opts.panchang.dateIso}.png`,
+      autoDownloadDesktop: true,
+    });
+    return true;
   }
 
   if (blob) {
@@ -224,10 +229,6 @@ export async function downloadOrShareAshirwadCard(
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-
-  if (mode === "whatsapp") {
-    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
   }
   return Boolean(blob);
 }

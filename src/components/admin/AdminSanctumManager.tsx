@@ -38,7 +38,12 @@ import {
   type TempleDeity,
   type TempleSanctumSettings,
 } from "@/lib/sanctumDeities";
-import { VEDIC_RITUAL_STEPS } from "@/lib/vedicRitualSteps";
+import {
+  normalizeStepDurationSeconds,
+  STRICT_STEP_DURATION_SECONDS,
+  VEDIC_RITUAL_STEPS,
+  type VedicStepCmsOverride,
+} from "@/lib/vedicRitualSteps";
 
 const SHRINE_MODE_LABELS: Record<ShrineMode, string> = {
   twin_abhishek: "Twin Shivlings (2-Stream Abhishek + Aarti + Pushp)",
@@ -114,6 +119,40 @@ export const AdminSanctumManager = () => {
     } finally {
       setUploadingStepAudioKey(null);
     }
+  };
+
+  const updateStepOverride = (
+    stepKey: string,
+    patch: Partial<VedicStepCmsOverride>
+  ) => {
+    setSettings((prev) => {
+      const prevMap = prev.step_overrides || {};
+      const existing = prevMap[stepKey] || {};
+      return {
+        ...prev,
+        step_overrides: {
+          ...prevMap,
+          [stepKey]: {
+            ...existing,
+            ...patch,
+          },
+        },
+      };
+    });
+  };
+
+  const resetStepOverride = (stepKey: string) => {
+    setSettings((prev) => {
+      const nextOverrides = { ...(prev.step_overrides || {}) };
+      delete nextOverrides[stepKey];
+      const nextUrls = { ...(prev.step_audio_urls || {}) };
+      delete nextUrls[stepKey];
+      return {
+        ...prev,
+        step_overrides: nextOverrides,
+        step_audio_urls: nextUrls,
+      };
+    });
   };
 
   const loadData = useCallback(async () => {
@@ -444,26 +483,52 @@ export const AdminSanctumManager = () => {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="daily-sanctum-note">Today&apos;s Special Note (Optional)</Label>
-            <Input
-              id="daily-sanctum-note"
-              value={settings.daily_note || ""}
-              onChange={(e) => setSettings({ ...settings, daily_note: e.target.value })}
-              placeholder="e.g. Aaj Pradosh Vrat Vishesh Shringar Darshan — Sikandra, Agra"
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="daily-sanctum-note">Today&apos;s Special Note (Optional)</Label>
+              <Input
+                id="daily-sanctum-note"
+                value={settings.daily_note || ""}
+                onChange={(e) => setSettings({ ...settings, daily_note: e.target.value })}
+                placeholder="e.g. Aaj Pradosh Vrat Vishesh Shringar Darshan — Sikandra, Agra"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="default-step-duration">Normal Timer per Vedic Step (Seconds)</Label>
+              <Input
+                id="default-step-duration"
+                type="number"
+                min={5}
+                max={300}
+                value={settings.default_step_duration_seconds ?? STRICT_STEP_DURATION_SECONDS}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    default_step_duration_seconds: normalizeStepDurationSeconds(
+                      e.target.value,
+                      STRICT_STEP_DURATION_SECONDS
+                    ),
+                  })
+                }
+                placeholder="15 (default normal timer)"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Default is <strong>15 sec</strong>. Used for every step unless customized per step below.
+              </p>
+            </div>
           </div>
 
-          {/* Per-Step 14 Vedic Pandit Mantra Recordings (CMS) */}
+          {/* Per-Step 14 Vedic Mantras, Custom Timers & Pandit Audio Recordings (CMS) */}
           <div className="rounded-xl border border-amber-500/30 bg-background/70 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold flex items-center gap-1.5">
                   <Volume2 className="w-4 h-4 text-amber-500" />
-                  14-Step Pandit Mantra Chanting Audio (CMS)
+                  14-Step Vedic Mantras, Timers &amp; Audio (CMS)
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Upload natural Pandit Ji MP3/M4A chants for each Vedic step (Jal Snan to Maha Aarti). When uploaded, only that crisp chant plays for that step.
+                  Customize each step&apos;s Sanskrit mantra, chanting text, duration timer (15s normal default), and MP3 audio. Leave any field empty to automatically use the built-in Vedic defaults.
                 </p>
               </div>
               <Button
@@ -472,7 +537,7 @@ export const AdminSanctumManager = () => {
                 size="sm"
                 onClick={() => setShowStepAudioPanel((v) => !v)}
               >
-                {showStepAudioPanel ? "Hide 14 Steps" : "Manage 14 Step Mantras"}
+                {showStepAudioPanel ? "Hide 14 Steps" : "Manage 14 Step Mantras & Timers"}
               </Button>
             </div>
 
@@ -481,6 +546,17 @@ export const AdminSanctumManager = () => {
                 {VEDIC_RITUAL_STEPS.map((step) => {
                   const key = String(step.stepNumber);
                   const stepUrl = settings.step_audio_urls?.[key] || "";
+                  const stepOv = settings.step_overrides?.[key] || {};
+                  const effectiveNormalSec =
+                    settings.default_step_duration_seconds ?? STRICT_STEP_DURATION_SECONDS;
+                  const hasCustom =
+                    Boolean(stepUrl) ||
+                    Boolean(stepOv.sanskritMantra?.trim()) ||
+                    Boolean(stepOv.chantSpeechText?.trim()) ||
+                    Boolean(stepOv.hindiTitle?.trim()) ||
+                    Boolean(stepOv.meaning?.trim()) ||
+                    Boolean(stepOv.durationSeconds);
+
                   return (
                     <div
                       key={step.id}
@@ -490,25 +566,85 @@ export const AdminSanctumManager = () => {
                         <span className="text-xs font-semibold">
                           {step.stepNumber}. {step.emoji} {step.shortLabel} ({step.hindiTitle})
                         </span>
-                        {stepUrl && (
+                        {hasCustom && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setSettings((prev) => {
-                                const next = { ...(prev.step_audio_urls || {}) };
-                                delete next[key];
-                                return { ...prev, step_audio_urls: next };
-                              })
-                            }
-                            className="text-[11px] text-destructive hover:underline"
+                            onClick={() => resetStepOverride(key)}
+                            className="text-[11px] text-destructive hover:underline shrink-0"
                           >
-                            Clear
+                            Reset Default
                           </button>
                         )}
                       </div>
-                      <p className="text-[10px] text-muted-foreground line-clamp-1 font-serif">
-                        {step.sanskritMantra}
-                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <div className="sm:col-span-8 space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">Custom Step Title / Hindi Subtitle</Label>
+                          <Input
+                            value={stepOv.hindiTitle || ""}
+                            onChange={(e) =>
+                              updateStepOverride(key, { hindiTitle: e.target.value })
+                            }
+                            placeholder={step.hindiTitle}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                        <div className="sm:col-span-4 space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">Timer (sec)</Label>
+                          <Input
+                            type="number"
+                            min={5}
+                            max={300}
+                            value={stepOv.durationSeconds ?? ""}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              updateStepOverride(key, {
+                                durationSeconds:
+                                  raw === ""
+                                    ? null
+                                    : normalizeStepDurationSeconds(raw, effectiveNormalSec),
+                              });
+                            }}
+                            placeholder={`${effectiveNormalSec}s (normal)`}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="text-[10px] text-muted-foreground">
+                          Sanskrit Mantra (Leave blank to use default Vedic shloka)
+                        </Label>
+                        <Textarea
+                          rows={2}
+                          value={stepOv.sanskritMantra || ""}
+                          onChange={(e) =>
+                            updateStepOverride(key, { sanskritMantra: e.target.value })
+                          }
+                          placeholder={step.sanskritMantra}
+                          className="text-xs font-serif min-h-[54px]"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1.5">
+                        <Input
+                          value={stepOv.chantSpeechText || ""}
+                          onChange={(e) =>
+                            updateStepOverride(key, { chantSpeechText: e.target.value })
+                          }
+                          placeholder={`Transliteration: ${step.chantSpeechText}`}
+                          className="h-8 text-xs"
+                        />
+                        <Input
+                          value={stepOv.meaning || ""}
+                          onChange={(e) =>
+                            updateStepOverride(key, { meaning: e.target.value })
+                          }
+                          placeholder={`Meaning: ${step.meaning}`}
+                          className="h-8 text-xs"
+                        />
+                      </div>
+
                       <div className="flex gap-2">
                         <Input
                           value={stepUrl}

@@ -5,6 +5,11 @@ import {
   isOptionalEndpointMissing,
   markOptionalEndpointMissingIf404,
 } from "@/lib/supabaseTableAvailability";
+import {
+  normalizeStepDurationSeconds,
+  STRICT_STEP_DURATION_SECONDS,
+  type VedicStepCmsOverride,
+} from "@/lib/vedicRitualSteps";
 
 export type ShrineMode = "twin_abhishek" | "single_abhishek" | "darshan_puja";
 
@@ -41,6 +46,10 @@ export interface TempleSanctumSettings {
   daily_note?: string | null;
   /** Per-step Pandit mantra audio URLs keyed by stepNumber ("1" .. "14") */
   step_audio_urls?: Record<string, string>;
+  /** Global normal timer per ritual step in seconds (defaults to 15s) */
+  default_step_duration_seconds?: number;
+  /** Per-step dynamic mantra/title/timer overrides keyed by stepNumber ("1" .. "14") */
+  step_overrides?: Record<string, VedicStepCmsOverride>;
 }
 
 export const DEFAULT_SANCTUM_SETTINGS: TempleSanctumSettings = {
@@ -51,6 +60,8 @@ export const DEFAULT_SANCTUM_SETTINGS: TempleSanctumSettings = {
   daily_darshan_heading: "Har Har Mahadev · Aaj Ke Darshan",
   daily_note: null,
   step_audio_urls: {},
+  default_step_duration_seconds: STRICT_STEP_DURATION_SECONDS,
+  step_overrides: {},
 };
 
 export const DEFAULT_TEMPLE_DEITIES: TempleDeity[] = [
@@ -268,6 +279,14 @@ export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
           ...(campSettings?.step_audio_urls || {}),
           ...(dbStepUrls || {}),
         };
+        const dbStepOverrides =
+          data.step_overrides && typeof data.step_overrides === "object"
+            ? (data.step_overrides as Record<string, VedicStepCmsOverride>)
+            : undefined;
+        const mergedStepOverrides: Record<string, VedicStepCmsOverride> = {
+          ...(campSettings?.step_overrides || {}),
+          ...(dbStepOverrides || {}),
+        };
         const normalized: TempleSanctumSettings = {
           id: data.id,
           background_audio_url: data.background_audio_url || null,
@@ -282,6 +301,11 @@ export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
             data.daily_darshan_heading || DEFAULT_SANCTUM_SETTINGS.daily_darshan_heading,
           daily_note: data.daily_note || null,
           step_audio_urls: mergedStepUrls,
+          default_step_duration_seconds: normalizeStepDurationSeconds(
+            data.default_step_duration_seconds ?? campSettings?.default_step_duration_seconds,
+            STRICT_STEP_DURATION_SECONDS
+          ),
+          step_overrides: mergedStepOverrides,
         };
         writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, normalized);
         return normalized;
@@ -298,6 +322,11 @@ export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
       ...DEFAULT_SANCTUM_SETTINGS,
       ...campSettings,
       step_audio_urls: campSettings.step_audio_urls || {},
+      default_step_duration_seconds: normalizeStepDurationSeconds(
+        campSettings.default_step_duration_seconds,
+        STRICT_STEP_DURATION_SECONDS
+      ),
+      step_overrides: campSettings.step_overrides || {},
     };
     writeSwrCache(SANCTUM_SETTINGS_SWR_KEY, merged);
     return merged;
@@ -448,6 +477,38 @@ export async function saveSanctumSettings(
     }
   }
 
+  const normalizedDefaultDuration = normalizeStepDurationSeconds(
+    input.default_step_duration_seconds,
+    STRICT_STEP_DURATION_SECONDS
+  );
+
+  const cleanStepOverrides: Record<string, VedicStepCmsOverride> = {};
+  if (input.step_overrides && typeof input.step_overrides === "object") {
+    for (const [k, rawOv] of Object.entries(input.step_overrides)) {
+      if (!rawOv || typeof rawOv !== "object") continue;
+      const cleaned: VedicStepCmsOverride = {};
+      if (rawOv.title?.trim()) cleaned.title = rawOv.title.trim();
+      if (rawOv.hindiTitle?.trim()) cleaned.hindiTitle = rawOv.hindiTitle.trim();
+      if (rawOv.sanskritMantra?.trim()) cleaned.sanskritMantra = rawOv.sanskritMantra.trim();
+      if (rawOv.chantSpeechText?.trim()) cleaned.chantSpeechText = rawOv.chantSpeechText.trim();
+      if (rawOv.meaning?.trim()) cleaned.meaning = rawOv.meaning.trim();
+      if (
+        rawOv.durationSeconds !== null &&
+        rawOv.durationSeconds !== undefined &&
+        Number.isFinite(Number(rawOv.durationSeconds)) &&
+        Number(rawOv.durationSeconds) > 0
+      ) {
+        cleaned.durationSeconds = normalizeStepDurationSeconds(
+          rawOv.durationSeconds,
+          normalizedDefaultDuration
+        );
+      }
+      if (Object.keys(cleaned).length > 0) {
+        cleanStepOverrides[k] = cleaned;
+      }
+    }
+  }
+
   const baseRow = {
     background_audio_url: input.background_audio_url?.trim() || null,
     background_audio_title:
@@ -464,6 +525,8 @@ export async function saveSanctumSettings(
     ...baseRow,
     show_abhishek_kalash: input.show_abhishek_kalash !== false,
     step_audio_urls: cleanStepAudioUrls,
+    default_step_duration_seconds: normalizedDefaultDuration,
+    step_overrides: cleanStepOverrides,
   };
 
   let primaryError: any = null;
@@ -494,6 +557,8 @@ export async function saveSanctumSettings(
     const msg = String(primaryError?.message || "").toLowerCase();
     if (
       msg.includes("step_audio_urls") ||
+      msg.includes("step_overrides") ||
+      msg.includes("default_step_duration_seconds") ||
       msg.includes("show_abhishek_kalash") ||
       msg.includes("column")
     ) {
@@ -516,6 +581,8 @@ export async function saveSanctumSettings(
     daily_darshan_heading: baseRow.daily_darshan_heading,
     daily_note: baseRow.daily_note,
     step_audio_urls: cleanStepAudioUrls,
+    default_step_duration_seconds: normalizedDefaultDuration,
+    step_overrides: cleanStepOverrides,
   };
 
   // Always mirror full settings (including step_audio_urls) into campaigns CMS backup

@@ -633,11 +633,13 @@ const UserDashboardHome = () => {
                   </Badge>
                 </CardHeader>
                 <CardContent className="p-4 space-y-3">
-                  {panchang.adminFestivalNote && (
-                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
-                      <span>🪔 {panchang.adminFestivalNote}</span>
-                      {panchang.adminSpecialMuhurat && (
-                        <span className="text-[11px] font-normal">{panchang.adminSpecialMuhurat}</span>
+                  {(panchang.adminFestivalNote || panchang.parv?.parvTitle) && (
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2 flex-wrap">
+                      <span>🪔 {panchang.adminFestivalNote || panchang.parv?.parvTitle}</span>
+                      {(panchang.adminSpecialMuhurat || panchang.parv?.parvSubtitle) && (
+                        <span className="text-[11px] font-normal">
+                          {panchang.adminSpecialMuhurat || panchang.parv?.parvSubtitle}
+                        </span>
                       )}
                     </div>
                   )}
@@ -980,10 +982,12 @@ const UserDashboardHome = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-5 space-y-4">
-                {panchang.adminFestivalNote && (
+                {(panchang.adminFestivalNote || panchang.parv?.parvTitle) && (
                   <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
-                    🪔 {panchang.adminFestivalNote}
-                    {panchang.adminSpecialMuhurat ? ` — ${panchang.adminSpecialMuhurat}` : ""}
+                    🪔 {panchang.adminFestivalNote || panchang.parv?.parvTitle}
+                    {panchang.adminSpecialMuhurat || panchang.parv?.parvSubtitle
+                      ? ` — ${panchang.adminSpecialMuhurat || panchang.parv?.parvSubtitle}`
+                      : ""}
                   </div>
                 )}
 

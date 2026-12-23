@@ -9,7 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Mail, Lock, User, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Mail, Lock, User, ArrowLeft, Eye, EyeOff, Loader2, MessageCircle } from "lucide-react";
+import WhatsAppAuthModal from "@/components/auth/WhatsAppAuthModal";
 import { z } from "zod";
 import { isPinSetup, hasStoredCredentials } from "@/hooks/useBiometricAuth";
 import PinSetupDialog from "@/components/PinSetupDialog";
@@ -32,6 +33,7 @@ const Auth = () => {
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotLoading, setForgotLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<"google" | "facebook" | null>(null);
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
   
   // PIN/Biometric state
   const [showPinUnlock, setShowPinUnlock] = useState(false);
@@ -300,6 +302,17 @@ const Auth = () => {
                     </Button>
                   </div>
 
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setWhatsappOpen(true)}
+                    disabled={loading}
+                    className="w-full border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                  >
+                    <MessageCircle className="h-4 w-4 mr-2 text-emerald-600" />
+                    Continue with WhatsApp OTP
+                  </Button>
+
                   <button
                     type="button"
                     onClick={() => { setForgotMode(true); setForgotEmail(email); }}
@@ -446,6 +459,17 @@ const Auth = () => {
                       {oauthLoading === "facebook" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue with Facebook"}
                     </Button>
                   </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setWhatsappOpen(true)}
+                    disabled={loading}
+                    className="w-full border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                  >
+                    <MessageCircle className="h-4 w-4 mr-2 text-emerald-600" />
+                    Continue with WhatsApp OTP
+                  </Button>
                   
                   <p className="text-xs text-center text-muted-foreground">
                     By signing up, you agree to receive temple updates and newsletters
@@ -463,6 +487,12 @@ const Auth = () => {
         onClose={() => setShowPinSetup(false)}
         email={lastLoginEmail}
         password={lastLoginPassword}
+      />
+
+      <WhatsAppAuthModal
+        open={whatsappOpen}
+        onClose={() => setWhatsappOpen(false)}
+        onAuthenticated={() => navigate("/dashboard", { replace: true })}
       />
     </div>
   );

@@ -251,7 +251,10 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(modalSrc).toContain("Return to Darshan");
     expect(sanctumSrc).toContain("Back to Darshan");
     expect(sanctumSrc).toContain("snap-x snap-mandatory");
-    expect(sanctumSrc).toContain("bg-amber-50 text-amber-950 dark:bg-[#14050a]");
+    expect(sanctumSrc).toContain("snap-y snap-mandatory overflow-y-scroll no-scrollbar");
+    expect(sanctumSrc).toContain("AspectLockedStage");
+    expect(sanctumSrc).toContain("from-black/65 via-transparent to-black/85");
+    expect(sanctumSrc).toContain("RealisticPujaCanvas");
     expect(liveDarshanSrc).toContain("simple ?");
 
     const headerSrc = readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
@@ -362,7 +365,7 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(vercelSrc).toContain("/api/llms");
   });
 
-  it("stops Sanctum audio off-page or when other media plays, supports per-deity audio titles, and wires dynamic DB Kalash toggle", () => {
+  it("stops Sanctum audio off-page or when other media plays, supports per-deity audio, and removes 2D cartoon kalash", () => {
     const root = process.cwd();
     const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
     expect(sanctumSrc).toContain("BACKGROUND_AUDIO_AUTO_STOP_MS");
@@ -370,21 +373,23 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(sanctumSrc).toContain('document.addEventListener("visibilitychange"');
     expect(sanctumSrc).toContain('document.addEventListener("play", onDocumentMediaPlay, true)');
     expect(sanctumSrc).not.toContain('loop preload="auto"');
-    expect(sanctumSrc).toContain("showKalash={sanctumSettings.show_abhishek_kalash !== false}");
 
     const routeCacheSrc = readFileSync(path.join(root, "src/components/RouteCache.tsx"), "utf8");
     expect(routeCacheSrc).toContain("isMediaLiveRoute");
     expect(routeCacheSrc).toContain("/online-puja");
 
     const adminSanctumSrc = readFileSync(path.join(root, "src/components/admin/AdminSanctumManager.tsx"), "utf8");
-    expect(adminSanctumSrc).toContain("show_abhishek_kalash");
     expect(adminSanctumSrc).toContain("deityAudioTitle");
     expect(adminSanctumSrc).toContain("Upload Deity MP3");
 
-    const canvasSrc = readFileSync(path.join(root, "src/components/darshan/SanctumRitualCanvas.tsx"), "utf8");
-    expect(canvasSrc).toContain("showKalash = true");
-
-    expect(DEFAULT_SANCTUM_SETTINGS.show_abhishek_kalash).toBe(true);
+    const realisticCanvasSrc = readFileSync(path.join(root, "src/components/darshan/RealisticPujaCanvas.tsx"), "utf8");
+    expect(realisticCanvasSrc).toContain("/assets/puja/rose-petal.png");
+    expect(realisticCanvasSrc).toContain("/assets/puja/marigold-flower.png");
+    expect(realisticCanvasSrc).toContain("/assets/puja/pushpa-mala.png");
+    expect(realisticCanvasSrc).toContain("/assets/puja/single-mala.png");
+    expect(realisticCanvasSrc).toContain("/assets/puja/bilvapatra.png");
+    expect(realisticCanvasSrc).toContain("shadowBlur = 6");
+    expect(realisticCanvasSrc).not.toContain("animate-seva-kalash");
   });
 
   it("wires Google Website Translator, CMS Contact page, subscriber confirmation email, and geometric devotee progression", async () => {
@@ -431,6 +436,119 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     );
     expect(newsletterEdgeSrc).toContain("You Have Subscribed");
     expect(newsletterEdgeSrc).toContain("contact_confirmation");
+  });
+
+  it("verifies transparent puja PNG assets, 108-bead mala, SadhanaLeaderboard, Agra Panchang deduplication, Kundli math & WhatsApp OTP", async () => {
+    const root = process.cwd();
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(path.join(root, "public/assets/puja/rose-petal.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/marigold-flower.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/pushpa-mala.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/single-mala.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/bilvapatra.png"))).toBe(true);
+
+    // 1. Agra Panchang Paksha deduplication & astronomy-engine live calculation
+    const { formatPakshaTithi, getAgraDailyPanchang } = await import("@/lib/panchang");
+    expect(formatPakshaTithi("Shukla Paksha", "Shukla Paksha Trayodashi")).toBe("Shukla Paksha Trayodashi");
+    expect(formatPakshaTithi("Krishna Paksha", "Chaturdashi")).toBe("Krishna Paksha Chaturdashi");
+    const todayPanchang = getAgraDailyPanchang(new Date("2026-12-21T06:00:00+05:30")); // Monday
+    expect(todayPanchang.parv.isSomwar).toBe(true);
+    expect(todayPanchang.parv.isParv).toBe(true);
+    expect(todayPanchang.tithi).not.toMatch(/Paksha.*Paksha/i);
+
+    // 2. Real Vedic Kundli engine
+    const { generateVedicKundli } = await import("@/lib/vedicKundli");
+    const chart = generateVedicKundli({
+      name: "Test Sadhak",
+      birthDate: "1998-08-15",
+      birthTime: "06:30",
+      birthPlace: "Agra",
+      lat: 27.1767,
+      lng: 78.0081,
+    });
+    expect(chart.planets).toHaveLength(9);
+    expect(chart.dashaTimeline).toHaveLength(9);
+    expect(chart.lagnaIndex).toBeGreaterThanOrEqual(0);
+    expect(chart.lagnaIndex).toBeLessThan(12);
+
+    // 3. Leaderboard geographic scopes & 108-bead Mala
+    const { filterEntriesByScope, SEED_LEADERBOARD_ENTRIES } = await import("@/lib/sadhanaLeaderboard");
+    const agraOnly = filterEntriesByScope(SEED_LEADERBOARD_ENTRIES, "agra", {
+      city: "Agra",
+      state: "Uttar Pradesh",
+      country: "India",
+    });
+    expect(agraOnly.every((e) => e.city === "Agra")).toBe(true);
+
+    const malaSrc = readFileSync(path.join(root, "src/components/darshan/RadhaKeliStyleMalaModal.tsx"), "utf8");
+    expect(malaSrc).toContain("TOTAL_BEADS = 108");
+    expect(malaSrc).toContain("MIN_CHANTS_INTERVAL_MS = 600");
+    expect(malaSrc).toContain("360 / TOTAL_BEADS");
+
+    const lbSrc = readFileSync(path.join(root, "src/components/darshan/SadhanaLeaderboard.tsx"), "utf8");
+    expect(lbSrc).toContain("Agra (आगरा)");
+    expect(lbSrc).toContain("Uttar Pradesh (उ.प्र.)");
+    expect(lbSrc).toContain("India (भारत)");
+    expect(lbSrc).toContain("Worldwide (विश्व)");
+    expect(lbSrc).toContain("आपका स्थान:");
+
+    // 4. WhatsApp OTP + Channel URL + Env Config + 9:16 Share Card wrap
+    const waAuthSrc = readFileSync(path.join(root, "src/components/auth/WhatsAppAuthModal.tsx"), "utf8");
+    expect(waAuthSrc).toContain("/api/auth/whatsapp/send-otp");
+    expect(waAuthSrc).toContain("/api/auth/whatsapp/verify-otp");
+    expect(waAuthSrc).toContain("+91");
+
+    const envExSrc = readFileSync(path.join(root, ".env.example"), "utf8");
+    expect(envExSrc).toContain("WHATSAPP_OTP_PROVIDER_URL");
+    expect(envExSrc).toContain("WHATSAPP_API_KEY");
+    expect(envExSrc).toContain("WHATSAPP_TEMPLATE_NAME");
+    expect(envExSrc).toContain("NEXT_PUBLIC_WHATSAPP_CHANNEL_URL");
+
+    const parvBannerSrc = readFileSync(path.join(root, "src/components/PanchangParvBanner.tsx"), "utf8");
+    expect(parvBannerSrc).toContain("w-[90%] mx-auto px-3 py-1.5");
+    expect(parvBannerSrc).toContain("break-words");
+    expect(parvBannerSrc).not.toContain("whitespace-nowrap");
+  });
+
+  it("renders Pushp/Bilvapatra/Aarti ambient canvas above the Shivling stage, wraps Pushpa Mala around Shivlings, and merges dynamic CMS mantras/timers with 15s defaults", async () => {
+    const root = process.cwd();
+    const { mergeVedicStepsWithCms } = await import("@/lib/vedicRitualSteps");
+
+    // Defaults remain 15s with original mantras when CMS overrides are empty
+    const defaultMerged = mergeVedicStepsWithCms(null);
+    expect(defaultMerged).toHaveLength(14);
+    expect(defaultMerged.every((s) => s.durationSeconds === 15)).toBe(true);
+
+    // Custom global default timer & per-step mantra/timer override from Admin CMS
+    const customMerged = mergeVedicStepsWithCms({
+      defaultStepDurationSeconds: 20,
+      stepOverrides: {
+        "1": {
+          sanskritMantra: "ॐ नमः शिवाय कस्टम जल मंत्रम्॥",
+          durationSeconds: 18,
+        },
+        "14": {
+          durationSeconds: 30,
+        },
+      },
+    });
+    expect(customMerged[0].sanskritMantra).toBe("ॐ नमः शिवाय कस्टम जल मंत्रम्॥");
+    expect(customMerged[0].durationSeconds).toBe(18);
+    expect(customMerged[1].durationSeconds).toBe(20);
+    expect(customMerged[1].sanskritMantra).toBe(VEDIC_RITUAL_STEPS[1].sanskritMantra);
+    expect(customMerged[13].durationSeconds).toBe(30);
+
+    const aspectStageSrc = readFileSync(path.join(root, "src/components/darshan/AspectLockedStage.tsx"), "utf8");
+    expect(aspectStageSrc).toContain("z-30 overflow-hidden");
+    expect(aspectStageSrc).toContain("translateZ(30px)");
+
+    const realisticCanvasSrc = readFileSync(path.join(root, "src/components/darshan/RealisticPujaCanvas.tsx"), "utf8");
+    expect(realisticCanvasSrc).toContain("drawWrappedFloralMala");
+    expect(realisticCanvasSrc).not.toContain('alt="Sacred Pushpa Mala"');
+
+    const adminSanctumSrc = readFileSync(path.join(root, "src/components/admin/AdminSanctumManager.tsx"), "utf8");
+    expect(adminSanctumSrc).toContain("Manage 14 Step Mantras & Timers");
+    expect(adminSanctumSrc).toContain("default-step-duration");
   });
 });
 

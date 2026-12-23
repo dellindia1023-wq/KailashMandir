@@ -1,6 +1,7 @@
 import { forwardRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Facebook, Instagram, Youtube, Twitter, ArrowUp, Users } from "lucide-react";
+import { Facebook, Instagram, Youtube, Twitter, ArrowUp, Users, MessageCircle } from "lucide-react";
+import { getTempleWhatsAppChannelUrl } from "@/lib/shareUtils";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -110,12 +111,21 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
               </div>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               {socialLinks.map((social) => (
                 <a key={social.label} href={social.href} target="_blank" rel="noreferrer noopener" aria-label={social.label} className="w-10 h-10 rounded-full bg-primary-foreground/10 hover:bg-gold flex items-center justify-center transition-colors">
                   <social.icon className="h-5 w-5" />
                 </a>
               ))}
+              <a
+                href={getTempleWhatsAppChannelUrl()}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-semibold shadow-md transition-colors"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Join Mandir WhatsApp Channel
+              </a>
             </div>
           </div>
 

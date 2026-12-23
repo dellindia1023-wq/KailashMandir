@@ -64,6 +64,13 @@ const HLSVideoPlayer = ({
     return streamType as "hls" | "youtube" | "upload" | "mobile" | "rtmp" | "rtsp" | "webrtc";
   }, [activeStreamUrl, streamUrl, streamType]);
 
+  // Notify Sanctum audio bus cleanly inside useEffect (never synchronously during render)
+  useEffect(() => {
+    if (isLive && resolvedStreamType === "youtube" && activeStreamUrl && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("km:other-audio-play", { detail: { source: "youtube-live" } }));
+    }
+  }, [isLive, resolvedStreamType, activeStreamUrl]);
+
   // HLS playback
   useEffect(() => {
     if (resolvedStreamType !== "hls") return;
@@ -273,9 +280,6 @@ const HLSVideoPlayer = ({
 
   if (resolvedStreamType === "youtube") {
     const ytId = getYouTubeId(activeStreamUrl || streamUrl);
-    if (ytId && typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("km:other-audio-play", { detail: { source: "youtube-live" } }));
-    }
     return (
       <div ref={containerRef} className="relative w-full h-full aspect-video bg-black overflow-hidden">
         {ytId ? (

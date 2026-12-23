@@ -114,14 +114,16 @@ self.addEventListener("fetch", (event) => {
   if (isNavigation(event.request)) {
     event.respondWith(
       fetch(event.request).catch(() =>
-        caches.match("/index.html").then((r) => r || caches.match("/"))
+        caches.match("/index.html").then((r) => r || caches.match("/") || Response.error())
       )
     );
     return;
   }
 
   if (url.pathname.startsWith("/assets/")) {
-    event.respondWith(fetch(event.request));
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match(event.request).then((r) => r || Response.error()))
+    );
     return;
   }
 
@@ -142,7 +144,7 @@ self.addEventListener("fetch", (event) => {
             }
             return response;
           })
-          .catch(() => cache.match(event.request))
+          .catch(() => cache.match(event.request).then((r) => r || Response.error()))
       )
     );
     return;
@@ -165,12 +167,17 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request).then((r) => r || Response.error()))
     );
     return;
   }
 
+  // Let browser handle external/Supabase REST requests natively unless cached
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(() => caches.match(event.request).then((r) => r || Response.error()))
   );
 });

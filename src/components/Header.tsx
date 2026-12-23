@@ -163,6 +163,12 @@ const Header = () => {
             href: "/social",
             icon: Sparkles,
           },
+          {
+            title: "Vedic Janam Kundli",
+            desc: "Free Lahiri Ayanamsa Lagna chart & Vimshottari Dasha",
+            href: "/kundli",
+            icon: Sparkles,
+          },
         ],
       },
     ],
@@ -181,6 +187,7 @@ const Header = () => {
   const mobileNavLinks = [
     { name: t("nav.home"), href: "/", isRoute: true },
     { name: "Online Puja & Abhishek", href: "/online-puja", isRoute: true },
+    { name: "Vedic Kundli", href: "/kundli", isRoute: true },
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("liveDarshan.title") || "Live Darshan", href: "/live-darshan", isRoute: true },
     { name: t("nav.darshan"), href: "/darshan-timings", isRoute: true },

@@ -25,6 +25,7 @@ const AboutPage = lazy(() => import("./pages/AboutPage"));
 const GalleryPage = lazy(() => import("./pages/GalleryPage"));
 const LiveDarshanPage = lazy(() => import("./pages/LiveDarshanPage"));
 const OnlinePujaPage = lazy(() => import("./pages/OnlinePujaPage"));
+const KundliPage = lazy(() => import("./pages/KundliPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DarshanTimingsPage = lazy(() => import("./pages/DarshanTimingsPage"));
 const DonatePage = lazy(() => import("./pages/DonatePage"));
@@ -129,6 +130,7 @@ const routeDefinitions: RouteObject[] = [
   { path: "/live-darshan", element: <LiveDarshanPage /> },
   { path: "/online-puja", element: <OnlinePujaPage /> },
   { path: "/abhishek", element: <OnlinePujaPage /> },
+  { path: "/kundli", element: <KundliPage /> },
   { path: "/contact", element: <ContactPage /> },
   { path: "/darshan-timings", element: <DarshanTimingsPage /> },
   { path: "/donate", element: <DonatePage /> },

@@ -41,11 +41,12 @@ interface TwinShivlingAbhishekModalProps {
   onOpenChange: (open: boolean) => void;
   deity?: TempleDeity | null;
   customAudioUrl?: string | null;
+  vedicSteps?: VedicRitualStep[];
+  stepAudioUrls?: Record<string, string>;
   onStepComplete?: (sevaType: VirtualSevaType) => Promise<void>;
   onAllStepsComplete?: () => Promise<void>;
 }
 
-const STEP_DURATION_MS = STRICT_STEP_DURATION_SECONDS * 1000;
 const RING_RADIUS = 30;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -54,6 +55,8 @@ export const TwinShivlingAbhishekModal = ({
   onOpenChange,
   deity,
   customAudioUrl,
+  vedicSteps = VEDIC_RITUAL_STEPS,
+  stepAudioUrls,
   onStepComplete,
   onAllStepsComplete,
 }: TwinShivlingAbhishekModalProps) => {
@@ -80,7 +83,10 @@ export const TwinShivlingAbhishekModal = ({
     audioEngineRef.current = new VedicStepAudioEngine();
   }
 
-  const currentStep: VedicRitualStep = VEDIC_RITUAL_STEPS[activeIndex] || VEDIC_RITUAL_STEPS[0];
+  const currentStep: VedicRitualStep = vedicSteps[activeIndex] || vedicSteps[0];
+  const currentStepDurationSec =
+    currentStep.durationSeconds || STRICT_STEP_DURATION_SECONDS;
+  const currentStepDurationMs = currentStepDurationSec * 1000;
 
   const appliedShringar = useMemo<AppliedShringarState>(() => {
     const doneSet = new Set(completedStepNumbers);
@@ -158,11 +164,13 @@ export const TwinShivlingAbhishekModal = ({
 
   const finishStep = useCallback(
     async (stepIdx: number) => {
-      const finishedStep = VEDIC_RITUAL_STEPS[stepIdx];
+      const finishedStep = vedicSteps[stepIdx];
       if (!finishedStep) return;
 
+      const finishedDurationMs =
+        (finishedStep.durationSeconds || STRICT_STEP_DURATION_SECONDS) * 1000;
       setIsStepRunning(false);
-      setElapsedMs(STEP_DURATION_MS);
+      setElapsedMs(finishedDurationMs);
       audioEngineRef.current?.stopPreviousTrack();
 
       if (finishedStep.stepNumber === 14) {
@@ -178,7 +186,7 @@ export const TwinShivlingAbhishekModal = ({
       }
 
       const nextIdx = stepIdx + 1;
-      if (nextIdx < VEDIC_RITUAL_STEPS.length) {
+      if (nextIdx < vedicSteps.length) {
         setUnlockedIndex((prev) => Math.max(prev, nextIdx));
         if (autoAdvance) {
           setActiveIndex(nextIdx);
@@ -196,12 +204,12 @@ export const TwinShivlingAbhishekModal = ({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [autoAdvance, onAllStepsComplete, onStepComplete]
+    [autoAdvance, onAllStepsComplete, onStepComplete, vedicSteps]
   );
 
   const startStepByIndex = useCallback(
     (stepIdx: number) => {
-      const step = VEDIC_RITUAL_STEPS[stepIdx];
+      const step = vedicSteps[stepIdx];
       if (!step) return;
 
       if (rafRef.current !== null) {
@@ -209,6 +217,7 @@ export const TwinShivlingAbhishekModal = ({
         rafRef.current = null;
       }
 
+      const stepMs = (step.durationSeconds || STRICT_STEP_DURATION_SECONDS) * 1000;
       setActiveIndex(stepIdx);
       setElapsedMs(0);
       setIsStepRunning(true);
@@ -218,8 +227,12 @@ export const TwinShivlingAbhishekModal = ({
         navigator.vibrate(35);
       }
 
+      const stepTrackUrl =
+        stepAudioUrls?.[String(step.stepNumber)] ||
+        (step.stepNumber === 14 ? customAudioUrl : null);
+
       audioEngineRef.current?.playStepMantra(step, {
-        customTrackUrl: step.stepNumber === 14 ? customAudioUrl : null,
+        customTrackUrl: stepTrackUrl,
         muted,
         onInstrumentPulse: () => {
           setBellRinging(true);
@@ -235,8 +248,8 @@ export const TwinShivlingAbhishekModal = ({
 
       const tickProgress = (now: number) => {
         const diff = now - stepStartTsRef.current;
-        if (diff >= STEP_DURATION_MS) {
-          setElapsedMs(STEP_DURATION_MS);
+        if (diff >= stepMs) {
+          setElapsedMs(stepMs);
           rafRef.current = null;
           void finishStep(stepIdx);
           return;
@@ -247,7 +260,7 @@ export const TwinShivlingAbhishekModal = ({
 
       rafRef.current = requestAnimationFrame(tickProgress);
     },
-    [customAudioUrl, finishStep, muted]
+    [customAudioUrl, finishStep, muted, stepAudioUrls, vedicSteps]
   );
 
   const handleExitModal = () => {
@@ -262,7 +275,10 @@ export const TwinShivlingAbhishekModal = ({
       return;
     }
     if (idx > unlockedIndex) {
-      showSubtleHint(`🔒 Complete "${VEDIC_RITUAL_STEPS[unlockedIndex].shortLabel}" (15s) first`);
+      const lockedStep = vedicSteps[unlockedIndex];
+      showSubtleHint(
+        `🔒 Complete "${lockedStep.shortLabel}" (${lockedStep.durationSeconds}s) first`
+      );
       return;
     }
     startStepByIndex(idx);
@@ -289,8 +305,8 @@ export const TwinShivlingAbhishekModal = ({
     }
   }, [activeIndex]);
 
-  const progressFraction = Math.min(1, Math.max(0, elapsedMs / STEP_DURATION_MS));
-  const remainingSeconds = Math.max(0, Math.ceil((STEP_DURATION_MS - elapsedMs) / 1000));
+  const progressFraction = Math.min(1, Math.max(0, elapsedMs / currentStepDurationMs));
+  const remainingSeconds = Math.max(0, Math.ceil((currentStepDurationMs - elapsedMs) / 1000));
   const dashOffset = RING_CIRCUMFERENCE * (1 - progressFraction);
 
   return (
@@ -462,8 +478,8 @@ export const TwinShivlingAbhishekModal = ({
                   {isStepRunning
                     ? `⏱️ ${remainingSeconds}s`
                     : completedStepNumbers.includes(currentStep.stepNumber)
-                    ? "✓ 15s Done"
-                    : "15s Step"}
+                    ? `✓ ${currentStepDurationSec}s Done`
+                    : `${currentStepDurationSec}s Step`}
                 </span>
                 <div className="h-1.5 flex-1 rounded-full bg-white/15 overflow-hidden">
                   <div
@@ -488,7 +504,7 @@ export const TwinShivlingAbhishekModal = ({
               ref={stepRowRef}
               className="max-w-3xl mx-auto flex items-center gap-3 overflow-x-auto scrollbar-hide px-2 py-1"
             >
-              {VEDIC_RITUAL_STEPS.map((step, idx) => {
+              {vedicSteps.map((step, idx) => {
                 const isActive = idx === activeIndex;
                 const isCompleted = completedStepNumbers.includes(step.stepNumber);
                 const isLocked = idx > unlockedIndex && !isCompleted;
@@ -593,7 +609,7 @@ export const TwinShivlingAbhishekModal = ({
                   ) : (
                     <>
                       <Play className="h-4 w-4 mr-2" />
-                      Begin Step {currentStep.stepNumber}: {currentStep.shortLabel} (15s Mantra)
+                      Begin Step {currentStep.stepNumber}: {currentStep.shortLabel} ({currentStepDurationSec}s Mantra)
                     </>
                   )}
                 </Button>

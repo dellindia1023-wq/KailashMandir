@@ -1,5 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isMissingRelationError } from "@/lib/coupons";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 export type TestimonialSourceType = "puja" | "donation" | "tour" | "general";
 
@@ -41,19 +45,22 @@ function hydrateFromCampaign(row: any): DevoteeTestimonial {
 }
 
 export async function fetchApprovedTestimonials(): Promise<DevoteeTestimonial[]> {
-  const { data, error } = await (supabase.from("devotee_testimonials" as any) as any)
-    .select("*")
-    .eq("is_approved", true)
-    .order("is_featured", { ascending: false })
-    .order("created_at", { ascending: false });
+  if (!isOptionalEndpointMissing("table:devotee_testimonials")) {
+    const { data, error } = await (supabase.from("devotee_testimonials" as any) as any)
+      .select("*")
+      .eq("is_approved", true)
+      .order("is_featured", { ascending: false })
+      .order("created_at", { ascending: false });
 
-  if (!error) {
-    return ((data || []) as any[]).map((r) => ({ ...r, storage_source: "devotee_testimonials" as const }));
-  }
+    if (!error) {
+      return ((data || []) as any[]).map((r) => ({ ...r, storage_source: "devotee_testimonials" as const }));
+    }
 
-  if (!isMissingRelationError(error)) {
-    console.warn("Failed fetching devotee_testimonials:", error);
-    return [];
+    if (!isMissingRelationError(error)) {
+      console.warn("Failed fetching devotee_testimonials:", error);
+      return [];
+    }
+    markOptionalEndpointMissingIf404("table:devotee_testimonials", error);
   }
 
   const { data: campData } = await supabase

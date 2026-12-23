@@ -137,8 +137,15 @@ export const AspectLockedStage = ({
         {children}
       </div>
 
-      {/* Full-Viewport Ambient Layer (Leaves, Petals, Instruments, Aarti) */}
-      {ambientChildren}
+      {/* Full-Viewport Ambient Layer Above Sanctum Image (Pushp, Bilvapatra, Diya, Aarti Thali) */}
+      {ambientChildren && (
+        <div
+          className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
+          style={{ transform: "perspective(1100px) translateZ(30px)" }}
+        >
+          {ambientChildren}
+        </div>
+      )}
     </div>
   );
 };

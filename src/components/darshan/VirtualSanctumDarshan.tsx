@@ -32,16 +32,21 @@ import HLSVideoPlayer from "@/components/HLSVideoPlayer";
 import AspectLockedStage, {
   resolveTargetsForPhoto,
 } from "@/components/darshan/AspectLockedStage";
-import SanctumRitualCanvas, {
+import RealisticPujaCanvas, {
   type ActiveRitualEffect,
   type AppliedShringarState,
-} from "@/components/darshan/SanctumRitualCanvas";
+} from "@/components/darshan/RealisticPujaCanvas";
+import { shareContentOrCard } from "@/lib/shareUtils";
 import {
   fetchLiveStreamSettings,
   normalizeLiveStreamSettings,
   resolveLiveStreamState,
 } from "@/lib/liveStreamSettings";
-import { getAgraDailyPanchang, fetchPanchangOverride } from "@/lib/panchang";
+import {
+  formatPakshaTithi,
+  getAgraDailyPanchang,
+  fetchPanchangOverride,
+} from "@/lib/panchang";
 import {
   fetchVirtualSevaSummary,
   recordVirtualSevaOffering,
@@ -58,8 +63,8 @@ import {
   type TempleSanctumSettings,
 } from "@/lib/sanctumDeities";
 import {
+  mergeVedicStepsWithCms,
   STRICT_STEP_DURATION_SECONDS,
-  VEDIC_RITUAL_STEPS,
   type VedicRitualStep,
 } from "@/lib/vedicRitualSteps";
 import {
@@ -84,7 +89,6 @@ interface VirtualSanctumDarshanProps {
   dashboardEmbedded?: boolean;
 }
 
-const STEP_DURATION_MS = STRICT_STEP_DURATION_SECONDS * 1000;
 const BACKGROUND_AUDIO_AUTO_STOP_MS = 15 * 60 * 1000;
 const RING_RADIUS = 28;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -200,6 +204,8 @@ export const VirtualSanctumDarshan = ({
   const stepStartTsRef = useRef<number>(0);
   const stepRafRef = useRef<number | null>(null);
   const filterStripRef = useRef<HTMLDivElement | null>(null);
+  const reelsFeedRef = useRef<HTMLDivElement | null>(null);
+  const slideRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const hintTimerRef = useRef<number | null>(null);
   const bellTimerRef = useRef<number | null>(null);
   const damruTimerRef = useRef<number | null>(null);
@@ -230,8 +236,20 @@ export const VirtualSanctumDarshan = ({
     [deities, activeDeitySlug]
   );
 
+  const vedicSteps = useMemo(
+    () =>
+      mergeVedicStepsWithCms({
+        defaultStepDurationSeconds: sanctumSettings.default_step_duration_seconds,
+        stepOverrides: sanctumSettings.step_overrides,
+      }),
+    [sanctumSettings.default_step_duration_seconds, sanctumSettings.step_overrides]
+  );
+
   const currentVedicStep: VedicRitualStep =
-    VEDIC_RITUAL_STEPS[activeStepIndex] || VEDIC_RITUAL_STEPS[0];
+    vedicSteps[activeStepIndex] || vedicSteps[0];
+  const currentStepDurationSec =
+    currentVedicStep.durationSeconds || STRICT_STEP_DURATION_SECONDS;
+  const currentStepDurationMs = currentStepDurationSec * 1000;
 
   const resolvedAudioUrl = activeDeity?.audio_url || sanctumSettings.background_audio_url || "";
   const resolvedAudioTitle =
@@ -669,11 +687,13 @@ export const VirtualSanctumDarshan = ({
   // ═══ STRICT 14-STEP VEDIC RUDRABHISHEK & MAHA AARTI ENGINE ═══
   const finishVedicStep = useCallback(
     async (stepIdx: number) => {
-      const finishedStep = VEDIC_RITUAL_STEPS[stepIdx];
+      const finishedStep = vedicSteps[stepIdx];
       if (!finishedStep) return;
 
+      const finishedDurationMs =
+        (finishedStep.durationSeconds || STRICT_STEP_DURATION_SECONDS) * 1000;
       setIsStepRunning(false);
-      setStepElapsedMs(STEP_DURATION_MS);
+      setStepElapsedMs(finishedDurationMs);
       stepAudioEngineRef.current?.stopPreviousTrack();
 
       setCompletedStepNumbers((prev) =>
@@ -683,7 +703,7 @@ export const VirtualSanctumDarshan = ({
       await logSeva(finishedStep.sevaType);
 
       const nextIdx = stepIdx + 1;
-      if (nextIdx < VEDIC_RITUAL_STEPS.length) {
+      if (nextIdx < vedicSteps.length) {
         setUnlockedStepIndex((prev) => Math.max(prev, nextIdx));
         setActiveStepIndex(nextIdx);
         if (autoAdvance) {
@@ -699,12 +719,12 @@ export const VirtualSanctumDarshan = ({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [autoAdvance, logSeva]
+    [autoAdvance, logSeva, vedicSteps]
   );
 
   const startVedicStep = useCallback(
     (stepIdx: number) => {
-      const step = VEDIC_RITUAL_STEPS[stepIdx];
+      const step = vedicSteps[stepIdx];
       if (!step || !isOnlinePujaRouteRuntime()) return;
 
       if (stepRafRef.current !== null) {
@@ -712,6 +732,7 @@ export const VirtualSanctumDarshan = ({
         stepRafRef.current = null;
       }
 
+      const stepMs = (step.durationSeconds || STRICT_STEP_DURATION_SECONDS) * 1000;
       setActiveStepIndex(stepIdx);
       setStepElapsedMs(0);
       setIsStepRunning(true);
@@ -750,8 +771,8 @@ export const VirtualSanctumDarshan = ({
           return;
         }
         const diff = now - stepStartTsRef.current;
-        if (diff >= STEP_DURATION_MS) {
-          setStepElapsedMs(STEP_DURATION_MS);
+        if (diff >= stepMs) {
+          setStepElapsedMs(stepMs);
           stepRafRef.current = null;
           void finishVedicStep(stepIdx);
           return;
@@ -771,6 +792,7 @@ export const VirtualSanctumDarshan = ({
       pauseBackgroundAudioOnly,
       resolvedAudioUrl,
       sanctumSettings.step_audio_urls,
+      vedicSteps,
     ]
   );
 
@@ -811,12 +833,15 @@ export const VirtualSanctumDarshan = ({
 
   const handleFilterOrbClick = (idx: number) => {
     if (isStepRunning) {
-      const rem = Math.max(0, Math.ceil((STEP_DURATION_MS - stepElapsedMs) / 1000));
+      const rem = Math.max(0, Math.ceil((currentStepDurationMs - stepElapsedMs) / 1000));
       showHint(`⏱️ ${currentVedicStep.shortLabel} in progress (${rem}s)`);
       return;
     }
     if (idx > unlockedStepIndex) {
-      showHint(`🔒 Complete "${VEDIC_RITUAL_STEPS[unlockedStepIndex].shortLabel}" (15s) first`);
+      const lockedStep = vedicSteps[unlockedStepIndex];
+      showHint(
+        `🔒 Complete "${lockedStep.shortLabel}" (${lockedStep.durationSeconds}s) first`
+      );
       return;
     }
     startVedicStep(idx);
@@ -852,11 +877,14 @@ export const VirtualSanctumDarshan = ({
       navigator.vibrate(35);
     }
 
+    const stepObj = vedicSteps[matchingStepIdx] || vedicSteps[0];
+    const quickSec = stepObj.durationSeconds || STRICT_STEP_DURATION_SECONDS;
+    const quickMs = quickSec * 1000;
+
     setQuickEffect(effect);
     setStatusLabel(bannerText);
-    setQuickCountdown(STRICT_STEP_DURATION_SECONDS);
+    setQuickCountdown(quickSec);
 
-      const stepObj = VEDIC_RITUAL_STEPS[matchingStepIdx] || VEDIC_RITUAL_STEPS[0];
     pauseBackgroundAudioOnly(false);
     otherAudioPlayingRef.current = true;
     stepAudioEngineRef.current?.playStepMantra(stepObj, {
@@ -871,7 +899,7 @@ export const VirtualSanctumDarshan = ({
     if (quickTimerRef.current) window.clearTimeout(quickTimerRef.current);
     if (quickIntervalRef.current) window.clearInterval(quickIntervalRef.current);
 
-    let left = STRICT_STEP_DURATION_SECONDS;
+    let left = quickSec;
     quickIntervalRef.current = window.setInterval(() => {
       left -= 1;
       setQuickCountdown(Math.max(0, left));
@@ -887,7 +915,7 @@ export const VirtualSanctumDarshan = ({
       stepAudioEngineRef.current?.stopPreviousTrack();
       otherAudioPlayingRef.current = false;
       setStatusLabel(`🙏 ${activeDeity.name} Seva Arpit — Har Har Mahadev`);
-    }, STEP_DURATION_MS);
+    }, quickMs);
 
     void logSeva(sevaType);
   };
@@ -899,7 +927,7 @@ export const VirtualSanctumDarshan = ({
       if (stageMode === "live") setStageMode("shringar_photo");
       pauseBackgroundAudioOnly(false);
       otherAudioPlayingRef.current = true;
-      const mahaAartiStep = VEDIC_RITUAL_STEPS[13];
+      const mahaAartiStep = vedicSteps[13] || vedicSteps[vedicSteps.length - 1];
       const preferredTrack =
         activeDeity.slug !== "kailash-mahadev" && activeDeity.audio_url
           ? activeDeity.audio_url
@@ -1007,14 +1035,52 @@ export const VirtualSanctumDarshan = ({
     }
   };
 
-  const handleWhatsAppShare = () => {
-    const text = `Aaj ke ${activeDeity.name} Online Puja aur Abhishek karein (Kailash Mahadev Mandir, Agra): https://kailashmahadev.in/online-puja`;
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(text)}`,
-      "_blank",
-      "noopener,noreferrer"
-    );
+  const handleWhatsAppShare = async () => {
+    await shareContentOrCard({
+      title: `${activeDeity.name} Online Puja — Kailash Mahadev Mandir`,
+      text: `🙏 Aaj ke ${activeDeity.name} Online Puja aur Abhishek karein (Kailash Mahadev Mandir, Agra):`,
+      url: "https://kailashmahadev.in/online-puja",
+    });
   };
+
+  const scrollToDeitySlide = useCallback((slug: string) => {
+    setActiveDeitySlug(slug);
+    const el = slideRefs.current[slug];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
+  // Sync active deity automatically as user vertically scrolls the Reels feed
+  useEffect(() => {
+    const root = reelsFeedRef.current;
+    if (!root || typeof IntersectionObserver === "undefined" || ritualMode !== "darshan") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            const slug = entry.target.getAttribute("data-deity-slug");
+            if (slug && slug !== activeDeitySlug) {
+              setActiveDeitySlug(slug);
+              const found = deities.find((d) => d.slug === slug);
+              if (found) setStatusLabel(`🙏 Darshan: ${found.name}`);
+            }
+          }
+        }
+      },
+      { root, threshold: [0.6] }
+    );
+
+    deities.forEach((d) => {
+      const node = slideRefs.current[d.slug];
+      if (node) observer.observe(node);
+    });
+
+    return () => observer.disconnect();
+  }, [activeDeitySlug, deities, ritualMode]);
 
   const currentTicker = useMemo(() => {
     if (tickerItems.length === 0) return null;
@@ -1071,8 +1137,8 @@ export const VirtualSanctumDarshan = ({
     activeDeity.shrine_mode === "twin_abhishek" || activeDeity.shrine_mode === "single_abhishek";
   const singleStream = activeDeity.shrine_mode !== "twin_abhishek";
 
-  const stepProgressFraction = Math.min(1, Math.max(0, stepElapsedMs / STEP_DURATION_MS));
-  const stepRemainingSec = Math.max(0, Math.ceil((STEP_DURATION_MS - stepElapsedMs) / 1000));
+  const stepProgressFraction = Math.min(1, Math.max(0, stepElapsedMs / currentStepDurationMs));
+  const stepRemainingSec = Math.max(0, Math.ceil((currentStepDurationMs - stepElapsedMs) / 1000));
   const dashOffset = RING_CIRCUMFERENCE * (1 - stepProgressFraction);
   const translitWords = useMemo(
     () => currentVedicStep.chantSpeechText.split(" "),
@@ -1088,9 +1154,9 @@ export const VirtualSanctumDarshan = ({
       className={
         fullScreenMode
           ? `relative w-full ${
-              dashboardEmbedded ? "h-[calc(100dvh-4rem)]" : "h-dvh md:h-[calc(100dvh-5rem)] pb-[64px] md:pb-0"
-            } bg-amber-50 text-amber-950 dark:bg-[#14050a] dark:text-white flex flex-col overflow-hidden transition-colors`
-          : "relative w-full max-w-4xl mx-auto h-[82dvh] min-h-[540px] rounded-3xl border-2 border-gold/45 bg-amber-50 text-amber-950 dark:bg-[#14050a] dark:text-white flex flex-col overflow-hidden shadow-2xl transition-colors"
+              dashboardEmbedded ? "h-[calc(100dvh-4rem)]" : "min-h-dvh h-dvh md:h-[calc(100dvh-5rem)] pb-[64px] md:pb-0"
+            } bg-black text-white flex flex-col overflow-hidden`
+          : "relative w-full max-w-4xl mx-auto h-[84dvh] min-h-[540px] rounded-3xl border-2 border-gold/45 bg-black text-white flex flex-col overflow-hidden shadow-2xl"
       }
     >
       {inRouter && <SanctumRouteWatcher onRouteChange={setCurrentPath} />}
@@ -1111,8 +1177,8 @@ export const VirtualSanctumDarshan = ({
 
       {/* TOP BAR (THEME-AWARE LIGHT & DARK MODE) + MULTI-DEITY SWITCHER */}
       <div className="relative z-30 shrink-0 bg-gradient-to-b from-amber-100/95 via-orange-50/95 to-amber-50/90 text-amber-950 border-b border-amber-300/60 dark:from-[#3d140a]/95 dark:via-[#2c0d0c]/90 dark:to-[#1f070c]/80 dark:text-white dark:border-amber-400/20 backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2 px-3 sm:px-5 pt-2.5 pb-1.5">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 px-3 sm:px-5 pt-2.5 pb-1.5">
+          <div className="flex items-center gap-2 min-w-0 flex-1 basis-auto">
             {ritualMode === "vedic14" ? (
               <button
                 type="button"
@@ -1134,7 +1200,7 @@ export const VirtualSanctumDarshan = ({
               )
             )}
 
-            <div className="min-w-0">
+            <div className="hidden sm:block min-w-0">
               <p className="text-[10px] uppercase tracking-[0.16em] text-amber-700 dark:text-amber-300/90 font-semibold truncate">
                 {ritualMode === "vedic14"
                   ? `Phase ${currentVedicStep.phaseIndex}/3 · ${currentVedicStep.phase}`
@@ -1173,6 +1239,19 @@ export const VirtualSanctumDarshan = ({
               </Link>
             )}
           </div>
+
+          {/* Mobile full-width clean deity/phase label row so it never crushes to 1 letter */}
+          <div className="w-full sm:hidden min-w-0">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-amber-700 dark:text-amber-300/90 font-semibold truncate">
+              {ritualMode === "vedic14"
+                ? `Phase ${currentVedicStep.phaseIndex}/3 · ${currentVedicStep.phase}`
+                : sanctumSettings.daily_darshan_heading || "Har Har Mahadev · Aaj Ke Darshan"}
+            </p>
+            <p className="font-heading font-bold text-xs truncate">
+              {activeDeity.hindi_name || activeDeity.name} ·{" "}
+              {ritualMode === "vedic14" ? currentVedicStep.hindiTitle : panchang.dateLabel}
+            </p>
+          </div>
         </div>
 
         {/* Multi-Deity Circular Switcher (Only in Darshan Mode) */}
@@ -1187,7 +1266,7 @@ export const VirtualSanctumDarshan = ({
                   type="button"
                   onClick={() => {
                     ensureAudioPlayingOnInteraction();
-                    setActiveDeitySlug(deity.slug);
+                    scrollToDeitySlide(deity.slug);
                     setStatusLabel(`🙏 Darshan: ${deity.name}`);
                   }}
                   className="flex flex-col items-center gap-1 shrink-0 min-w-[64px]"
@@ -1223,8 +1302,8 @@ export const VirtualSanctumDarshan = ({
         )}
       </div>
 
-      {/* FULL-HEIGHT STRETCHING SANCTUM STAGE (ZERO TINY COLLAPSE ON ANY DEVICE) */}
-      <div className="relative flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center">
+      {/* FULL-SCREEN VERTICAL REELS SANCTUM FEED (100dvh Scroll-Snap) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
         {stageMode === "live" && streamConfig.url && ritualMode === "darshan" ? (
           <div className="w-full h-full flex items-center justify-center bg-black">
             <HLSVideoPlayer
@@ -1237,44 +1316,98 @@ export const VirtualSanctumDarshan = ({
             />
           </div>
         ) : (
-          <AspectLockedStage
-            imageSrc={currentImageSrc}
-            imageAlt={`${activeDeity.name} Sanctum Darshan`}
-            maxImageHeightRatio={ritualMode === "vedic14" ? 0.88 : 0.94}
-            ambientChildren={
-              <SanctumRitualCanvas
-                layerMode="ambient"
-                activeEffect={effectiveRitualEffect}
-                aartiActive={isEffectiveAartiActive}
-                diyaLit={ritualMode === "vedic14" ? currentVedicStep.phaseIndex >= 2 : true}
-                singleStream={singleStream}
-                targets={activeTargets}
-                bellRinging={bellRinging}
-                damruShaking={damruShaking}
-                showKalash={sanctumSettings.show_abhishek_kalash !== false}
-              />
-            }
+          <div
+            ref={reelsFeedRef}
+            className={`w-full h-full ${
+              ritualMode === "darshan"
+                ? "snap-y snap-mandatory overflow-y-scroll no-scrollbar"
+                : "overflow-hidden"
+            }`}
           >
-            <SanctumRitualCanvas
-              layerMode="aligned"
-              activeEffect={effectiveRitualEffect}
-              aartiActive={false}
-              diyaLit={false}
-              singleStream={singleStream}
-              targets={activeTargets}
-              appliedShringar={appliedShringar}
-              showKalash={sanctumSettings.show_abhishek_kalash !== false}
-            />
-          </AspectLockedStage>
+            {(ritualMode === "vedic14" ? [activeDeity] : deities).map((deity) => {
+              const isCurrent = deity.slug === activeDeity.slug;
+              const slideImageSrc =
+                ritualMode === "vedic14"
+                  ? currentImageSrc
+                  : stageMode === "abhishek_photo"
+                  ? deity.abhishek_image_url ||
+                    deity.shringar_image_url ||
+                    "/images/sanctum/twin-shivling-abhishek.jpg"
+                  : deity.shringar_image_url ||
+                    deity.abhishek_image_url ||
+                    "/images/sanctum/twin-shivling-shringar.jpg";
+              const slideTargets = resolveTargetsForPhoto(deity, slideImageSrc);
+              const slideSingle = deity.shrine_mode !== "twin_abhishek";
+
+              return (
+                <div
+                  key={deity.id}
+                  ref={(el) => {
+                    slideRefs.current[deity.slug] = el;
+                  }}
+                  data-deity-slug={deity.slug}
+                  className="relative w-full h-full min-h-full snap-start snap-always overflow-hidden bg-black flex items-center justify-center"
+                >
+                  <AspectLockedStage
+                    imageSrc={slideImageSrc}
+                    imageAlt={`${deity.name} Sanctum Darshan`}
+                    maxImageHeightRatio={ritualMode === "vedic14" ? 0.88 : 0.94}
+                    ambientChildren={
+                      <>
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/85 z-10"
+                        />
+                        {isCurrent && (
+                          <RealisticPujaCanvas
+                            layerMode="ambient"
+                            activeEffect={effectiveRitualEffect}
+                            aartiActive={isEffectiveAartiActive}
+                            diyaLit={ritualMode === "vedic14" ? currentVedicStep.phaseIndex >= 2 : true}
+                            singleStream={slideSingle}
+                            targets={slideTargets}
+                          />
+                        )}
+                      </>
+                    }
+                  >
+                    {isCurrent && (
+                      <RealisticPujaCanvas
+                        layerMode="aligned"
+                        activeEffect={effectiveRitualEffect}
+                        aartiActive={false}
+                        diyaLit={false}
+                        singleStream={slideSingle}
+                        targets={slideTargets}
+                        appliedShringar={appliedShringar}
+                      />
+                    )}
+                  </AspectLockedStage>
+                </div>
+              );
+            })}
+          </div>
         )}
 
-        {/* Top Stage Pill */}
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/70 text-amber-100 px-3.5 py-1 shadow-lg border border-amber-300/45 backdrop-blur-md text-center max-w-[76vw] truncate">
-          <span className="text-[11px] font-bold">
-            {ritualMode === "vedic14"
-              ? `Step ${currentVedicStep.stepNumber}/14 · ${currentVedicStep.title}`
-              : `${activeDeity.icon_emoji} ${activeDeity.name} · ${panchang.tithi}`}
-          </span>
+        {/* Top Stage Pill (Wrapped Safe Width, Zero Duplicate Paksha Text + Auto Parv Highlight) */}
+        <div className="pointer-events-none absolute top-2.5 inset-x-0 z-30 flex flex-col items-center gap-1 px-2">
+          <div className="w-[90%] mx-auto px-3 py-1.5 rounded-2xl bg-black/65 text-amber-100 shadow-lg border border-amber-300/45 backdrop-blur-md text-center">
+            <p className="text-[11px] font-bold leading-tight break-words">
+              {ritualMode === "vedic14"
+                ? `Step ${currentVedicStep.stepNumber}/14 · ${currentVedicStep.title}`
+                : `${activeDeity.icon_emoji} ${activeDeity.name} · ${formatPakshaTithi(
+                    panchang.paksha,
+                    panchang.tithi
+                  )}`}
+            </p>
+          </div>
+          {ritualMode === "darshan" && (panchang.adminFestivalNote || panchang.parv?.parvTitle) && (
+            <div className="w-[90%] mx-auto px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/80 via-orange-600/80 to-rose-600/80 text-white border border-amber-200/70 text-center shadow-md backdrop-blur-md">
+              <p className="text-[10px] font-extrabold leading-tight break-words">
+                ✨ {panchang.adminFestivalNote || panchang.parv?.parvTitle}
+              </p>
+            </div>
+          )}
         </div>
 
         {(inlineHint || quickCountdown > 0) && (
@@ -1597,8 +1730,8 @@ export const VirtualSanctumDarshan = ({
                 </div>
               )}
 
-              {/* Synchronized Dual-Script Mantra Karaoke */}
-              <div className="max-w-2xl mx-auto text-center space-y-0.5 px-2">
+              {/* Synchronized Dual-Script Mantra Karaoke Inside High-Contrast Translucent Backdrop */}
+              <div className="max-w-2xl mx-auto rounded-2xl bg-black/70 border border-amber-400/30 backdrop-blur-md text-center space-y-1 px-3.5 py-2 shadow-xl">
                 <p className="font-heading text-xs sm:text-base font-bold text-amber-200 leading-snug drop-shadow">
                   {currentVedicStep.sanskritMantra}
                 </p>
@@ -1609,7 +1742,7 @@ export const VirtualSanctumDarshan = ({
                       className={`inline-block mr-1 transition-colors duration-150 ${
                         wIdx <= activeKaraokeWordIndex
                           ? "text-amber-300 font-semibold"
-                          : "text-white/70"
+                          : "text-white/80"
                       }`}
                     >
                       {word}
@@ -1624,7 +1757,7 @@ export const VirtualSanctumDarshan = ({
                     ? `⏱️ ${stepRemainingSec}s`
                     : completedStepNumbers.includes(currentVedicStep.stepNumber)
                     ? "✓ Done"
-                    : "15s Step"}
+                    : `${currentStepDurationSec}s Step`}
                 </span>
                 <div className="h-1.5 flex-1 rounded-full bg-white/20 overflow-hidden">
                   <div
@@ -1643,7 +1776,7 @@ export const VirtualSanctumDarshan = ({
                 ref={filterStripRef}
                 className="max-w-3xl mx-auto flex items-center gap-2.5 overflow-x-auto snap-x snap-mandatory scrollbar-hide px-6 py-1"
               >
-                {VEDIC_RITUAL_STEPS.map((step, idx) => {
+                {vedicSteps.map((step, idx) => {
                   const isActive = idx === activeStepIndex;
                   const isCompleted = completedStepNumbers.includes(step.stepNumber);
                   const isLocked = idx > unlockedStepIndex && !isCompleted;
@@ -1740,7 +1873,7 @@ export const VirtualSanctumDarshan = ({
                     ) : (
                       <>
                         <Play className="h-3.5 w-3.5 mr-1.5" />
-                        Start {currentVedicStep.shortLabel} (15s Mantra)
+                        Start {currentVedicStep.shortLabel} ({currentStepDurationSec}s Mantra)
                       </>
                     )}
                   </Button>

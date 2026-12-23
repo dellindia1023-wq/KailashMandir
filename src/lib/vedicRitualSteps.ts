@@ -60,7 +60,67 @@ export interface VedicRitualStep {
   acoustic: VedicStepAcousticProfile;
 }
 
+export interface VedicStepCmsOverride {
+  title?: string | null;
+  hindiTitle?: string | null;
+  sanskritMantra?: string | null;
+  chantSpeechText?: string | null;
+  meaning?: string | null;
+  durationSeconds?: number | null;
+}
+
+export interface VedicStepsCmsConfig {
+  defaultStepDurationSeconds?: number | null;
+  stepOverrides?: Record<string, VedicStepCmsOverride> | null;
+}
+
 export const STRICT_STEP_DURATION_SECONDS = 15;
+export const MIN_STEP_DURATION_SECONDS = 5;
+export const MAX_STEP_DURATION_SECONDS = 300;
+
+export function normalizeStepDurationSeconds(
+  value: unknown,
+  fallback: number = STRICT_STEP_DURATION_SECONDS
+): number {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.max(
+    MIN_STEP_DURATION_SECONDS,
+    Math.min(MAX_STEP_DURATION_SECONDS, Math.round(num))
+  );
+}
+
+/**
+ * Merges CMS-saved Vedic mantra overrides and custom step timers on top of the
+ * canonical 14-step defaults. Any blank/unconfigured field falls back automatically
+ * to the built-in Sanskrit mantras and the configured default timer (15s normal).
+ */
+export function mergeVedicStepsWithCms(
+  config?: VedicStepsCmsConfig | null
+): VedicRitualStep[] {
+  const globalDefaultDuration = normalizeStepDurationSeconds(
+    config?.defaultStepDurationSeconds,
+    STRICT_STEP_DURATION_SECONDS
+  );
+  const overrides = config?.stepOverrides || {};
+
+  return VEDIC_RITUAL_STEPS.map((base) => {
+    const ov = overrides[String(base.stepNumber)];
+    const stepDuration = normalizeStepDurationSeconds(
+      ov?.durationSeconds,
+      globalDefaultDuration
+    );
+    return {
+      ...base,
+      title: ov?.title?.trim() || base.title,
+      hindiTitle: ov?.hindiTitle?.trim() || base.hindiTitle,
+      sanskritMantra: ov?.sanskritMantra?.trim() || base.sanskritMantra,
+      chantSpeechText: ov?.chantSpeechText?.trim() || base.chantSpeechText,
+      meaning: ov?.meaning?.trim() || base.meaning,
+      durationSeconds: stepDuration,
+    };
+  });
+}
 
 export const VEDIC_RITUAL_STEPS: VedicRitualStep[] = [
   // ═══ PHASE 1: SNAN & PANCHAMRIT ABHISHEK (Steps 1-7) ═══
