@@ -26,7 +26,8 @@ export class VedicAudioPlayer {
   playInstrument(
     instrumentKey: string,
     customUrl?: string | null,
-    onSynthFallback?: (() => void) | null
+    onSynthFallback?: (() => void) | null,
+    durationMs?: number
   ): Promise<boolean>;
 }
 

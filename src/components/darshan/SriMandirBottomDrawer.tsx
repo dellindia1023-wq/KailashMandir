@@ -8,6 +8,7 @@ import {
   type SriMandirTabKey,
 } from "@/lib/sriMandirOfferings";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { SanctumAssetImage, type SanctumAssetFallbackKind } from "@/components/darshan/SanctumAssetImage";
 
 interface SriMandirBottomDrawerProps {
   open: boolean;
@@ -33,122 +34,42 @@ const TAB_ICON_MAP: Record<SriMandirTabKey, typeof Flower2> = {
 };
 
 function renderItemBadgeArt(item: SriMandirOfferingItem) {
-  if (item.asset_url) {
-    return (
-      <img
-        src={item.asset_url}
-        alt={item.title_hi}
-        className="w-10 h-10 object-contain drop-shadow-sm select-none"
-      />
-    );
-  }
-  const c = item.color_hex || "#f97316";
-  if (item.effect_key === "inst_shankh") {
-    return <img src="/assets/puja/shankh-icon.png" alt={item.title_hi} className="w-10 h-10 object-contain drop-shadow-sm select-none" />;
-  }
-  if (item.effect_key === "inst_bell") {
-    return <img src="/assets/puja/brass-bell-icon.png" alt={item.title_hi} className="w-10 h-10 object-contain drop-shadow-sm select-none" />;
-  }
-  if (item.tab_key === "thali") {
-    const tint =
-      item.effect_key === "thali_silver"
-        ? "grayscale brightness-115"
+  const thaliTint =
+    item.tab_key === "thali"
+      ? item.effect_key === "thali_silver"
+        ? "grayscale brightness-115 contrast-110"
         : item.effect_key === "thali_gold"
         ? "saturate-150 brightness-105"
         : item.effect_key === "thali_kundan"
         ? "sepia-[0.2] saturate-150"
-        : "";
-    return <img src="/assets/puja/aarti-thali.png" alt={item.title_hi} className={`w-10 h-10 object-contain drop-shadow-sm select-none ${tint}`} />;
-  }
-  if (item.effect_key === "bhog_chhappan" || item.effect_key === "bhog_laddu") {
-    return <img src="/assets/puja/chhappan-bhog.png" alt={item.title_hi} className="w-10 h-10 object-contain drop-shadow-sm select-none" />;
-  }
-  if (item.tab_key === "phool") {
-    return (
-      <svg viewBox="0 0 48 48" className="w-10 h-10">
-        {[0, 60, 120, 180, 240, 300].map((deg) => (
-          <ellipse
-            key={deg}
-            cx="24"
-            cy="12"
-            rx="6"
-            ry="10"
-            fill={c}
-            stroke="#78350f"
-            strokeOpacity="0.25"
-            transform={`rotate(${deg} 24 24)`}
-          />
-        ))}
-        <circle cx="24" cy="24" r="5" fill="#fbbf24" />
-      </svg>
-    );
-  }
-  if (item.tab_key === "vadya") {
-    const emoji =
-      item.effect_key === "inst_shankh"
-        ? "🐚"
-        : item.effect_key === "inst_bell"
-        ? "🔔"
-        : item.effect_key === "inst_manjira"
-        ? "🪘"
-        : "🥁";
-    return <span className="text-2xl leading-none">{emoji}</span>;
-  }
-  if (item.tab_key === "sajawat") {
-    return (
-      <svg viewBox="0 0 48 48" className="w-10 h-10">
-        <path
-          d="M10,12 C12,34 36,34 38,12"
-          fill="none"
-          stroke={c}
-          strokeWidth="6.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M10,12 C12,34 36,34 38,12"
-          fill="none"
-          stroke="#fef3c7"
-          strokeWidth="2"
-          strokeDasharray="3 4"
-        />
-        <circle cx="24" cy="31" r="4" fill="#dc2626" />
-      </svg>
-    );
-  }
-  if (item.tab_key === "thali") {
-    return (
-      <svg viewBox="0 0 48 48" className="w-10 h-10">
-        <ellipse cx="24" cy="28" rx="18" ry="9" fill={c} stroke="#78350f" strokeWidth="1.5" />
-        <ellipse cx="24" cy="26" rx="13" ry="6" fill="#fef3c7" fillOpacity="0.65" />
-        <circle cx="18" cy="26" r="2.8" fill="#dc2626" />
-        <circle cx="30" cy="26" r="2.8" fill="#f59e0b" />
-        <path d="M24,12 Q28,18 24,22 Q20,18 24,12 Z" fill="#ea580c" />
-      </svg>
-    );
-  }
-  if (item.tab_key === "dhoop_deep") {
-    return (
-      <svg viewBox="0 0 48 48" className="w-10 h-10">
-        <ellipse cx="24" cy="32" rx="13" ry="6" fill="#92400e" stroke="#fde047" strokeWidth="1.3" />
-        <ellipse cx="24" cy="30" rx="9" ry="3.5" fill={c} />
-        <path d="M24,14 Q29,21 24,27 Q19,21 24,14 Z" fill="#f97316" />
-        <path d="M24,18 Q26.5,22 24,26 Q21.5,22 24,18 Z" fill="#fef08a" />
-      </svg>
-    );
-  }
-  const bhogIcon =
-    item.effect_key === "gangajal"
-      ? "🏺"
-      : item.effect_key === "bhog_nariyal"
-      ? "🥥"
-      : item.effect_key === "bhog_phal"
-      ? "🍎"
-      : item.effect_key === "bhog_chhappan"
-      ? "🍱"
-      : item.effect_key === "bhog_laddu"
-      ? "🟠"
-      : "🥣";
-  return <span className="text-2xl leading-none">{bhogIcon}</span>;
+        : ""
+      : "";
+  const resolvedSrc =
+    item.asset_url ||
+    (item.tab_key === "thali" ? "/assets/puja/aarti-thali.png" : "/assets/puja/marigold-flower.png");
+  const fallbackKind: SanctumAssetFallbackKind =
+    item.tab_key === "thali"
+      ? "thali"
+      : item.tab_key === "sajawat"
+      ? "garland"
+      : item.tab_key === "dhoop_deep"
+      ? "diya"
+      : item.tab_key === "samagri_bhog"
+      ? "bhog"
+      : item.effect_key === "inst_shankh"
+      ? "shankh"
+      : item.effect_key === "inst_bell"
+      ? "bell"
+      : "flower";
+
+  return (
+    <SanctumAssetImage
+      src={resolvedSrc}
+      fallbackKind={fallbackKind}
+      alt=""
+      className={`w-11 h-11 rounded-full object-contain drop-shadow-sm select-none ${thaliTint}`}
+    />
+  );
 }
 
 export const SriMandirBottomDrawer = ({

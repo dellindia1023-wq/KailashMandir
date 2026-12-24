@@ -20,18 +20,73 @@ export function resolveTargetsForPhoto(
   deity: TempleDeity | null | undefined,
   photoUrl: string
 ): ShivlingTargetCoords {
+  const customTargets =
+    Array.isArray(deity?.vigraha_targets) && deity.vigraha_targets.length > 0
+      ? deity.vigraha_targets.slice(
+          0,
+          Math.max(1, Math.min(4, Number(deity.vigraha_count) || deity.vigraha_targets.length))
+        )
+      : null;
+
+  if (customTargets && customTargets.length > 0) {
+    const first = customTargets[0];
+    const second = customTargets[1] || first;
+    return {
+      leftX: first.x,
+      leftY: first.y,
+      rightX: second.x,
+      rightY: second.y,
+      vigrahaCount: customTargets.length,
+      vigrahaTargets: customTargets.map((t) => ({ x: t.x, y: t.y, scale: t.scale })),
+    };
+  }
+
   const lower = (photoUrl || "").toLowerCase();
   if (lower.includes("twin-shivling-shringar")) {
-    return { leftX: 0.315, leftY: 0.345, rightX: 0.645, rightY: 0.355 };
+    return {
+      leftX: 0.315,
+      leftY: 0.345,
+      rightX: 0.645,
+      rightY: 0.355,
+      vigrahaCount: 2,
+      vigrahaTargets: [
+        { x: 0.315, y: 0.345, scale: 0.94 },
+        { x: 0.645, y: 0.355, scale: 0.94 },
+      ],
+    };
   }
   if (lower.includes("twin-shivling-abhishek")) {
-    return { leftX: 0.255, leftY: 0.29, rightX: 0.705, rightY: 0.285 };
+    return {
+      leftX: 0.255,
+      leftY: 0.29,
+      rightX: 0.705,
+      rightY: 0.285,
+      vigrahaCount: 2,
+      vigrahaTargets: [
+        { x: 0.255, y: 0.29, scale: 0.94 },
+        { x: 0.705, y: 0.285, scale: 0.94 },
+      ],
+    };
   }
+
+  const leftX = deity?.left_target_x ?? 0.5;
+  const leftY = deity?.left_target_y ?? 0.35;
+  const rightX = deity?.right_target_x ?? 0.5;
+  const rightY = deity?.right_target_y ?? 0.35;
+  const count = deity?.vigraha_count || (deity?.shrine_mode === "twin_abhishek" ? 2 : 1);
   return {
-    leftX: deity?.left_target_x ?? 0.5,
-    leftY: deity?.left_target_y ?? 0.35,
-    rightX: deity?.right_target_x ?? 0.5,
-    rightY: deity?.right_target_y ?? 0.35,
+    leftX,
+    leftY,
+    rightX,
+    rightY,
+    vigrahaCount: count,
+    vigrahaTargets:
+      count >= 2
+        ? [
+            { x: leftX, y: leftY, scale: 0.94 },
+            { x: rightX, y: rightY, scale: 0.94 },
+          ]
+        : [{ x: leftX, y: leftY, scale: 1 }],
   };
 }
 
@@ -102,17 +157,31 @@ export const AspectLockedStage = ({
         src={imageSrc}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-55 brightness-90 saturate-125"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-75 brightness-95 saturate-125"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(251,191,36,0.22)_0%,rgba(74,16,24,0.45)_58%,rgba(18,4,8,0.82)_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(251,191,36,0.28)_0%,rgba(92,22,28,0.42)_56%,rgba(22,6,8,0.78)_100%)]"
       />
+
+      {/* Decorative Carved Garbhagriha Temple Pillars on Wide Screens when Photo is Centered */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none hidden md:flex absolute inset-y-0 left-0 w-[12%] max-w-[140px] z-10 flex-col justify-between bg-gradient-to-r from-[#2c0b09]/95 via-[#5c1e12]/55 to-transparent border-r border-amber-400/20"
+      >
+        <div className="h-full w-full bg-[repeating-linear-gradient(180deg,rgba(245,158,11,0.1)_0px,rgba(245,158,11,0.1)_6px,transparent_6px,transparent_28px)] opacity-60" />
+      </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none hidden md:flex absolute inset-y-0 right-0 w-[12%] max-w-[140px] z-10 flex-col justify-between bg-gradient-to-l from-[#2c0b09]/95 via-[#5c1e12]/55 to-transparent border-l border-amber-400/20"
+      >
+        <div className="h-full w-full bg-[repeating-linear-gradient(180deg,rgba(245,158,11,0.1)_0px,rgba(245,158,11,0.1)_6px,transparent_6px,transparent_28px)] opacity-60" />
+      </div>
 
       {/* Luminous Sacred 3D Aura Halo Behind Sanctum Vigraha / Shivlings */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute z-10 w-[85%] h-[85%] rounded-full bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.34)_0%,rgba(245,158,11,0.14)_48%,transparent_75%)] blur-2xl animate-pulse"
+        className="pointer-events-none absolute z-10 w-[88%] h-[88%] rounded-full bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.38)_0%,rgba(245,158,11,0.15)_48%,transparent_75%)] blur-2xl animate-pulse"
       />
 
       {/* Pixel-Exact 3D-Elevated Luminous Sanctum Image + Aligned Canvas Stage */}
@@ -122,11 +191,13 @@ export const AspectLockedStage = ({
           height: `${Math.round(boxH)}px`,
           transform: "perspective(1100px) translateZ(10px)",
           maskImage: featheredFrame
-            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%)"
+            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%), linear-gradient(to right, transparent 0%, black 4%, black 96%, transparent 100%)"
             : undefined,
           WebkitMaskImage: featheredFrame
-            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%)"
+            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%), linear-gradient(to right, transparent 0%, black 4%, black 96%, transparent 100%)"
             : undefined,
+          maskComposite: featheredFrame ? "intersect" : undefined,
+          WebkitMaskComposite: featheredFrame ? "source-in" : undefined,
         }}
         className={`relative z-20 shrink-0 overflow-hidden ${
           featheredFrame

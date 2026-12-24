@@ -23,12 +23,12 @@ export const STEP_AUDIO_DEFAULT_PATHS = {
 };
 
 export const INSTRUMENT_AUDIO_PATHS = {
-  shankh: "/audio/shankh.mp3",
-  bell: "/audio/bell.mp3",
-  ghanti: "/audio/bell.mp3",
-  manjira: "/audio/manjira.mp3",
-  nagada: "/audio/nagada.mp3",
-  damru: "/audio/damru.mp3",
+  shankh: "/audio/shankh.ogg",
+  bell: "/audio/bell.ogg",
+  ghanti: "/audio/bell.ogg",
+  manjira: "/audio/manjira.ogg",
+  nagada: "/audio/nagada.ogg",
+  damru: "/audio/damru.ogg",
 };
 
 export const DEITY_AUDIO_DEFAULT_PATHS = {
@@ -136,19 +136,28 @@ export class VedicAudioPlayer {
     }
   }
 
-  async playInstrument(instrumentKey, customUrl = null, onSynthFallback = null) {
+  async playInstrument(instrumentKey, customUrl = null, onSynthFallback = null, durationMs = 4500) {
     const resolvedUrl = customUrl || INSTRUMENT_AUDIO_PATHS[instrumentKey];
     if (!resolvedUrl || typeof Audio === "undefined") {
       if (!this.muted && typeof onSynthFallback === "function") onSynthFallback();
       return false;
     }
     this.stopInstrument();
+    if (this._instStopTimer) {
+      window.clearTimeout(this._instStopTimer);
+      this._instStopTimer = null;
+    }
     try {
       const audio = new Audio(resolvedUrl);
-      audio.volume = 0.9;
+      audio.volume = 0.92;
       audio.muted = this.muted;
       this.instrumentAudio = audio;
       await audio.play();
+      if (durationMs > 0) {
+        this._instStopTimer = window.setTimeout(() => {
+          this.stopInstrument();
+        }, durationMs);
+      }
       return true;
     } catch {
       if (!this.muted && typeof onSynthFallback === "function") onSynthFallback();

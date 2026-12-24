@@ -37,7 +37,14 @@ import {
   type ShrineMode,
   type TempleDeity,
   type TempleSanctumSettings,
+  type VigrahaTarget,
 } from "@/lib/sanctumDeities";
+import {
+  buildVigrahaPresetTargets,
+  normalizeSanctumImageFile,
+  SANCTUM_IMAGE_RULES,
+  type SanctumImageFormat,
+} from "@/lib/sanctumImageNormalizer";
 import {
   normalizeStepDurationSeconds,
   STRICT_STEP_DURATION_SECONDS,
@@ -101,6 +108,13 @@ export const AdminSanctumManager = () => {
   const [leftTargetY, setLeftTargetY] = useState(0.305);
   const [rightTargetX, setRightTargetX] = useState(0.685);
   const [rightTargetY, setRightTargetY] = useState(0.335);
+  const [vigrahaCount, setVigrahaCount] = useState<1 | 2 | 3 | 4>(1);
+  const [vigrahaTargets, setVigrahaTargets] = useState<VigrahaTarget[]>([
+    { x: 0.5, y: 0.42, scale: 1 },
+  ]);
+  const [activeTargetIndex, setActiveTargetIndex] = useState(0);
+  const [imageFormat, setImageFormat] = useState<SanctumImageFormat>("auto");
+  const [lastNormalizedInfo, setLastNormalizedInfo] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(true);
 
   const [activeCrosshairMode, setActiveCrosshairMode] = useState<"left" | "right">("left");
@@ -186,6 +200,36 @@ export const AdminSanctumManager = () => {
     void loadData();
   }, [loadData]);
 
+  const applyVigrahaCount = (nextCount: 1 | 2 | 3 | 4, forcePreset = false) => {
+    setVigrahaCount(nextCount);
+    const presets = buildVigrahaPresetTargets(nextCount, shrineMode);
+    setVigrahaTargets((prev) => {
+      const next = presets.map((preset, idx) =>
+        !forcePreset && prev[idx]
+          ? {
+              x: toNormalizedCoord(prev[idx].x, preset.x),
+              y: toNormalizedCoord(prev[idx].y, preset.y),
+              scale: preset.scale,
+            }
+          : preset
+      );
+      if (next[0]) {
+        setLeftTargetX(next[0].x);
+        setLeftTargetY(next[0].y);
+      }
+      if (next[1]) {
+        setRightTargetX(next[1].x);
+        setRightTargetY(next[1].y);
+      } else if (next[0]) {
+        setRightTargetX(next[0].x);
+        setRightTargetY(next[0].y);
+      }
+      return next;
+    });
+    setActiveTargetIndex((curr) => Math.min(curr, nextCount - 1));
+    setActiveCrosshairMode("left");
+  };
+
   const resetDeityForm = () => {
     setEditingId(null);
     setName("");
@@ -202,9 +246,13 @@ export const AdminSanctumManager = () => {
     setDeityAudioTitle("");
     setDeityAudioUrl("");
     setLeftTargetX(0.5);
-    setLeftTargetY(0.36);
-    setRightTargetX(0.685);
-    setRightTargetY(0.335);
+    setLeftTargetY(0.42);
+    setRightTargetX(0.5);
+    setRightTargetY(0.42);
+    setVigrahaCount(1);
+    setVigrahaTargets([{ x: 0.5, y: 0.42, scale: 1 }]);
+    setActiveTargetIndex(0);
+    setLastNormalizedInfo(null);
     setIsActive(true);
     setActiveCrosshairMode("left");
   };
@@ -224,10 +272,47 @@ export const AdminSanctumManager = () => {
     setMantraText(deity.mantra_text || "");
     setDeityAudioTitle(deity.audio_title || "");
     setDeityAudioUrl(deity.audio_url || "");
-    setLeftTargetX(toNormalizedCoord(deity.left_target_x, 0.275));
-    setLeftTargetY(toNormalizedCoord(deity.left_target_y, 0.305));
-    setRightTargetX(toNormalizedCoord(deity.right_target_x, 0.685));
-    setRightTargetY(toNormalizedCoord(deity.right_target_y, 0.335));
+    const lx = toNormalizedCoord(deity.left_target_x, 0.275);
+    const ly = toNormalizedCoord(deity.left_target_y, 0.305);
+    const rx = toNormalizedCoord(deity.right_target_x, 0.685);
+    const ry = toNormalizedCoord(deity.right_target_y, 0.335);
+    setLeftTargetX(lx);
+    setLeftTargetY(ly);
+    setRightTargetX(rx);
+    setRightTargetY(ry);
+
+    const inferredCount = Math.max(
+      1,
+      Math.min(
+        4,
+        Number(
+          deity.vigraha_count ??
+            (Array.isArray(deity.vigraha_targets) && deity.vigraha_targets.length > 0
+              ? deity.vigraha_targets.length
+              : deity.shrine_mode === "twin_abhishek"
+                ? 2
+                : 1)
+        )
+      )
+    ) as 1 | 2 | 3 | 4;
+    const presets = buildVigrahaPresetTargets(inferredCount, deity.shrine_mode);
+    const initialTargets = presets.map((preset, idx) => {
+      const existing = deity.vigraha_targets?.[idx];
+      if (existing) {
+        return {
+          x: toNormalizedCoord(existing.x, preset.x),
+          y: toNormalizedCoord(existing.y, preset.y),
+          scale: existing.scale ?? preset.scale,
+        };
+      }
+      if (idx === 0) return { x: lx, y: ly, scale: preset.scale };
+      if (idx === 1) return { x: rx, y: ry, scale: preset.scale };
+      return preset;
+    });
+    setVigrahaCount(inferredCount);
+    setVigrahaTargets(initialTargets);
+    setActiveTargetIndex(0);
+    setLastNormalizedInfo(null);
     setIsActive(deity.is_active);
     setActiveCrosshairMode("left");
   };
@@ -241,9 +326,17 @@ export const AdminSanctumManager = () => {
     if (!file) return;
     setUploadingField(fieldKey);
     try {
-      const publicUrl = await uploadSanctumAsset(file, folder);
+      let fileToUpload = file;
+      let aspectNote = "";
+      if (folder === "deities" && file.type.startsWith("image/")) {
+        const normalized = await normalizeSanctumImageFile(file, imageFormat);
+        fileToUpload = normalized.file;
+        aspectNote = ` (${normalized.aspectLabel})`;
+        setLastNormalizedInfo(normalized.aspectLabel);
+      }
+      const publicUrl = await uploadSanctumAsset(fileToUpload, folder);
       onDone(publicUrl);
-      toast.success("Uploaded cleanly to temple media storage");
+      toast.success(`Uploaded${aspectNote} cleanly to temple media storage`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -293,10 +386,12 @@ export const AdminSanctumManager = () => {
         mantra_text: mantraText.trim() || null,
         audio_title: deityAudioTitle.trim() || null,
         audio_url: deityAudioUrl.trim() || null,
-        left_target_x: leftTargetX,
-        left_target_y: leftTargetY,
-        right_target_x: rightTargetX,
-        right_target_y: rightTargetY,
+        left_target_x: vigrahaTargets[0]?.x ?? leftTargetX,
+        left_target_y: vigrahaTargets[0]?.y ?? leftTargetY,
+        right_target_x: vigrahaTargets[1]?.x ?? rightTargetX,
+        right_target_y: vigrahaTargets[1]?.y ?? rightTargetY,
+        vigraha_count: vigrahaCount,
+        vigraha_targets: vigrahaTargets.slice(0, vigrahaCount),
         sort_order: existingOrder,
         is_active: isActive,
       });
@@ -368,10 +463,19 @@ export const AdminSanctumManager = () => {
     const yRatio = (e.clientY - rect.top) / rect.height;
     const clampedX = Math.round(Math.max(0.08, Math.min(0.92, xRatio)) * 1000) / 1000;
     const clampedY = Math.round(Math.max(0.1, Math.min(0.88, yRatio)) * 1000) / 1000;
-    if (activeCrosshairMode === "left") {
+
+    setVigrahaTargets((prev) => {
+      const next = [...prev];
+      const existing = next[activeTargetIndex] || { x: clampedX, y: clampedY };
+      next[activeTargetIndex] = { ...existing, x: clampedX, y: clampedY };
+      return next;
+    });
+
+    if (activeTargetIndex === 0) {
       setLeftTargetX(clampedX);
       setLeftTargetY(clampedY);
-    } else {
+    }
+    if (activeTargetIndex === 1) {
       setRightTargetX(clampedX);
       setRightTargetY(clampedY);
     }
@@ -789,16 +893,17 @@ export const AdminSanctumManager = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs">URL Slug</Label>
-                  <Input
-                    value={slug}
-                    onChange={(e) => setSlug(toSlug(e.target.value))}
-                    placeholder="e.g. maa-laxmi"
-                  />
-                </div>
-                <div className="space-y-1">
                   <Label className="text-xs">Sanctum Ritual Mode</Label>
-                  <Select value={shrineMode} onValueChange={(v) => setShrineMode(v as ShrineMode)}>
+                  <Select
+                    value={shrineMode}
+                    onValueChange={(v) => {
+                      const nextMode = v as ShrineMode;
+                      setShrineMode(nextMode);
+                      if (nextMode === "twin_abhishek" && vigrahaCount < 2) {
+                        applyVigrahaCount(2, true);
+                      }
+                    }}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -809,7 +914,58 @@ export const AdminSanctumManager = () => {
                     </SelectContent>
                   </Select>
                 </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Kitne Bhagwan Hain Frame Mein? (Vigraha Count)</Label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {([1, 2, 3, 4] as const).map((cnt) => (
+                      <Button
+                        key={cnt}
+                        type="button"
+                        size="sm"
+                        variant={vigrahaCount === cnt ? "default" : "outline"}
+                        className="h-9 text-xs font-semibold"
+                        onClick={() => applyVigrahaCount(cnt, false)}
+                      >
+                        {cnt}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">URL Slug</Label>
+                  <Input
+                    value={slug}
+                    onChange={(e) => setSlug(toSlug(e.target.value))}
+                    placeholder="e.g. maa-laxmi"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Upload Image Standard / Format Rule</Label>
+                  <Select
+                    value={imageFormat}
+                    onValueChange={(v) => setImageFormat(v as SanctumImageFormat)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SANCTUM_IMAGE_RULES.map((rule) => (
+                        <SelectItem key={rule.id} value={rule.id}>
+                          {rule.label} · {rule.aspectText}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="text-[11px] text-amber-600 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-1.5">
+                {SANCTUM_IMAGE_RULES.find((r) => r.id === imageFormat)?.description}
+                {lastNormalizedInfo ? ` · Last upload normalized to ${lastNormalizedInfo}` : ""}
+              </p>
 
               <div className="space-y-1">
                 <Label className="text-xs">Shrine Subtitle</Label>
@@ -1006,58 +1162,83 @@ export const AdminSanctumManager = () => {
                 />
               </div>
 
-              {/* Interactive Kalash Target Calibrator (especially useful when daily photo changes angle) */}
+              {/* Interactive Multi-Vigraha Target Calibrator (1 to 4 Bhagwan for Mala, Abhishek & Tilak) */}
               <div className="rounded-xl border border-border/60 bg-background/70 p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label className="text-xs font-semibold flex items-center gap-1.5">
                     <Crosshair className="w-3.5 h-3.5 text-amber-500" />
-                    Kalash Pouring Target Points (Click Image to Position)
+                    Multi-Bhagwan Mala &amp; Abhishek Targets (Select # &amp; Click Photo)
                   </Label>
-                  <div className="flex gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={activeCrosshairMode === "left" ? "default" : "outline"}
-                      className="h-7 text-xs"
-                      onClick={() => setActiveCrosshairMode("left")}
-                    >
-                      {shrineMode === "twin_abhishek" ? "Left Shivling" : "Primary Target"} ({Math.round(leftTargetX * 100)}%, {Math.round(leftTargetY * 100)}%)
-                    </Button>
-                    {shrineMode === "twin_abhishek" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={() => applyVigrahaCount(vigrahaCount, true)}
+                  >
+                    Auto-Preset ({vigrahaCount})
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from({ length: vigrahaCount }).map((_, idx) => {
+                    const pt = vigrahaTargets[idx] || { x: 0.5, y: 0.42 };
+                    const pinColors = [
+                      "border-amber-400 bg-amber-500",
+                      "border-emerald-400 bg-emerald-500",
+                      "border-rose-400 bg-rose-500",
+                      "border-sky-400 bg-sky-500",
+                    ];
+                    return (
                       <Button
+                        key={idx}
                         type="button"
                         size="sm"
-                        variant={activeCrosshairMode === "right" ? "default" : "outline"}
-                        className="h-7 text-xs"
-                        onClick={() => setActiveCrosshairMode("right")}
+                        variant={activeTargetIndex === idx ? "default" : "outline"}
+                        className="h-7 text-xs gap-1.5"
+                        onClick={() => {
+                          setActiveTargetIndex(idx);
+                          setActiveCrosshairMode(idx === 1 ? "right" : "left");
+                        }}
                       >
-                        Right Shivling ({Math.round(rightTargetX * 100)}%, {Math.round(rightTargetY * 100)}%)
+                        <span className={`inline-block w-2 h-2 rounded-full ${pinColors[idx % pinColors.length]}`} />
+                        Bhagwan #{idx + 1} ({Math.round(pt.x * 100)}%, {Math.round(pt.y * 100)}%)
                       </Button>
-                    )}
-                  </div>
+                    );
+                  })}
                 </div>
 
                 {previewImageSrc ? (
                   <div
                     onClick={handlePreviewClick}
                     className="relative mx-auto max-w-xs rounded-xl overflow-hidden border border-amber-500/40 bg-black cursor-crosshair select-none"
-                    title="Click directly on the deity/Shivling where the sacred Jal & Belpatra should land"
+                    title="Click directly on the selected Bhagwan neck/crown where Mala, Chandan & Jal should land"
                   >
                     <img
                       src={previewImageSrc}
                       alt="Sanctum Target Preview"
                       className="w-full h-auto max-h-64 object-contain block"
                     />
-                    <div
-                      className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-amber-300 bg-amber-500/50 shadow-lg pointer-events-none"
-                      style={{ left: `${leftTargetX * 100}%`, top: `${leftTargetY * 100}%` }}
-                    />
-                    {shrineMode === "twin_abhishek" && (
-                      <div
-                        className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-emerald-300 bg-emerald-500/50 shadow-lg pointer-events-none"
-                        style={{ left: `${rightTargetX * 100}%`, top: `${rightTargetY * 100}%` }}
-                      />
-                    )}
+                    {Array.from({ length: vigrahaCount }).map((_, idx) => {
+                      const pt = vigrahaTargets[idx] || { x: 0.5, y: 0.42 };
+                      const markerClasses = [
+                        "border-amber-200 bg-amber-500/80 text-white",
+                        "border-emerald-200 bg-emerald-500/80 text-white",
+                        "border-rose-200 bg-rose-500/80 text-white",
+                        "border-sky-200 bg-sky-500/80 text-white",
+                      ];
+                      return (
+                        <div
+                          key={idx}
+                          className={`absolute w-6 h-6 -ml-3 -mt-3 rounded-full border-2 shadow-lg pointer-events-none flex items-center justify-center text-[10px] font-bold ${
+                            markerClasses[idx % markerClasses.length]
+                          } ${activeTargetIndex === idx ? "ring-2 ring-white scale-110" : "opacity-85"}`}
+                          style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
+                        >
+                          {idx + 1}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">

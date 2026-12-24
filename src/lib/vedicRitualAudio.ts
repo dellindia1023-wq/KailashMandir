@@ -142,115 +142,119 @@ export function playShankhAudio(durationMs = 3600): void {
 }
 
 /**
- * Plays authentic bronze temple bell harmonic partials.
- * When durationMs > 2000 (e.g. 10500ms on user click), strikes rhythmically for the full duration.
+ * Plays real acoustic Temple Bell recording (`/audio/bell.ogg`) first,
+ * with bronze temple bell harmonic partials fallback.
  */
-export function playGhantaBellAudio(durationMs = 1900): void {
+export function playGhantaBellAudio(durationMs = 2600): void {
   if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioCtx) return;
+  void instrumentMp3Player.playInstrument("bell", INSTRUMENT_AUDIO_PATHS.bell, () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
 
-  try {
-    if (durationMs > 2000) {
-      stopActiveBellLoop();
+    try {
+      if (durationMs > 2000) {
+        stopActiveBellLoop();
+      }
+      const ctx = new AudioCtx();
+      if (durationMs > 2000) {
+        activeBellCtx = ctx;
+      }
+
+      const triggerChime = () => {
+        if (ctx.state === "closed") return;
+        const now = ctx.currentTime;
+        [528, 1056, 1584, 2112].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = idx === 0 ? "sine" : "triangle";
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.16 / (idx + 1), now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.9);
+        });
+      };
+
+      triggerChime();
+
+      if (durationMs > 2000) {
+        const startedAt = Date.now();
+        activeBellTimer = window.setInterval(() => {
+          if (Date.now() - startedAt >= durationMs - 400) {
+            stopActiveBellLoop();
+            return;
+          }
+          triggerChime();
+        }, 1700);
+      } else {
+        window.setTimeout(() => void ctx.close().catch(() => {}), 2200);
+      }
+    } catch {
+      // Silent browser fallback
     }
-    const ctx = new AudioCtx();
-    if (durationMs > 2000) {
-      activeBellCtx = ctx;
-    }
-
-    const triggerChime = () => {
-      if (ctx.state === "closed") return;
-      const now = ctx.currentTime;
-      [528, 1056, 1584, 2112].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = idx === 0 ? "sine" : "triangle";
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.16 / (idx + 1), now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 1.9);
-      });
-    };
-
-    triggerChime();
-
-    if (durationMs > 2000) {
-      const startedAt = Date.now();
-      activeBellTimer = window.setInterval(() => {
-        if (Date.now() - startedAt >= durationMs - 400) {
-          stopActiveBellLoop();
-          return;
-        }
-        triggerChime();
-      }, 1700);
-    } else {
-      window.setTimeout(() => void ctx.close().catch(() => {}), 2200);
-    }
-  } catch {
-    // Silent browser fallback
-  }
+  }, durationMs);
 }
 
 /**
- * Synthesizes authentic rhythmic Shiv Damru percussion ("dug-dug-dug-dug").
- * When durationMs > 2000 (e.g. 10500ms on user click), plays continuously for 10+ seconds.
+ * Plays real acoustic Temple Drum / Dhak recording (`/audio/damru.ogg`) first,
+ * falling back to rhythmic Shiv Damru percussion.
  */
-export function playDamruBeatAudio(durationMs = 1100): void {
+export function playDamruBeatAudio(durationMs = 2800): void {
   if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioCtx) return;
+  void instrumentMp3Player.playInstrument("damru", INSTRUMENT_AUDIO_PATHS.damru, () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
 
-  try {
-    if (durationMs > 2000) {
-      stopActiveDamruLoop();
+    try {
+      if (durationMs > 2000) {
+        stopActiveDamruLoop();
+      }
+      const ctx = new AudioCtx();
+      if (durationMs > 2000) {
+        activeDamruCtx = ctx;
+      }
+
+      const triggerPhrase = () => {
+        if (ctx.state === "closed") return;
+        const base = ctx.currentTime;
+        const beats = [0, 0.13, 0.26, 0.39, 0.52, 0.66, 0.8, 0.94];
+        beats.forEach((offset, idx) => {
+          const t = base + offset;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          const startPitch = idx % 2 === 0 ? 205 : 248;
+          osc.frequency.setValueAtTime(startPitch, t);
+          osc.frequency.exponentialRampToValueAtTime(84, t + 0.11);
+          gain.gain.setValueAtTime(0.22, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.13);
+        });
+      };
+
+      triggerPhrase();
+
+      if (durationMs > 2000) {
+        const startedAt = Date.now();
+        activeDamruTimer = window.setInterval(() => {
+          if (Date.now() - startedAt >= durationMs - 300) {
+            stopActiveDamruLoop();
+            return;
+          }
+          triggerPhrase();
+        }, 1150);
+      } else {
+        window.setTimeout(() => void ctx.close().catch(() => {}), 1500);
+      }
+    } catch {
+      // Silent browser fallback
     }
-    const ctx = new AudioCtx();
-    if (durationMs > 2000) {
-      activeDamruCtx = ctx;
-    }
-
-    const triggerPhrase = () => {
-      if (ctx.state === "closed") return;
-      const base = ctx.currentTime;
-      const beats = [0, 0.13, 0.26, 0.39, 0.52, 0.66, 0.8, 0.94];
-      beats.forEach((offset, idx) => {
-        const t = base + offset;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "triangle";
-        const startPitch = idx % 2 === 0 ? 205 : 248;
-        osc.frequency.setValueAtTime(startPitch, t);
-        osc.frequency.exponentialRampToValueAtTime(84, t + 0.11);
-        gain.gain.setValueAtTime(0.22, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.13);
-      });
-    };
-
-    triggerPhrase();
-
-    if (durationMs > 2000) {
-      const startedAt = Date.now();
-      activeDamruTimer = window.setInterval(() => {
-        if (Date.now() - startedAt >= durationMs - 300) {
-          stopActiveDamruLoop();
-          return;
-        }
-        triggerPhrase();
-      }, 1150);
-    } else {
-      window.setTimeout(() => void ctx.close().catch(() => {}), 1500);
-    }
-  } catch {
-    // Silent browser fallback
-  }
+  }, durationMs);
 }
 
 /**

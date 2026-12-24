@@ -602,6 +602,16 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(existsSync(path.join(root, "public/assets/puja/shankh-icon.png"))).toBe(true);
     expect(existsSync(path.join(root, "public/assets/puja/brass-bell-icon.png"))).toBe(true);
     expect(existsSync(path.join(root, "public/assets/puja/chhappan-bhog.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/diya-icon.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/panchmukhi-diya.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/genda-mala.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/lotus-flower.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/rose-flower.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/chameli-flower.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/lajwanti-flower.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/audio/shankh.ogg"))).toBe(true);
+    expect(existsSync(path.join(root, "public/audio/bell.ogg"))).toBe(true);
+    expect(existsSync(path.join(root, "public/audio/nagada.ogg"))).toBe(true);
 
     // 3. Zero robotic window.speechSynthesis TTS and zero sawtooth horn in Vedic audio engine
     const audioEngineSrc = readFileSync(path.join(root, "src/lib/vedicRitualAudio.ts"), "utf8");
@@ -612,10 +622,17 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(playerJsSrc).toContain("मंत्र पाठ जारी है...");
     expect(existsSync(path.join(root, "AUDIO_FILES_NEEDED.md"))).toBe(true);
 
-    // 4. Sanctum strict 14-step Mahadev separation, clear bottom drawer clearance & Panchang route mounted
+    // 4. Sanctum strict 14-step Mahadev separation, resilient SanctumAssetImage, draggable altar items & per-deity audio scoping
     const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
     expect(sanctumSrc).toContain("TempleSanctumChrome");
     expect(sanctumSrc).toContain("OrbitingAartiThali");
+    expect(sanctumSrc).toContain("SriMandirBottomDrawer");
+    expect(sanctumSrc).toContain("SanctumAssetImage");
+    expect(sanctumSrc).toContain("isMahadevDeity &&");
+    expect(sanctumSrc).toContain("आज का शुभ मंत्र • पुण्य कार्य");
+    expect(sanctumSrc).toContain("मंदिर सेवा");
+    expect(sanctumSrc).toContain("dragConstraintsRef={sanctumViewportRef}");
+    expect(sanctumSrc).not.toContain("DEITY_AUDIO_DEFAULT_PATHS[");
     expect(sanctumSrc).toContain("SriMandirBottomDrawer");
     expect(sanctumSrc).toContain("isMahadevDeity &&");
     expect(sanctumSrc).toContain("आज का शुभ मंत्र • पुण्य कार्य");
@@ -626,6 +643,104 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
 
     const appSrc = readFileSync(path.join(root, "src/App.tsx"), "utf8");
     expect(appSrc).toContain('path: "/panchang"');
+  });
+
+  it("supports 1..4 Multi-Vigraha Mala/Abhishek targeting, normalized Sanctum image rules, and full-width golden Chhatra", async () => {
+    const root = process.cwd();
+    const {
+      buildVigrahaPresetTargets,
+      resolveDimensionForAspect,
+      SANCTUM_IMAGE_RULES,
+    } = await import("@/lib/sanctumImageNormalizer");
+
+    expect(SANCTUM_IMAGE_RULES.map((r) => r.id)).toEqual([
+      "auto",
+      "portrait_9_16",
+      "shrine_4_5",
+      "darbar_4_3",
+    ]);
+
+    const p3 = buildVigrahaPresetTargets(3);
+    expect(p3).toHaveLength(3);
+    const p4 = buildVigrahaPresetTargets(4);
+    expect(p4).toHaveLength(4);
+
+    // Wide photo auto-fits to 4:3 (1200x900) so side deities are never cropped
+    expect(resolveDimensionForAspect(1600, 1000, "auto")).toEqual({
+      width: 1200,
+      height: 900,
+      formatUsed: "darbar_4_3",
+    });
+    expect(resolveDimensionForAspect(1080, 1920, "auto")).toEqual({
+      width: 900,
+      height: 1600,
+      formatUsed: "portrait_9_16",
+    });
+
+    const darbarTargets = resolveTargetsForPhoto(
+      {
+        id: "ram-darbar-1",
+        slug: "ram-darbar",
+        name: "Shri Ram Darbar",
+        shrine_mode: "darshan_puja",
+        vigraha_count: 3,
+        vigraha_targets: [
+          { x: 0.28, y: 0.36 },
+          { x: 0.51, y: 0.33 },
+          { x: 0.74, y: 0.37 },
+        ],
+        left_target_x: 0.28,
+        left_target_y: 0.36,
+        right_target_x: 0.74,
+        right_target_y: 0.37,
+        sort_order: 5,
+        is_active: true,
+      },
+      "/images/sanctum/ram-darbar.jpg"
+    );
+    expect(darbarTargets.vigrahaCount).toBe(3);
+    expect(darbarTargets.vigrahaTargets).toHaveLength(3);
+
+    const realisticCanvasSrc = readFileSync(
+      path.join(root, "src/components/darshan/RealisticPujaCanvas.tsx"),
+      "utf8"
+    );
+    expect(realisticCanvasSrc).toContain("tgt.vigrahaTargets");
+    expect(realisticCanvasSrc).toContain("minHorizGap");
+
+    const adminSanctumSrc = readFileSync(
+      path.join(root, "src/components/admin/AdminSanctumManager.tsx"),
+      "utf8"
+    );
+    expect(adminSanctumSrc).toContain("Kitne Bhagwan Hain Frame Mein");
+    expect(adminSanctumSrc).toContain("normalizeSanctumImageFile");
+
+    const chromeSrc = readFileSync(
+      path.join(root, "src/components/darshan/TempleSanctumChrome.tsx"),
+      "utf8"
+    );
+    expect(chromeSrc).toContain('viewBox="0 0 1200 124"');
+    expect(chromeSrc).not.toContain("max-w-[780px]");
+
+    // Verify inward-oriented Aarti Thali / Akhand Diya & full-year (365-day) Panchang coverage
+    const thaliSrc = readFileSync(
+      path.join(root, "src/components/darshan/OrbitingAartiThali.tsx"),
+      "utf8"
+    );
+    expect(thaliSrc).toContain("rotateX(46deg)");
+
+    expect(realisticCanvasSrc).toContain("scaleX(-1)");
+
+    const {
+      getUpcomingFestivals,
+    } = await import("@/lib/panchang");
+    const fullYearFestivals = getUpcomingFestivals(new Date("2026-01-01T06:00:00+05:30"), "agra", {}, 365);
+    expect(fullYearFestivals.some((f) => f.titleEn.includes("Mahashivratri"))).toBe(true);
+    expect(fullYearFestivals.some((f) => f.titleEn.includes("Diwali"))).toBe(true);
+
+    const panchangPageSrc = readFileSync(path.join(root, "src/pages/PanchangPage.tsx"), "utf8");
+    expect(panchangPageSrc).toContain('aria-label="Select Year"');
+    expect(panchangPageSrc).toContain('aria-label="Jump to Specific Date"');
   });
 });
 

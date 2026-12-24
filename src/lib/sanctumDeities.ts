@@ -13,6 +13,13 @@ import {
 
 export type ShrineMode = "twin_abhishek" | "single_abhishek" | "darshan_puja";
 
+export interface VigrahaTarget {
+  x: number;
+  y: number;
+  scale?: number;
+  label?: string;
+}
+
 export interface TempleDeity {
   id: string;
   slug: string;
@@ -24,6 +31,8 @@ export interface TempleDeity {
   abhishek_image_url?: string | null;
   shringar_image_url?: string | null;
   shrine_mode: ShrineMode;
+  vigraha_count?: number | null;
+  vigraha_targets?: VigrahaTarget[] | null;
   left_target_x: number;
   left_target_y: number;
   right_target_x: number;
@@ -219,8 +228,71 @@ async function writeSanctumCampaignStore<T>(
   }
 }
 
+const SANCTUM_DEITIES_VIGRAHA_META_SLUG = "__sanctum_deities_vigraha_meta__";
+
+type VigrahaMetaMap = Record<
+  string,
+  { vigraha_count?: number | null; vigraha_targets?: VigrahaTarget[] | null }
+>;
+
+function sanitizeVigrahaTargets(
+  rawTargets: unknown,
+  count: number,
+  leftX: number,
+  leftY: number,
+  rightX: number,
+  rightY: number
+): VigrahaTarget[] {
+  if (Array.isArray(rawTargets) && rawTargets.length > 0) {
+    const cleaned = rawTargets
+      .map((item: any) => ({
+        x: Math.max(0.05, Math.min(0.95, Number(item?.x) || 0.5)),
+        y: Math.max(0.08, Math.min(0.92, Number(item?.y) || 0.4)),
+        scale:
+          item?.scale !== undefined && Number.isFinite(Number(item.scale))
+            ? Math.max(0.4, Math.min(1.4, Number(item.scale)))
+            : undefined,
+        label: typeof item?.label === "string" ? item.label : undefined,
+      }))
+      .slice(0, count);
+    if (cleaned.length > 0) return cleaned;
+  }
+  if (count >= 2) {
+    return [
+      { x: leftX, y: leftY },
+      { x: rightX, y: rightY },
+    ];
+  }
+  return [{ x: leftX, y: leftY }];
+}
+
+function mergeDeityVigrahaMeta(
+  items: TempleDeity[],
+  metaMap: VigrahaMetaMap | null
+): TempleDeity[] {
+  if (!metaMap) return items;
+  return items.map((d) => {
+    const meta = metaMap[d.slug];
+    if (!meta) return d;
+    return {
+      ...d,
+      vigraha_count:
+        typeof d.vigraha_count === "number" && d.vigraha_count > 0
+          ? d.vigraha_count
+          : meta.vigraha_count ?? null,
+      vigraha_targets:
+        Array.isArray(d.vigraha_targets) && d.vigraha_targets.length > 0
+          ? d.vigraha_targets
+          : meta.vigraha_targets ?? null,
+    };
+  });
+}
+
 export async function fetchTempleDeities(includeInactive = false): Promise<TempleDeity[]> {
   const cached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY);
+  const vigrahaMeta = await readSanctumCampaignStore<VigrahaMetaMap>(
+    SANCTUM_DEITIES_VIGRAHA_META_SLUG
+  );
   try {
     if (!isOptionalEndpointMissing("table:temple_deities")) {
       let q = supabaseAny
@@ -230,7 +302,7 @@ export async function fetchTempleDeities(includeInactive = false): Promise<Templ
       if (!includeInactive) q = q.eq("is_active", true);
       const { data, error } = await q;
       if (!error && Array.isArray(data) && data.length > 0) {
-        const items = data as TempleDeity[];
+        const items = mergeDeityVigrahaMeta(data as TempleDeity[], vigrahaMeta);
         if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, items);
         return items;
       }
@@ -238,7 +310,10 @@ export async function fetchTempleDeities(includeInactive = false): Promise<Templ
         markOptionalEndpointMissingIf404("table:temple_deities", error);
         const campDeities = await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG);
         if (campDeities && campDeities.length > 0) {
-          const sorted = [...campDeities].sort((a, b) => a.sort_order - b.sort_order);
+          const sorted = mergeDeityVigrahaMeta(
+            [...campDeities].sort((a, b) => a.sort_order - b.sort_order),
+            vigrahaMeta
+          );
           if (!includeInactive) writeSwrCache(DEITIES_SWR_KEY, sorted.filter((d) => d.is_active));
           return includeInactive ? sorted : sorted.filter((d) => d.is_active);
         }
@@ -249,13 +324,17 @@ export async function fetchTempleDeities(includeInactive = false): Promise<Templ
   }
   const campDeities = await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG);
   if (campDeities && campDeities.length > 0) {
-    const sorted = [...campDeities].sort((a, b) => a.sort_order - b.sort_order);
+    const sorted = mergeDeityVigrahaMeta(
+      [...campDeities].sort((a, b) => a.sort_order - b.sort_order),
+      vigrahaMeta
+    );
     return includeInactive ? sorted : sorted.filter((d) => d.is_active);
   }
   if (cached && cached.length > 0) {
-    return includeInactive ? cached : cached.filter((d) => d.is_active);
+    const mergedCached = mergeDeityVigrahaMeta(cached, vigrahaMeta);
+    return includeInactive ? mergedCached : mergedCached.filter((d) => d.is_active);
   }
-  return DEFAULT_TEMPLE_DEITIES;
+  return mergeDeityVigrahaMeta(DEFAULT_TEMPLE_DEITIES, vigrahaMeta);
 }
 
 export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
@@ -338,8 +417,37 @@ export async function fetchSanctumSettings(): Promise<TempleSanctumSettings> {
 export async function upsertTempleDeity(
   payload: Partial<TempleDeity> & { name: string; slug: string }
 ): Promise<TempleDeity> {
-  const row = {
-    slug: payload.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+  const cleanSlug = payload.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  const fallbackCount = payload.shrine_mode === "twin_abhishek" ? 2 : 1;
+  const resolvedCount = Math.max(
+    1,
+    Math.min(
+      4,
+      Math.round(
+        Number(
+          payload.vigraha_count ??
+            (Array.isArray(payload.vigraha_targets) && payload.vigraha_targets.length > 0
+              ? payload.vigraha_targets.length
+              : fallbackCount)
+        )
+      ) || fallbackCount
+    )
+  );
+  const leftX = Number.isFinite(Number(payload.left_target_x)) ? Number(payload.left_target_x) : 0.5;
+  const leftY = Number.isFinite(Number(payload.left_target_y)) ? Number(payload.left_target_y) : 0.35;
+  const rightX = Number.isFinite(Number(payload.right_target_x)) ? Number(payload.right_target_x) : 0.5;
+  const rightY = Number.isFinite(Number(payload.right_target_y)) ? Number(payload.right_target_y) : 0.35;
+  const cleanTargets = sanitizeVigrahaTargets(
+    payload.vigraha_targets,
+    resolvedCount,
+    leftX,
+    leftY,
+    rightX,
+    rightY
+  );
+
+  const baseRow = {
+    slug: cleanSlug,
     name: payload.name.trim(),
     hindi_name: payload.hindi_name?.trim() || null,
     subtitle: payload.subtitle?.trim() || null,
@@ -348,10 +456,10 @@ export async function upsertTempleDeity(
     abhishek_image_url: payload.abhishek_image_url?.trim() || null,
     shringar_image_url: payload.shringar_image_url?.trim() || null,
     shrine_mode: payload.shrine_mode || "darshan_puja",
-    left_target_x: Number.isFinite(Number(payload.left_target_x)) ? Number(payload.left_target_x) : 0.5,
-    left_target_y: Number.isFinite(Number(payload.left_target_y)) ? Number(payload.left_target_y) : 0.35,
-    right_target_x: Number.isFinite(Number(payload.right_target_x)) ? Number(payload.right_target_x) : 0.5,
-    right_target_y: Number.isFinite(Number(payload.right_target_y)) ? Number(payload.right_target_y) : 0.35,
+    left_target_x: cleanTargets[0]?.x ?? leftX,
+    left_target_y: cleanTargets[0]?.y ?? leftY,
+    right_target_x: cleanTargets[1]?.x ?? rightX,
+    right_target_y: cleanTargets[1]?.y ?? rightY,
     mantra_title: payload.mantra_title?.trim() || null,
     mantra_text: payload.mantra_text?.trim() || null,
     audio_url: payload.audio_url?.trim() || null,
@@ -361,47 +469,84 @@ export async function upsertTempleDeity(
     updated_at: new Date().toISOString(),
   };
 
-  let primaryError: any = null;
-  if (payload.id && !payload.id.startsWith("seed-") && !payload.id.startsWith("cms-")) {
-    const { data, error } = await supabaseAny
-      .from("temple_deities")
-      .update(row)
-      .eq("id", payload.id)
-      .select()
-      .single();
-    if (!error && data) {
-      const savedRow = data as TempleDeity;
-      const existingCached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY);
-      if (existingCached) {
-        const nextCached = existingCached
-          .map((d) => (d.id === savedRow.id || d.slug === savedRow.slug ? savedRow : d))
-          .filter((d) => d.is_active);
-        writeSwrCache(DEITIES_SWR_KEY, nextCached);
+  const extendedRow = {
+    ...baseRow,
+    vigraha_count: resolvedCount,
+    vigraha_targets: cleanTargets,
+  };
+
+  // Always mirror multi-Vigraha targets in campaigns CMS store so Supabase works with/without SQL column migration
+  try {
+    const existingMeta =
+      (await readSanctumCampaignStore<VigrahaMetaMap>(SANCTUM_DEITIES_VIGRAHA_META_SLUG)) || {};
+    await writeSanctumCampaignStore(
+      SANCTUM_DEITIES_VIGRAHA_META_SLUG,
+      "Sanctum Multi-Vigraha Targets",
+      {
+        ...existingMeta,
+        [cleanSlug]: {
+          vigraha_count: resolvedCount,
+          vigraha_targets: cleanTargets,
+        },
       }
-      return savedRow;
+    );
+  } catch {
+    // non-fatal
+  }
+
+  const persistToTable = async (rowToSave: Record<string, unknown>) => {
+    if (payload.id && !payload.id.startsWith("seed-") && !payload.id.startsWith("cms-")) {
+      return supabaseAny
+        .from("temple_deities")
+        .update(rowToSave)
+        .eq("id", payload.id)
+        .select()
+        .single();
     }
-    primaryError = error;
-  } else {
-    const { data, error } = await supabaseAny
+    return supabaseAny
       .from("temple_deities")
-      .upsert(row, { onConflict: "slug" })
+      .upsert(rowToSave, { onConflict: "slug" })
       .select()
       .single();
-    if (!error && data) {
-      const savedRow = data as TempleDeity;
-      const existingCached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY) || [];
-      const existsIdx = existingCached.findIndex(
-        (d) => d.id === savedRow.id || d.slug === savedRow.slug
-      );
-      const nextCached = (
-        existsIdx >= 0
-          ? existingCached.map((d, i) => (i === existsIdx ? savedRow : d))
-          : [...existingCached, savedRow]
-      ).filter((d) => d.is_active);
-      writeSwrCache(DEITIES_SWR_KEY, nextCached);
-      return savedRow;
+  };
+
+  let primaryError: any = null;
+  let dbSavedData: any = null;
+
+  const firstAttempt = await persistToTable(extendedRow);
+  if (!firstAttempt.error && firstAttempt.data) {
+    dbSavedData = firstAttempt.data;
+  } else {
+    primaryError = firstAttempt.error;
+    const msg = String(primaryError?.message || "").toLowerCase();
+    if (msg.includes("vigraha_") || msg.includes("column")) {
+      const retryBase = await persistToTable(baseRow);
+      if (!retryBase.error && retryBase.data) {
+        dbSavedData = retryBase.data;
+        primaryError = null;
+      } else {
+        primaryError = retryBase.error;
+      }
     }
-    primaryError = error;
+  }
+
+  if (dbSavedData) {
+    const savedRow: TempleDeity = {
+      ...(dbSavedData as TempleDeity),
+      vigraha_count: resolvedCount,
+      vigraha_targets: cleanTargets,
+    };
+    const existingCached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY) || [];
+    const existsIdx = existingCached.findIndex(
+      (d) => d.id === savedRow.id || d.slug === savedRow.slug
+    );
+    const nextCached = (
+      existsIdx >= 0
+        ? existingCached.map((d, i) => (i === existsIdx ? savedRow : d))
+        : [...existingCached, savedRow]
+    ).filter((d) => d.is_active);
+    writeSwrCache(DEITIES_SWR_KEY, nextCached);
+    return savedRow;
   }
 
   if (primaryError && !isMissingRelationError(primaryError)) {
@@ -413,8 +558,10 @@ export async function upsertTempleDeity(
     (await readSanctumCampaignStore<TempleDeity[]>(SANCTUM_DEITIES_CAMPAIGN_SLUG)) ||
     [...DEFAULT_TEMPLE_DEITIES];
   const saved: TempleDeity = {
-    id: payload.id || `cms-${row.slug}`,
-    ...row,
+    id: payload.id || `cms-${baseRow.slug}`,
+    ...baseRow,
+    vigraha_count: resolvedCount,
+    vigraha_targets: cleanTargets,
   };
   const idx = existingList.findIndex((d) => d.id === saved.id || d.slug === saved.slug);
   const nextList =
