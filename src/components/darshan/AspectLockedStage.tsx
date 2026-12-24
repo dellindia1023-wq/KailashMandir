@@ -190,18 +190,10 @@ export const AspectLockedStage = ({
           width: `${Math.round(boxW)}px`,
           height: `${Math.round(boxH)}px`,
           transform: "perspective(1100px) translateZ(10px)",
-          maskImage: featheredFrame
-            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%), linear-gradient(to right, transparent 0%, black 4%, black 96%, transparent 100%)"
-            : undefined,
-          WebkitMaskImage: featheredFrame
-            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%), linear-gradient(to right, transparent 0%, black 4%, black 96%, transparent 100%)"
-            : undefined,
-          maskComposite: featheredFrame ? "intersect" : undefined,
-          WebkitMaskComposite: featheredFrame ? "source-in" : undefined,
         }}
         className={`relative z-20 shrink-0 overflow-hidden ${
           featheredFrame
-            ? ""
+            ? "rounded-xl shadow-[0_18px_55px_rgba(0,0,0,0.55)]"
             : "rounded-2xl ring-2 ring-amber-300/75 shadow-[0_22px_70px_rgba(245,158,11,0.35),0_12px_35px_rgba(0,0,0,0.45)]"
         }`}
       >
@@ -214,14 +206,30 @@ export const AspectLockedStage = ({
               setImgRatio(naturalWidth / naturalHeight);
             }
           }}
-          className="w-full h-full object-fill block select-none brightness-[1.07] contrast-[1.06] saturate-[1.14]"
+          className="relative z-0 w-full h-full object-fill block select-none brightness-[1.07] contrast-[1.06] saturate-[1.14]"
         />
+        {/* Soft Feathered Edge Blending Overlays (Avoids Chromium canvas clipping) */}
+        {featheredFrame && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-10 z-10 bg-gradient-to-b from-[#1a0508]/65 to-transparent"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 z-10 bg-gradient-to-t from-[#1a0508]/80 to-transparent"
+            />
+          </>
+        )}
         {/* Crisp Sacred 3D Rim Gloss Without Shadowing the Deity */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(255,251,235,0.08)_0%,transparent_65%)] ring-1 ring-inset ring-white/25"
+          className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_50%_38%,rgba(255,251,235,0.08)_0%,transparent_65%)] ring-1 ring-inset ring-white/25"
         />
-        {children}
+        {/* Aligned Abhishek / Mala / Chandan / Prasad Layer Explicitly Seated Above Img */}
+        <div className="pointer-events-none absolute inset-0 z-20">
+          {children}
+        </div>
       </div>
 
       {/* Full-Viewport Ambient Layer Above Sanctum Image (Pushp, Bilvapatra, Diya, Aarti Thali) */}

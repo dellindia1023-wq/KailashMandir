@@ -722,12 +722,29 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(chromeSrc).toContain('viewBox="0 0 1200 124"');
     expect(chromeSrc).not.toContain("max-w-[780px]");
 
-    // Verify inward-oriented Aarti Thali / Akhand Diya & full-year (365-day) Panchang coverage
+    // Verify inward-oriented 3/4 Sri Mandir Aarti Thali (no upside-down flip), zero CSS maskComposite canvas bug, and auto-start 14-step engine
     const thaliSrc = readFileSync(
       path.join(root, "src/components/darshan/OrbitingAartiThali.tsx"),
       "utf8"
     );
-    expect(thaliSrc).toContain("rotateX(46deg)");
+    expect(thaliSrc).toContain("rotateX(50deg)");
+    expect(thaliSrc).not.toContain("rotate(180deg)");
+    expect(thaliSrc).toContain("kundan:");
+    expect(thaliSrc).toContain("silver:");
+
+    const aspectStageSrc = readFileSync(
+      path.join(root, "src/components/darshan/AspectLockedStage.tsx"),
+      "utf8"
+    );
+    expect(aspectStageSrc).not.toContain("WebkitMaskComposite");
+    expect(aspectStageSrc).not.toContain("maskComposite");
+
+    const vSanctumSrc = readFileSync(
+      path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"),
+      "utf8"
+    );
+    expect(vSanctumSrc).toContain("mountedRef.current = true");
+    expect(vSanctumSrc).toContain("startVedicStep(activeStepIndex)");
 
     expect(realisticCanvasSrc).toContain("scaleX(-1)");
 

@@ -253,9 +253,9 @@ export const VirtualSanctumDarshan = ({
   routeActiveRef.current = isOnlinePujaRoute;
 
   const isOnlinePujaRouteRuntime = useCallback(() => {
-    if (!mountedRef.current || !routeActiveRef.current) return false;
+    if (!mountedRef.current) return false;
     if (typeof window !== "undefined" && inRouter) {
-      return isOnlinePujaPathname(window.location.pathname);
+      return isOnlinePujaPathname(window.location.pathname) || routeActiveRef.current;
     }
     return true;
   }, [inRouter]);
@@ -320,6 +320,12 @@ export const VirtualSanctumDarshan = ({
 
   useEffect(() => {
     let active = true;
+    mountedRef.current = true;
+    routeActiveRef.current = inRouter
+      ? isOnlinePujaPathname(
+          typeof window !== "undefined" ? window.location.pathname : currentPath
+        )
+      : true;
 
     void Promise.all([
       fetchTempleDeities(false),
@@ -831,6 +837,11 @@ export const VirtualSanctumDarshan = ({
     setQuickCountdown(0);
     setRitualMode("vedic14");
     setStatusLabel("14-Step Sacred Vedic Rudrabhishek & Maha Aarti");
+    if (!isStepRunning && !allStepsDone) {
+      window.setTimeout(() => {
+        startVedicStep(activeStepIndex);
+      }, 60);
+    }
   };
 
   const exit14StepRitual = () => {
@@ -1142,6 +1153,10 @@ export const VirtualSanctumDarshan = ({
       setStatusLabel(`${item.title_hi} समर्पित`);
     }
 
+    if (item.tab_key !== "vadya") {
+      window.setTimeout(() => setDrawerOpen(false), 180);
+    }
+
     await earnMudras(item.mudra_reward || 2);
   };
 
@@ -1172,7 +1187,12 @@ export const VirtualSanctumDarshan = ({
     }
   };
 
+  const activeDeitySlugRef = useRef(activeDeitySlug);
+  activeDeitySlugRef.current = activeDeitySlug;
+  const programmaticScrollUntilRef = useRef<number>(0);
+
   const scrollToDeitySlide = useCallback((slug: string) => {
+    programmaticScrollUntilRef.current = Date.now() + 800;
     setActiveDeitySlug(slug);
     const el = slideRefs.current[slug];
     if (el && typeof el.scrollIntoView === "function") {
@@ -1189,10 +1209,11 @@ export const VirtualSanctumDarshan = ({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (Date.now() < programmaticScrollUntilRef.current) return;
         for (const entry of entries) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
             const slug = entry.target.getAttribute("data-deity-slug");
-            if (slug && slug !== activeDeitySlug) {
+            if (slug && slug !== activeDeitySlugRef.current) {
               setActiveDeitySlug(slug);
               const found = deities.find((d) => d.slug === slug);
               if (found) setStatusLabel(`🙏 Darshan: ${found.name}`);
@@ -1209,7 +1230,7 @@ export const VirtualSanctumDarshan = ({
     });
 
     return () => observer.disconnect();
-  }, [activeDeitySlug, deities, ritualMode]);
+  }, [deities, ritualMode]);
 
   const currentTicker = useMemo(() => {
     if (tickerItems.length === 0) return null;
@@ -1439,7 +1460,8 @@ export const VirtualSanctumDarshan = ({
             }`}
           >
             {(ritualMode === "vedic14" ? [activeDeity] : deities).map((deity) => {
-              const isCurrent = deity.slug === activeDeity.slug;
+              const isCurrent =
+                ritualMode === "vedic14" ? true : deity.slug === activeDeity.slug;
               const slideImageSrc =
                 ritualMode === "vedic14"
                   ? currentImageSrc
@@ -1535,14 +1557,14 @@ export const VirtualSanctumDarshan = ({
           </div>
         )}
 
-        {/* Top Punya Mudra Earning Toast Banner */}
+        {/* Top Punya Mudra Earning & Status Toast Banner (Clears Chhatra!) */}
         <AnimatePresence>
           {mudraToast && (
             <motion.div
               initial={{ opacity: 0, y: -18 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -18 }}
-              className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-50 w-[88%] max-w-sm rounded-full bg-gradient-to-r from-[#2c1506] to-[#4a210a] border border-amber-300/70 text-amber-100 px-3.5 py-1.5 text-[11px] font-bold text-center shadow-2xl"
+              className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-50 w-[88%] max-w-sm rounded-full bg-gradient-to-r from-[#2c1506] to-[#4a210a] border border-amber-300/80 text-amber-100 px-3.5 py-1.5 text-[11px] font-bold text-center shadow-2xl"
             >
               卐 {mudraToast}
             </motion.div>
@@ -1550,7 +1572,7 @@ export const VirtualSanctumDarshan = ({
         </AnimatePresence>
 
         {(inlineHint || quickCountdown > 0) && (
-          <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/80 border border-amber-400/60 px-3.5 py-1 text-[11px] font-bold text-amber-200 backdrop-blur-md shadow-lg">
+          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-50 rounded-full bg-black/85 border border-amber-400/70 px-3.5 py-1 text-[11px] font-bold text-amber-200 backdrop-blur-md shadow-xl">
             {inlineHint || `⏱️ ${quickCountdown}s · मंत्र पाठ जारी है`}
           </div>
         )}

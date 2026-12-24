@@ -141,7 +141,7 @@ export function getLocalPunyaWallet(userId?: string | null): PunyaWalletState {
   const walletKey = resolveWalletKey(userId);
   const fallback: PunyaWalletState = {
     walletKey,
-    mudrasBalance: 0,
+    mudrasBalance: 25,
     unlockedKeys: getDefaultUnlockedKeys(),
     selectedThaliKey: "thali_classic",
     selectedMalaKey: "sajawat_pushpa_mala",
