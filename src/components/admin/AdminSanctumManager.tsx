@@ -44,6 +44,12 @@ import {
   VEDIC_RITUAL_STEPS,
   type VedicStepCmsOverride,
 } from "@/lib/vedicRitualSteps";
+import {
+  fetchSriMandirOfferings,
+  upsertSriMandirOffering,
+  SRI_MANDIR_TABS,
+  type SriMandirOfferingItem,
+} from "@/lib/sriMandirOfferings";
 
 const SHRINE_MODE_LABELS: Record<ShrineMode, string> = {
   twin_abhishek: "Twin Shivlings (2-Stream Abhishek + Aarti + Pushp)",
@@ -101,6 +107,9 @@ export const AdminSanctumManager = () => {
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [uploadingStepAudioKey, setUploadingStepAudioKey] = useState<string | null>(null);
   const [showStepAudioPanel, setShowStepAudioPanel] = useState(false);
+  const [offeringItems, setOfferingItems] = useState<SriMandirOfferingItem[]>([]);
+  const [showOfferingsCms, setShowOfferingsCms] = useState(false);
+  const [savingOfferingKey, setSavingOfferingKey] = useState<string | null>(null);
 
   const handleUploadStepAudio = async (stepKey: string, file: File) => {
     setUploadingStepAudioKey(stepKey);
@@ -158,12 +167,14 @@ export const AdminSanctumManager = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [deityRows, sanctumCfg] = await Promise.all([
+      const [deityRows, sanctumCfg, offeringsList] = await Promise.all([
         fetchTempleDeities(true),
         fetchSanctumSettings(),
+        fetchSriMandirOfferings(true),
       ]);
       setDeities(deityRows);
       setSettings(sanctumCfg);
+      setOfferingItems(offeringsList);
     } catch {
       toast.error("Could not load Virtual Sanctum configuration");
     } finally {
@@ -1180,6 +1191,123 @@ export const AdminSanctumManager = () => {
             </div>
           </div>
         </CardContent>
+      </Card>
+
+      {/* 3. Dynamic Sri Mandir 6-Tab Offerings & Punya Mudra Economy CMS */}
+      <Card className="border-amber-500/25">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-amber-500" />
+                Sri Mandir 6-Tab Offerings &amp; Punya Mudra Catalog (CMS)
+              </CardTitle>
+              <CardDescription>
+                Manage flowers, instruments, garlands, thalis, dhoop-deep, samagri &amp; Chhappan Bhog items, unlock costs (卐), rewards, and visibility dynamically in Supabase.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowOfferingsCms((v) => !v)}
+            >
+              {showOfferingsCms ? "Hide Offerings Catalog" : `Manage Offerings (${offeringItems.length})`}
+            </Button>
+          </div>
+        </CardHeader>
+        {showOfferingsCms && (
+          <CardContent className="space-y-4">
+            {SRI_MANDIR_TABS.map((tab) => {
+              const itemsInTab = offeringItems.filter((o) => o.tab_key === tab.key);
+              return (
+                <div key={tab.key} className="rounded-xl border border-border/60 p-3 space-y-2.5">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                    {tab.labelHi} ({tab.labelEn}) · {itemsInTab.length} items
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {itemsInTab.map((item) => (
+                      <div
+                        key={item.item_key}
+                        className="rounded-lg border border-border/50 bg-muted/20 p-2.5 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              value={item.title_hi}
+                              onChange={(e) =>
+                                setOfferingItems((prev) =>
+                                  prev.map((x) =>
+                                    x.item_key === item.item_key ? { ...x, title_hi: e.target.value } : x
+                                  )
+                                )
+                              }
+                              className="h-7 text-xs font-semibold"
+                            />
+                            <Input
+                              type="number"
+                              min={0}
+                              value={item.mudra_cost}
+                              onChange={(e) =>
+                                setOfferingItems((prev) =>
+                                  prev.map((x) =>
+                                    x.item_key === item.item_key
+                                      ? { ...x, mudra_cost: Math.max(0, Number(e.target.value) || 0) }
+                                      : x
+                                  )
+                                )
+                              }
+                              className="h-7 w-16 text-xs"
+                              title="Unlock Cost (Punya Mudras)"
+                            />
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">
+                            Key: {item.item_key} · Reward: +{item.mudra_reward} 卐
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Switch
+                            checked={item.is_active}
+                            onCheckedChange={(checked) =>
+                              setOfferingItems((prev) =>
+                                prev.map((x) =>
+                                  x.item_key === item.item_key ? { ...x, is_active: checked } : x
+                                )
+                              )
+                            }
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            disabled={savingOfferingKey === item.item_key}
+                            onClick={() => {
+                              setSavingOfferingKey(item.item_key);
+                              void upsertSriMandirOffering(item)
+                                .then(() => toast.success(`Saved "${item.title_hi}"`))
+                                .catch((err: any) =>
+                                  toast.error(err?.message || "Failed to save offering item")
+                                )
+                                .finally(() => setSavingOfferingKey(null));
+                            }}
+                          >
+                            {savingOfferingKey === item.item_key ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Save className="w-3 h-3" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        )}
       </Card>
     </div>
   );

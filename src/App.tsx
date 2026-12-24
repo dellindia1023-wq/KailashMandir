@@ -25,6 +25,7 @@ const AboutPage = lazy(() => import("./pages/AboutPage"));
 const GalleryPage = lazy(() => import("./pages/GalleryPage"));
 const LiveDarshanPage = lazy(() => import("./pages/LiveDarshanPage"));
 const OnlinePujaPage = lazy(() => import("./pages/OnlinePujaPage"));
+const PanchangPage = lazy(() => import("./pages/PanchangPage"));
 const KundliPage = lazy(() => import("./pages/KundliPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DarshanTimingsPage = lazy(() => import("./pages/DarshanTimingsPage"));
@@ -130,6 +131,7 @@ const routeDefinitions: RouteObject[] = [
   { path: "/live-darshan", element: <LiveDarshanPage /> },
   { path: "/online-puja", element: <OnlinePujaPage /> },
   { path: "/abhishek", element: <OnlinePujaPage /> },
+  { path: "/panchang", element: <PanchangPage /> },
   { path: "/kundli", element: <KundliPage /> },
   { path: "/contact", element: <ContactPage /> },
   { path: "/darshan-timings", element: <DarshanTimingsPage /> },
@@ -172,6 +174,7 @@ const routeDefinitions: RouteObject[] = [
       { path: "donate", element: <DonatePage embedded /> },
       { path: "live-darshan", element: <LiveDarshanPage embedded /> },
       { path: "online-puja", element: <OnlinePujaPage embedded /> },
+      { path: "panchang", element: <PanchangPage /> },
       { path: "darshan-timings", element: <DarshanTimingsPage embedded /> },
       { path: "events", element: <Events embedded /> },
       { path: "notice-board", element: <NoticeBoard embedded /> },

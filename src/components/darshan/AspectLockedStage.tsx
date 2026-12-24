@@ -7,6 +7,7 @@ interface AspectLockedStageProps {
   imageAlt: string;
   className?: string;
   maxImageHeightRatio?: number;
+  featheredFrame?: boolean;
   children?: ReactNode;
   ambientChildren?: ReactNode;
 }
@@ -43,6 +44,7 @@ export const AspectLockedStage = ({
   imageAlt,
   className = "",
   maxImageHeightRatio = 1,
+  featheredFrame = false,
   children,
   ambientChildren,
 }: AspectLockedStageProps) => {
@@ -93,14 +95,18 @@ export const AspectLockedStage = ({
   return (
     <div
       ref={outerRef}
-      className={`relative w-full h-full min-h-[280px] flex items-center justify-center overflow-hidden bg-amber-100/90 dark:bg-[#0e0306] transition-colors ${className}`}
+      className={`relative w-full h-full min-h-[280px] flex items-center justify-center overflow-hidden bg-gradient-to-b from-[#3c1218] via-[#1b060a] to-[#2e0c12] transition-colors ${className}`}
     >
-      {/* Full-Bleed Soft Ambient Backdrop (Light & Dark Theme Aware) */}
+      {/* Full-Bleed Rich Sanctum Ambient Backdrop (Eliminates Harsh Black Bars) */}
       <img
         src={imageSrc}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-30 dark:opacity-40"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-55 brightness-90 saturate-125"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(251,191,36,0.22)_0%,rgba(74,16,24,0.45)_58%,rgba(18,4,8,0.82)_100%)]"
       />
 
       {/* Luminous Sacred 3D Aura Halo Behind Sanctum Vigraha / Shivlings */}
@@ -115,8 +121,18 @@ export const AspectLockedStage = ({
           width: `${Math.round(boxW)}px`,
           height: `${Math.round(boxH)}px`,
           transform: "perspective(1100px) translateZ(10px)",
+          maskImage: featheredFrame
+            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%)"
+            : undefined,
+          WebkitMaskImage: featheredFrame
+            ? "linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%)"
+            : undefined,
         }}
-        className="relative z-20 shrink-0 rounded-2xl overflow-hidden ring-2 ring-amber-300/75 shadow-[0_22px_70px_rgba(245,158,11,0.35),0_12px_35px_rgba(0,0,0,0.45)]"
+        className={`relative z-20 shrink-0 overflow-hidden ${
+          featheredFrame
+            ? ""
+            : "rounded-2xl ring-2 ring-amber-300/75 shadow-[0_22px_70px_rgba(245,158,11,0.35),0_12px_35px_rgba(0,0,0,0.45)]"
+        }`}
       >
         <img
           src={imageSrc}

@@ -6,6 +6,24 @@ import {
   markOptionalEndpointMissingIf404,
 } from "@/lib/supabaseTableAvailability";
 
+export interface PanchangCityOption {
+  key: string;
+  label: string;
+  hindiLabel: string;
+  lat: number;
+  lng: number;
+  elevationMeters: number;
+}
+
+export const PANCHANG_CITIES: PanchangCityOption[] = [
+  { key: "agra", label: "Agra", hindiLabel: "आगरा (सिकंदरा)", lat: 27.2152, lng: 77.9502, elevationMeters: 171 },
+  { key: "mathura", label: "Mathura", hindiLabel: "मथुरा", lat: 27.4924, lng: 77.6737, elevationMeters: 174 },
+  { key: "vrindavan", label: "Vrindavan", hindiLabel: "वृंदावन", lat: 27.5806, lng: 77.7006, elevationMeters: 170 },
+  { key: "varanasi", label: "Varanasi", hindiLabel: "काशी (वाराणसी)", lat: 25.3176, lng: 82.9739, elevationMeters: 81 },
+  { key: "delhi", label: "New Delhi", hindiLabel: "नई दिल्ली", lat: 28.6139, lng: 77.209, elevationMeters: 216 },
+  { key: "jaipur", label: "Jaipur", hindiLabel: "जयपुर", lat: 26.9124, lng: 75.7873, elevationMeters: 431 },
+];
+
 export const AGRA_COORDS = {
   lat: 27.2152,
   lng: 77.9502,
@@ -29,6 +47,7 @@ export interface ParvAlertInfo {
   isShivratri: boolean;
   isAmavasya: boolean;
   isPurnima: boolean;
+  isEkadashi: boolean;
   parvTitle: string | null;
   parvSubtitle: string | null;
 }
@@ -36,25 +55,65 @@ export interface ParvAlertInfo {
 export interface DailyPanchang {
   dateIso: string;
   dateLabel: string;
+  dayNumber: number;
+  monthShort: string;
+  yearNumber: number;
+  cityLabel: string;
   vikramSamvat: number;
+  shakaSamvat: number;
+  samvatsaraHi: string;
   hinduMaas: string;
+  hinduMaasHi: string;
+  lunarMaasHi: string;
   vaar: string;
+  vaarHi: string;
   paksha: string;
+  pakshaHi: string;
   tithi: string;
   tithiNameOnly: string;
+  tithiHiOnly: string;
+  tithiEndTime: string;
+  tithiIndex: number;
   nakshatra: string;
+  nakshatraHi: string;
+  nakshatraEndTime: string;
   yoga: string;
+  yogaHi: string;
+  yogaEndTime: string;
   karana: string;
+  karanaHi: string;
+  karanaEndTime: string;
+  rashiHi: string;
   brahmaMuhurta: string;
   abhijitMuhurat: string;
   pradoshKaal: string;
   sunrise: string;
   sunset: string;
+  moonrise: string;
+  moonset: string;
   rahuKaal: string;
+  yamagandaKaal: string;
+  gulikaKaal: string;
   shivaMantra: string;
+  ribbonLineHi: string;
   parv: ParvAlertInfo;
   adminFestivalNote?: string | null;
   adminSpecialMuhurat?: string | null;
+}
+
+export interface UpcomingFestivalEntry {
+  id: string;
+  dateIso: string;
+  dayNum: string;
+  monthShortHi: string;
+  monthYearHeaderHi: string;
+  vaarShortHi: string;
+  badgeColorClass: string;
+  titleHi: string;
+  titleEn: string;
+  pakshaMaasHi: string;
+  category: "important" | "ekadashi" | "purnima" | "pradosh" | "shivratri";
+  endTimeLabel?: string;
 }
 
 const VAAR_NAMES = [
@@ -67,21 +126,31 @@ const VAAR_NAMES = [
   "Shanivaar (Saturday)",
 ];
 
+const VAAR_NAMES_HI = [
+  "रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार",
+];
+
 // 1-indexed 8 daytime segments between Sunrise & Sunset
 const RAHU_KAAL_SEGMENT: Record<number, number> = {
-  0: 8, // Sunday
-  1: 2, // Monday
-  2: 7, // Tuesday
-  3: 5, // Wednesday
-  4: 6, // Thursday
-  5: 4, // Friday
-  6: 3, // Saturday
+  0: 8, 1: 2, 2: 7, 3: 5, 4: 6, 5: 4, 6: 3,
+};
+const YAMAGANDA_SEGMENT: Record<number, number> = {
+  0: 5, 1: 4, 2: 3, 3: 2, 4: 1, 5: 7, 6: 6,
+};
+const GULIKA_SEGMENT: Record<number, number> = {
+  0: 7, 1: 6, 2: 5, 3: 4, 4: 3, 5: 2, 6: 1,
 };
 
 const TITHI_NAMES = [
   "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami",
   "Shashthi", "Saptami", "Ashtami", "Navami", "Dashami",
   "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi",
+];
+
+const TITHI_NAMES_HI = [
+  "प्रतिपदा", "द्वितीया", "तृतीया", "चतुर्थी", "पञ्चमी",
+  "षष्ठी", "सप्तमी", "अष्टमी", "नवमी", "दशमी",
+  "एकादशी", "द्वादशी", "त्रयोदशी", "चतुर्दशी",
 ];
 
 export const NAKSHATRA_OPTIONS = [
@@ -92,6 +161,14 @@ export const NAKSHATRA_OPTIONS = [
   "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
 ];
 
+const NAKSHATRA_NAMES_HI = [
+  "अश्विनी", "भरणी", "कृत्तिका", "रोहिणी", "मृगशिरा", "आर्द्रा",
+  "पुनर्वसु", "पुष्य", "अश्लेषा", "मघा", "पूर्वा फाल्गुनी", "उत्तरा फाल्गुनी",
+  "हस्त", "चित्रा", "स्वाती", "विशाखा", "अनुराधा", "ज्येष्ठा",
+  "मूल", "पूर्वाषाढ़ा", "उत्तराषाढ़ा", "श्रवण", "धनिष्ठा",
+  "शतभिषा", "पूर्वा भाद्रपद", "उत्तरा भाद्रपद", "रेवती",
+];
+
 const YOGA_NAMES = [
   "Vishkambha", "Priti", "Ayushman", "Saubhagya", "Shobhana", "Atiganda",
   "Sukarma", "Dhriti", "Shula", "Ganda", "Vriddhi", "Dhruva", "Vyaghata",
@@ -99,14 +176,56 @@ const YOGA_NAMES = [
   "Siddha", "Sadhya", "Shubha", "Shukla", "Brahma", "Indra", "Vaidhriti",
 ];
 
+const YOGA_NAMES_HI = [
+  "विष्कम्भ", "प्रीति", "आयुष्मान्", "सौभाग्य", "शोभन", "अतिगण्ड",
+  "सुकर्मा", "धृति", "शूल", "गण्ड", "वृद्धि", "ध्रुव", "व्याघात",
+  "हर्षण", "वज्र", "सिद्धि", "व्यतीपात", "वरीयान्", "परिघ", "शिव",
+  "सिद्ध", "साध्य", "शुभ", "शुक्ल", "ब्रह्म", "इन्द्र", "वैधृति",
+];
+
 const CHARA_KARANA_CYCLE = [
   "Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti (Bhadra)",
+];
+
+const KARANA_NAMES_HI: Record<string, string> = {
+  Kimstughna: "किंस्तुघ्न",
+  Bava: "बव",
+  Balava: "बालव",
+  Kaulava: "कौलव",
+  Taitila: "तैतिल",
+  Gara: "गर",
+  Vanija: "वणिज",
+  "Vishti (Bhadra)": "विष्टि (भद्रा)",
+  Shakuni: "शकुनि",
+  Chatushpada: "चतुष्पाद",
+  Naga: "नाग",
+};
+
+const RASHI_NAMES_HI = [
+  "मेष", "वृषभ", "मिथुन", "कर्क", "सिंह", "कन्या",
+  "तुला", "वृश्चिक", "धनु", "मकर", "कुंभ", "मीन",
 ];
 
 const HINDU_MAAS_BY_ZODIAC = [
   "Vaishakha", "Jyeshtha", "Ashadha", "Shravana",
   "Bhadrapada", "Ashwin", "Kartika", "Margashirsha",
   "Pausha", "Magha", "Phalguna", "Chaitra",
+];
+
+const HINDU_MAAS_HI_BY_ZODIAC = [
+  "वैशाख", "ज्येष्ठ", "आषाढ़", "श्रावण",
+  "भाद्रपद", "आश्विन", "कार्तिक", "मार्गशीर्ष",
+  "पौष", "माघ", "फाल्गुन", "चैत्र",
+];
+
+// 60-year Jovian Samvatsara cycle (1987 CE / Shaka 1909 = index 0 "प्रभव"; 2026 CE / Shaka 1948 = index 39 "पराभव")
+const SAMVATSARA_NAMES_HI = [
+  "प्रभव", "विभव", "शुक्ल", "प्रमोद", "प्रजापति", "अंगिरा", "श्रीमुख", "भाव", "युव", "धाता",
+  "ईश्वर", "बहुधान्य", "प्रमाथी", "विक्रम", "वृष", "चित्रभानु", "सुभानु", "तारण", "पार्थिव", "व्यय",
+  "सर्वजित", "सर्वधारी", "विरोधी", "विकृति", "खर", "नन्दन", "विजय", "जय", "मन्मथ", "दुर्मुख",
+  "हेमलम्बी", "विलम्बी", "विकारी", "शार्वरी", "प्लव", "शुभकृत", "शोभकृत", "क्रोधी", "विश्वावसु", "पराभव",
+  "प्लवंग", "कीलक", "सौम्य", "साधारण", "विरोधकृत", "परिधावी", "प्रमादी", "आनन्द", "राक्षस", "नल",
+  "पिंगल", "कालयुक्त", "सिद्धार्थी", "रौद्र", "दुर्मति", "दुन्दुभि", "रुधिरोद्गारी", "रक्ताक्षी", "क्रोधन", "अक्षय",
 ];
 
 const normalizeDeg = (deg: number) => ((deg % 360) + 360) % 360;
@@ -158,14 +277,42 @@ function resolveKaranaName(halfTithiIndex: number): string {
   return CHARA_KARANA_CYCLE[(halfTithiIndex - 1) % 7];
 }
 
+function findElementEndTime(
+  startUtc: Date,
+  getter: (d: Date) => number,
+  initialVal: number
+): string {
+  const stepMs = 20 * 60 * 1000;
+  for (let i = 1; i <= 96; i++) {
+    const checkDate = new Date(startUtc.getTime() + i * stepMs);
+    if (getter(checkDate) !== initialVal) {
+      // Binary refine to within ~2 minutes
+      let lo = startUtc.getTime() + (i - 1) * stepMs;
+      let hi = checkDate.getTime();
+      for (let b = 0; b < 4; b++) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (getter(new Date(mid)) === initialVal) lo = mid;
+        else hi = mid;
+      }
+      return `${formatDateMinutesInIST(new Date(hi))} तक`;
+    }
+  }
+  return "रात्रि पर्यंत";
+}
+
+const PANCHANG_DAY_CACHE = new Map<string, DailyPanchang>();
+
 /**
  * 100% Automated Agra Hindu Panchang Engine via astronomy-engine
- * Coordinates: Kailash Mahadev Mandir, Sikandra, Agra (27.2152° N, 77.9502° E, Asia/Kolkata)
+ * Default Coordinates: Kailash Mahadev Mandir, Sikandra, Agra (27.2152° N, 77.9502° E, Asia/Kolkata)
  */
 export function getAgraDailyPanchang(
   referenceDate = new Date(),
-  override?: PanchangOverride | null
+  override?: PanchangOverride | null,
+  cityKey = "agra"
 ): DailyPanchang {
+  const city =
+    PANCHANG_CITIES.find((c) => c.key === cityKey) || PANCHANG_CITIES[0];
   const utcMs = referenceDate.getTime() + referenceDate.getTimezoneOffset() * 60000;
   const istDate = new Date(utcMs + AGRA_COORDS.timezoneOffsetHours * 3600000);
 
@@ -175,15 +322,25 @@ export function getAgraDailyPanchang(
   const weekday = istDate.getDay();
   const dateIso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
+  const activeOverrideKey =
+    override && override.is_active && override.override_date === dateIso
+      ? `${override.festival_note || ""}|${override.special_muhurat || ""}`
+      : "";
+  const cacheKey = `${dateIso}:${city.key}:${activeOverrideKey}`;
+  const cachedDay = PANCHANG_DAY_CACHE.get(cacheKey);
+  if (cachedDay) return cachedDay;
+
   const observer = new Astronomy.Observer(
-    AGRA_COORDS.lat,
-    AGRA_COORDS.lng,
-    AGRA_COORDS.elevationMeters
+    city.lat,
+    city.lng,
+    city.elevationMeters
   );
   // Start of IST day in UTC (~00:00 IST = previous day 18:30 UTC)
   const istMidnightUtc = new Date(Date.UTC(year, month, day, 0, 0, 0) - 5.5 * 3600000);
   const riseInfo = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, +1, istMidnightUtc, 2);
   const setInfo = Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, -1, istMidnightUtc, 2);
+  const moonRiseInfo = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, +1, istMidnightUtc, 2);
+  const moonSetInfo = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, -1, istMidnightUtc, 2);
 
   const sunriseUtc = riseInfo?.date || new Date(Date.UTC(year, month, day, 0, 30, 0));
   const sunsetUtc = setInfo?.date || new Date(Date.UTC(year, month, day, 12, 15, 0));
@@ -199,18 +356,28 @@ export function getAgraDailyPanchang(
   if (sunsetMin <= sunriseMin) sunsetMin += 720;
   const solarNoonMin = Math.round((sunriseMin + sunsetMin) / 2);
 
-  // Compute exact geocentric ecliptic longitudes for Sun & Moon at Sunrise
-  const sunEcl = Astronomy.SunPosition(sunriseUtc);
-  const moonEcl = Astronomy.EclipticGeoMoon(sunriseUtc);
-  const ayanamsa = getLahiriAyanamsaDeg(sunriseUtc);
+  const computeAt = (d: Date) => {
+    const sunEcl = Astronomy.SunPosition(d);
+    const moonEcl = Astronomy.EclipticGeoMoon(d);
+    const ay = getLahiriAyanamsaDeg(d);
+    const sLon = normalizeDeg(sunEcl.elon - ay);
+    const mLon = normalizeDeg(moonEcl.lon - ay);
+    const elong = normalizeDeg(mLon - sLon);
+    return {
+      sunSidLon: sLon,
+      moonSidLon: mLon,
+      tithiIdx: Math.floor(elong / 12) % 30,
+      halfTithiIdx: Math.floor(elong / 6) % 60,
+      nakIdx: Math.floor(mLon / (360 / 27)) % 27,
+      yogaIdx: Math.floor(normalizeDeg(sLon + mLon) / (360 / 27)) % 27,
+    };
+  };
 
-  const sunSidLon = normalizeDeg(sunEcl.elon - ayanamsa);
-  const moonSidLon = normalizeDeg(moonEcl.lon - ayanamsa);
-
-  const elongation = normalizeDeg(moonSidLon - sunSidLon);
-  const tithiIndex = Math.floor(elongation / 12) % 30;
-  const halfTithiIndex = Math.floor(elongation / 6) % 60;
+  const morningAst = computeAt(sunriseUtc);
+  const tithiIndex = morningAst.tithiIdx;
+  const halfTithiIndex = morningAst.halfTithiIdx;
   const paksha = tithiIndex < 15 ? "Shukla Paksha" : "Krishna Paksha";
+  const pakshaHi = tithiIndex < 15 ? "शुक्ल पक्ष" : "कृष्ण पक्ष";
   const pakshaTithi = tithiIndex % 15;
   const tithiNameOnly =
     pakshaTithi === 14
@@ -218,23 +385,55 @@ export function getAgraDailyPanchang(
         ? "Purnima"
         : "Amavasya"
       : TITHI_NAMES[pakshaTithi];
+  const tithiHiOnly =
+    pakshaTithi === 14
+      ? tithiIndex === 14
+        ? "पूर्णिमा"
+        : "अमावस्या"
+      : TITHI_NAMES_HI[pakshaTithi];
   const fullTithi = formatPakshaTithi(paksha, tithiNameOnly);
 
-  const nakIndex = Math.floor(moonSidLon / (360 / 27)) % 27;
-  const yogaIndex = Math.floor(normalizeDeg(sunSidLon + moonSidLon) / (360 / 27)) % 27;
+  const nakIndex = morningAst.nakIdx;
+  const yogaIndex = morningAst.yogaIdx;
   const karana = resolveKaranaName(halfTithiIndex);
+  const karanaHi = KARANA_NAMES_HI[karana] || karana;
+  const moonRashiIdx = Math.floor(morningAst.moonSidLon / 30) % 12;
 
-  const solarZodiacIndex = Math.floor(sunSidLon / 30) % 12;
-  const hinduMaas = HINDU_MAAS_BY_ZODIAC[solarZodiacIndex];
-  const isBeforeChaitraNewYear = month < 2 || (month === 2 && solarZodiacIndex === 10);
+  const tithiEndTime = findElementEndTime(sunriseUtc, (d) => computeAt(d).tithiIdx, tithiIndex);
+  const nakshatraEndTime = findElementEndTime(sunriseUtc, (d) => computeAt(d).nakIdx, nakIndex);
+  const yogaEndTime = findElementEndTime(sunriseUtc, (d) => computeAt(d).yogaIdx, yogaIndex);
+  const karanaEndTime = findElementEndTime(sunriseUtc, (d) => computeAt(d).halfTithiIdx, halfTithiIndex);
+
+  // Exact Amanta Lunar Maas from preceding New Moon (Amavasya), then Purnimanta (+1 month during Krishna Paksha)
+  const prevNewMoon = Astronomy.SearchMoonPhase(0, sunriseUtc, -35);
+  const nextNewMoon = Astronomy.SearchMoonPhase(0, sunriseUtc, 35);
+  const prevNmSunLon = prevNewMoon
+    ? normalizeDeg(Astronomy.SunPosition(prevNewMoon.date).elon - getLahiriAyanamsaDeg(prevNewMoon.date))
+    : morningAst.sunSidLon;
+  const nextNmSunLon = nextNewMoon
+    ? normalizeDeg(Astronomy.SunPosition(nextNewMoon.date).elon - getLahiriAyanamsaDeg(nextNewMoon.date))
+    : morningAst.sunSidLon;
+  const prevNmSign = Math.floor(prevNmSunLon / 30) % 12;
+  const nextNmSign = Math.floor(nextNmSunLon / 30) % 12;
+  const amantaMaasIdx = prevNmSign;
+  const isAdhikMaas = prevNmSign === nextNmSign;
+  const purnimantaMaasIdx = tithiIndex < 15 ? amantaMaasIdx : (amantaMaasIdx + 1) % 12;
+
+  const hinduMaas = HINDU_MAAS_BY_ZODIAC[purnimantaMaasIdx];
+  const hinduMaasHi = `${isAdhikMaas ? "अधिक " : ""}${HINDU_MAAS_HI_BY_ZODIAC[purnimantaMaasIdx]}`;
+  const lunarMaasHi = `${isAdhikMaas ? "अधिक " : ""}${HINDU_MAAS_HI_BY_ZODIAC[amantaMaasIdx]}`;
+  const isBeforeChaitraNewYear = month < 4 && amantaMaasIdx >= 7 && amantaMaasIdx < 11;
   const vikramSamvat = year + (isBeforeChaitraNewYear ? 56 : 57);
+  const shakaSamvat = vikramSamvat - 135;
+  const samvatIdx = (((shakaSamvat - 1909) % 60) + 60) % 60;
+  const samvatsaraNameHi = SAMVATSARA_NAMES_HI[samvatIdx] || "पराभव";
 
-  // Dynamic Muhurat & Rahu Kaal derived from Agra's exact Astronomy Sunrise/Sunset
+  // Dynamic Muhurat, Rahu Kaal, Yamaganda & Gulika Kaal derived from Agra's Sunrise/Sunset
   const daylightMin = Math.max(540, sunsetMin - sunriseMin);
   const segMin = daylightMin / 8;
-  const rahuSegIndex = RAHU_KAAL_SEGMENT[weekday] - 1;
-  const rahuStart = sunriseMin + rahuSegIndex * segMin;
-  const rahuEnd = rahuStart + segMin;
+  const rahuStart = sunriseMin + (RAHU_KAAL_SEGMENT[weekday] - 1) * segMin;
+  const yamaStart = sunriseMin + (YAMAGANDA_SEGMENT[weekday] - 1) * segMin;
+  const gulikStart = sunriseMin + (GULIKA_SEGMENT[weekday] - 1) * segMin;
 
   const brahmaStart = sunriseMin - 96;
   const brahmaEnd = sunriseMin - 48;
@@ -243,14 +442,16 @@ export function getAgraDailyPanchang(
   const pradoshStart = sunsetMin - 24;
   const pradoshEnd = sunsetMin + 72;
 
-  // Automatic Sacred Parv Detection (Somwar, Pradosh Vrat, Shivratri, Amavasya, Purnima)
+  // Automatic Sacred Parv Detection (Somwar, Ekadashi, Pradosh Vrat, Shivratri, Amavasya, Purnima)
   const isSomwar = weekday === 1;
-  const isPradosh = pakshaTithi === 12; // Trayodashi
-  const isShivratri = tithiIndex === 28; // Krishna Chaturdashi (Masik Shivratri)
+  const isEkadashi = pakshaTithi === 10;
+  const isPradosh = pakshaTithi === 12;
+  const isShivratri = tithiIndex === 28;
   const isAmavasya = tithiIndex === 29;
   const isPurnima = tithiIndex === 14;
   const activeParvs: string[] = [];
   if (isShivratri) activeParvs.push("Masik Shivratri Parv");
+  if (isEkadashi) activeParvs.push("Ekadashi Vrat");
   if (isPradosh) activeParvs.push("Pradosh Vrat");
   if (isSomwar) activeParvs.push("Shravan/Somwar Shiva Day");
   if (isPurnima) activeParvs.push("Purnima Mahaparv");
@@ -263,6 +464,7 @@ export function getAgraDailyPanchang(
     isShivratri,
     isAmavasya,
     isPurnima,
+    isEkadashi,
     parvTitle: activeParvs.length > 0 ? activeParvs.join(" · ") : null,
     parvSubtitle: isShivratri
       ? "Special Nishita Kaal Rudrabhishek & Maha Mrityunjaya Parv at Kailash Mandir Agra"
@@ -270,52 +472,242 @@ export function getAgraDailyPanchang(
         ? `Auspicious Pradosh Kaal Shiva Puja (${formatMinutesIST(pradoshStart)} – ${formatMinutesIST(pradoshEnd)})`
         : isSomwar
           ? "Baba Kailash Mahadev Somwar Jalabhishek & 108 Belpatra Samarpan"
-          : isPurnima
-            ? "Purnima Satyanarayan & Twin-Shivling Sandhya Shringar Darshan"
-            : isAmavasya
-              ? "Yamuna Tat Amavasya Pitru Tarpan & Shiva Abhishek"
-              : null,
+          : isEkadashi
+            ? "Pavitra Ekadashi Vrat · Shri Hari & Baba Mahadev Darshan"
+            : isPurnima
+              ? "Purnima Satyanarayan & Twin-Shivling Sandhya Shringar Darshan"
+              : isAmavasya
+                ? "Yamuna Tat Amavasya Pitru Tarpan & Shiva Abhishek"
+                : null,
   };
 
   const activeOverride =
     override && override.is_active && override.override_date === dateIso ? override : null;
 
-  return {
+  const monthShort = istDate.toLocaleDateString("en-US", { month: "short" });
+  const vaarHi = VAAR_NAMES_HI[weekday];
+
+  const result: DailyPanchang = {
     dateIso,
     dateLabel: istDate.toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",
     }),
+    dayNumber: day,
+    monthShort,
+    yearNumber: year,
+    cityLabel: city.label,
     vikramSamvat,
+    shakaSamvat,
+    samvatsaraHi: `शक संवत ${shakaSamvat} (${samvatsaraNameHi})`,
     hinduMaas,
+    hinduMaasHi,
+    lunarMaasHi,
     vaar: VAAR_NAMES[weekday],
+    vaarHi,
     paksha,
+    pakshaHi,
     tithi: fullTithi,
     tithiNameOnly,
+    tithiHiOnly,
+    tithiEndTime,
+    tithiIndex,
     nakshatra: NAKSHATRA_OPTIONS[nakIndex],
+    nakshatraHi: NAKSHATRA_NAMES_HI[nakIndex],
+    nakshatraEndTime,
     yoga: YOGA_NAMES[yogaIndex],
+    yogaHi: YOGA_NAMES_HI[yogaIndex],
+    yogaEndTime,
     karana,
+    karanaHi,
+    karanaEndTime,
+    rashiHi: RASHI_NAMES_HI[moonRashiIdx],
     brahmaMuhurta: `${formatMinutesIST(brahmaStart)} – ${formatMinutesIST(brahmaEnd)}`,
     abhijitMuhurat: `${formatMinutesIST(abhijitStart)} – ${formatMinutesIST(abhijitEnd)}`,
     pradoshKaal: `${formatMinutesIST(pradoshStart)} – ${formatMinutesIST(pradoshEnd)}`,
     sunrise: riseInfo ? formatDateMinutesInIST(sunriseUtc) : formatMinutesIST(sunriseMin),
     sunset: setInfo ? formatDateMinutesInIST(sunsetUtc) : formatMinutesIST(sunsetMin),
-    rahuKaal: `${formatMinutesIST(rahuStart)} – ${formatMinutesIST(rahuEnd)}`,
+    moonrise: moonRiseInfo ? formatDateMinutesInIST(moonRiseInfo.date) : "5:48 PM",
+    moonset: moonSetInfo ? formatDateMinutesInIST(moonSetInfo.date) : "7:19 AM",
+    rahuKaal: `${formatMinutesIST(rahuStart)} – ${formatMinutesIST(rahuStart + segMin)}`,
+    yamagandaKaal: `${formatMinutesIST(yamaStart)} – ${formatMinutesIST(yamaStart + segMin)}`,
+    gulikaKaal: `${formatMinutesIST(gulikStart)} – ${formatMinutesIST(gulikStart + segMin)}`,
     shivaMantra:
       isShivratri
-        ? "ॐ नमः शिवाय · Shivratri Nishita Mantra"
+        ? "ॐ नमः शिवाय · शिवरात्रि निशिता मंत्र"
         : isSomwar
-          ? "ॐ नमः शिवाय · Somvaar Rudrabhishek Special"
+          ? "ॐ नमः शिवाय · सोमवार रुद्राभिषेक विशेष"
           : isPradosh
-            ? "ॐ नमः शिवाय · Pradosh Vrat Punya Kaal"
+            ? "ॐ नमः शिवाय · प्रदोष व्रत पुण्य काल"
             : isPurnima
-              ? "ॐ सोमेश्वराय नमः · Purnima Special"
+              ? "ॐ सोमेश्वराय नमः · पूर्णिमा विशेष"
               : "ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम्",
+    ribbonLineHi: `॥ ${vaarHi}, ${hinduMaasHi} ${pakshaHi}, ${tithiHiOnly} ॥`,
     parv,
     adminFestivalNote: activeOverride?.festival_note || null,
     adminSpecialMuhurat: activeOverride?.special_muhurat || null,
   };
+  if (PANCHANG_DAY_CACHE.size > 400) PANCHANG_DAY_CACHE.clear();
+  PANCHANG_DAY_CACHE.set(cacheKey, result);
+  return result;
+}
+
+export function getMonthlyPanchangGrid(
+  year: number,
+  monthIndex: number,
+  cityKey = "agra",
+  overridesByDate?: Record<string, PanchangOverride>
+): Array<{
+  day: number;
+  dateIso: string;
+  weekday: number;
+  panchang: DailyPanchang;
+}> {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const out: Array<{ day: number; dateIso: string; weekday: number; panchang: DailyPanchang }> = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ref = new Date(Date.UTC(year, monthIndex, d, 4, 30, 0));
+    const dateIso = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const p = getAgraDailyPanchang(ref, overridesByDate?.[dateIso] || null, cityKey);
+    out.push({
+      day: d,
+      dateIso,
+      weekday: new Date(year, monthIndex, d).getDay(),
+      panchang: p,
+    });
+  }
+  return out;
+}
+
+const VAAR_SHORT_HI = ["रवि", "सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि"];
+const MONTH_SHORT_HI = ["जन", "फ़र", "मार्च", "अप्रै", "मई", "जून", "जुल", "अग", "सित", "अक्टू", "नवं", "दिसं"];
+const MONTH_FULL_HI = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+
+/**
+ * Generates upcoming Hindu festivals (Ekadashis, Purnimas, Shivratris, Pradosh & seasonal Parvs)
+ * dynamically via astronomy-engine for the next ~90 days, merged with Admin DB overrides.
+ */
+export function getUpcomingFestivals(
+  startDate = new Date(),
+  cityKey = "agra",
+  overridesByDate?: Record<string, PanchangOverride>,
+  daysAhead = 95
+): UpcomingFestivalEntry[] {
+  const list: UpcomingFestivalEntry[] = [];
+  const seenKeys = new Set<string>();
+  const badgeColors = ["bg-rose-600", "bg-orange-500", "bg-amber-600", "bg-teal-600", "bg-pink-600"];
+
+  for (let offset = 0; offset <= daysAhead; offset++) {
+    const d = new Date(startDate.getTime() + offset * 86400000);
+    const p = getAgraDailyPanchang(d, null, cityKey);
+    const ovr = overridesByDate?.[p.dateIso];
+    const [yStr, mStr, dStr] = p.dateIso.split("-");
+    const mIdx = Math.max(0, Number(mStr) - 1);
+    const dayNum = String(Number(dStr)).padStart(2, "0");
+    const jsDay = new Date(Number(yStr), mIdx, Number(dStr)).getDay();
+    const common = {
+      dateIso: p.dateIso,
+      dayNum,
+      monthShortHi: MONTH_SHORT_HI[mIdx],
+      monthYearHeaderHi: `${MONTH_FULL_HI[mIdx]} ${yStr}`,
+      vaarShortHi: VAAR_SHORT_HI[jsDay],
+      pakshaMaasHi: `${p.pakshaHi}, ${p.hinduMaasHi}`,
+      endTimeLabel: `${p.tithiEndTime}`,
+    };
+
+    if (ovr?.is_active && ovr.festival_note) {
+      const k = `ovr-${p.dateIso}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        list.push({
+          ...common,
+          id: k,
+          badgeColorClass: "bg-rose-600",
+          titleHi: ovr.festival_note,
+          titleEn: ovr.festival_note,
+          category: "important",
+        });
+      }
+    }
+
+    if (p.parv.isEkadashi) {
+      const k = `ekadashi-${p.dateIso}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        list.push({
+          ...common,
+          id: k,
+          badgeColorClass: badgeColors[list.length % badgeColors.length],
+          titleHi: `${p.hinduMaasHi} ${p.pakshaHi.split(" ")[0]} एकादशी`,
+          titleEn: `${p.hinduMaas} ${p.paksha.split(" ")[0]} Ekadashi`,
+          category: "ekadashi",
+        });
+      }
+    }
+
+    if (p.parv.isPurnima) {
+      const k = `purnima-${p.dateIso}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        list.push({
+          ...common,
+          id: k,
+          badgeColorClass: "bg-amber-500",
+          titleHi: `${p.hinduMaasHi} पूर्णिमा`,
+          titleEn: `${p.hinduMaas} Purnima`,
+          category: "purnima",
+        });
+      }
+    }
+
+    if (p.parv.isShivratri) {
+      const isMahaShivratri = p.hinduMaas === "Phalguna";
+      const k = `shivratri-${p.dateIso}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        list.push({
+          ...common,
+          id: k,
+          badgeColorClass: "bg-orange-600",
+          titleHi: isMahaShivratri ? "महाशिवरात्रि महापर्व" : `${p.hinduMaasHi} मासिक शिवरात्रि`,
+          titleEn: isMahaShivratri ? "Mahashivratri Mahaparv" : `${p.hinduMaas} Masik Shivratri`,
+          category: isMahaShivratri ? "important" : "shivratri",
+        });
+      }
+    }
+
+    if (p.parv.isPradosh) {
+      const k = `pradosh-${p.dateIso}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        list.push({
+          ...common,
+          id: k,
+          badgeColorClass: "bg-teal-600",
+          titleHi: `${jsDay === 1 ? "सोम " : ""}प्रदोष व्रत`,
+          titleEn: `${jsDay === 1 ? "Som " : ""}Pradosh Vrat`,
+          category: "pradosh",
+        });
+      }
+    }
+
+    // Seasonal Astronomical Parvs (Makar Sankranti around Jan 14-15, Vasant Panchami, etc.)
+    if (mIdx === 0 && Number(dStr) === 14) {
+      list.push({ ...common, id: `lohri-${yStr}`, badgeColorClass: "bg-rose-600", titleHi: "लोहड़ी पर्व", titleEn: "Lohri", category: "important" });
+    }
+    if (mIdx === 0 && Number(dStr) === 15) {
+      list.push({ ...common, id: `makar-${yStr}`, badgeColorClass: "bg-orange-500", titleHi: "मकर संक्रान्ति / पोंगल", titleEn: "Makar Sankranti", category: "important" });
+    }
+    if (p.hinduMaas === "Magha" && p.tithiIndex === 4) {
+      list.push({ ...common, id: `vasant-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "बसन्त पञ्चमी", titleEn: "Basant Panchami", category: "important" });
+    }
+    if (p.parv.isAmavasya && p.hinduMaas === "Magha") {
+      list.push({ ...common, id: `mauni-${p.dateIso}`, badgeColorClass: "bg-teal-600", titleHi: "मौनी अमावस्या", titleEn: "Mauni Amavasya", category: "important" });
+    }
+  }
+
+  return list.sort((a, b) => a.dateIso.localeCompare(b.dateIso));
 }
 
 const OVERRIDE_CACHE_KEY = "kailash_panchang_override_cache";
@@ -343,6 +735,33 @@ export async function fetchPanchangOverride(dateIso: string): Promise<PanchangOv
     // Graceful fallback when migration isn't applied yet
   }
   return cached?.override_date === dateIso ? cached : null;
+}
+
+const ALL_OVERRIDES_CACHE_KEY = "kailash_panchang_all_overrides_cache";
+
+export async function fetchAllPanchangOverrides(): Promise<Record<string, PanchangOverride>> {
+  const cached = readSwrCache<Record<string, PanchangOverride>>(ALL_OVERRIDES_CACHE_KEY) || {};
+  try {
+    if (!isOptionalEndpointMissing("table:panchang_overrides")) {
+      const { data, error } = await supabaseAny
+        .from("panchang_overrides")
+        .select("*")
+        .eq("is_active", true);
+      if (!error && Array.isArray(data)) {
+        const map: Record<string, PanchangOverride> = {};
+        (data as PanchangOverride[]).forEach((row) => {
+          if (row.override_date) map[row.override_date] = row;
+        });
+        writeSwrCache(ALL_OVERRIDES_CACHE_KEY, map);
+        return map;
+      } else if (error) {
+        markOptionalEndpointMissingIf404("table:panchang_overrides", error);
+      }
+    }
+  } catch {
+    // Graceful offline fallback
+  }
+  return cached;
 }
 
 export async function upsertPanchangOverride(input: {

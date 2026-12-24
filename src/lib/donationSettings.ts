@@ -1,4 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
+import {
+  isOptionalEndpointMissing,
+  markOptionalEndpointMissingIf404,
+} from "@/lib/supabaseTableAvailability";
 
 const supabaseAny = supabase as any;
 const DONATION_SETTINGS_STORAGE_KEY = "kailash_donation_settings";
@@ -153,47 +157,53 @@ const DONATION_SETTINGS_MINIMAL_COLUMNS = [
 ].join(", ");
 
 export async function fetchDonationSettings(): Promise<DonationSettings> {
-  try {
-    const firstAttempt = await supabaseAny
-      .from("donation_settings")
-      .select(DONATION_SETTINGS_SELECT_COLUMNS)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle() as { data: Partial<DonationSettings> | null; error: any };
+  if (!isOptionalEndpointMissing("table:donation_settings")) {
+    try {
+      const firstAttempt = await supabaseAny
+        .from("donation_settings")
+        .select(DONATION_SETTINGS_SELECT_COLUMNS)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle() as { data: Partial<DonationSettings> | null; error: any };
 
-    if (!firstAttempt.error) {
-      const normalized = normalizeDonationSettings(firstAttempt.data as Partial<DonationSettings> | null);
-      if (normalized) {
-        writePersistedDonationSettings(normalized, "remote");
+      if (!firstAttempt.error) {
+        const normalized = normalizeDonationSettings(firstAttempt.data as Partial<DonationSettings> | null);
+        if (normalized) {
+          writePersistedDonationSettings(normalized, "remote");
+        }
+        return normalized;
       }
-      return normalized;
-    }
 
-    const missingTable = firstAttempt.error?.code === "42703" || firstAttempt.error?.status === 404 || String(firstAttempt.error?.message).toLowerCase().includes("not found");
-    if (missingTable) {
-      return DEFAULT_DONATION_SETTINGS;
-    }
-
-    const fallback = await supabaseAny
-      .from("donation_settings")
-      .select(DONATION_SETTINGS_MINIMAL_COLUMNS)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle() as { data: Partial<DonationSettings> | null; error: any };
-
-    if (!fallback.error) {
-      const normalized = normalizeDonationSettings(fallback.data as Partial<DonationSettings> | null);
-      if (normalized) {
-        writePersistedDonationSettings(normalized, "remote");
+      markOptionalEndpointMissingIf404("table:donation_settings", firstAttempt.error);
+      const missingTable = firstAttempt.error?.code === "42703" || firstAttempt.error?.status === 404 || String(firstAttempt.error?.message).toLowerCase().includes("not found");
+      if (missingTable) {
+        return readPersistedDonationSettings()
+          ? normalizeDonationSettings(readPersistedDonationSettings())
+          : DEFAULT_DONATION_SETTINGS;
       }
-      return normalized;
-    }
 
-    if (fallback.error?.code === "42703" || fallback.error?.status === 404 || String(fallback.error?.message).toLowerCase().includes("not found")) {
-      return DEFAULT_DONATION_SETTINGS;
+      const fallback = await supabaseAny
+        .from("donation_settings")
+        .select(DONATION_SETTINGS_MINIMAL_COLUMNS)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle() as { data: Partial<DonationSettings> | null; error: any };
+
+      if (!fallback.error) {
+        const normalized = normalizeDonationSettings(fallback.data as Partial<DonationSettings> | null);
+        if (normalized) {
+          writePersistedDonationSettings(normalized, "remote");
+        }
+        return normalized;
+      }
+
+      markOptionalEndpointMissingIf404("table:donation_settings", fallback.error);
+      if (fallback.error?.code === "42703" || fallback.error?.status === 404 || String(fallback.error?.message).toLowerCase().includes("not found")) {
+        return DEFAULT_DONATION_SETTINGS;
+      }
+    } catch (error) {
+      // ignore missing table or runtime fetch issues and fall back to defaults
     }
-  } catch (error) {
-    // ignore missing table or runtime fetch issues and fall back to defaults
   }
 
   const persisted = readPersistedDonationSettings();

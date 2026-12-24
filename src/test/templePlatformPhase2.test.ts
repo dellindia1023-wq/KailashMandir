@@ -186,13 +186,15 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
 
     const root = process.cwd();
     const bottomNavSrc = readFileSync(path.join(root, "src/components/MobileBottomNav.tsx"), "utf8");
-    const darshanIdx = bottomNavSrc.indexOf('"/live-darshan"');
-    const abhishekIdx = bottomNavSrc.indexOf('"/online-puja"');
-    const pujaIdx = bottomNavSrc.indexOf('"/pujas"');
-    expect(darshanIdx).toBeGreaterThan(-1);
-    expect(abhishekIdx).toBeGreaterThan(darshanIdx);
-    expect(pujaIdx).toBeGreaterThan(abhishekIdx);
-    expect(bottomNavSrc).toContain("Abhishek / Aarti");
+    expect(bottomNavSrc).toContain('"/pujas"');
+    expect(bottomNavSrc).toContain('"/live-darshan"');
+    expect(bottomNavSrc).toContain('"/online-puja"');
+    expect(bottomNavSrc).toContain('useLanguage');
+    expect(bottomNavSrc).toContain('"/admin"');
+    expect(bottomNavSrc).toContain('"/priest"');
+    expect(bottomNavSrc).toContain('"/dashboard"');
+    expect(bottomNavSrc).toContain('"/auth"');
+    expect(bottomNavSrc).not.toContain('"/donate"');
   });
 
   it("enforces the complete 14-step 15-second Vedic ritual sequence, keyframes, and full-screen layout", () => {
@@ -549,6 +551,81 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     const adminSanctumSrc = readFileSync(path.join(root, "src/components/admin/AdminSanctumManager.tsx"), "utf8");
     expect(adminSanctumSrc).toContain("Manage 14 Step Mantras & Timers");
     expect(adminSanctumSrc).toContain("default-step-duration");
+  });
+
+  it("enforces complete Sri Mandir sanctum chrome, strict Mahadev-only 14-step toggle, 6-tab drawer, zero robotic TTS, and offline Agra Panchang calendar", async () => {
+    const root = process.cwd();
+    const {
+      getAgraDailyPanchang,
+      getMonthlyPanchangGrid,
+      getUpcomingFestivals,
+    } = await import("@/lib/panchang");
+    const {
+      SRI_MANDIR_TABS,
+      DEFAULT_SRI_MANDIR_OFFERINGS,
+    } = await import("@/lib/sriMandirOfferings");
+
+    // 1. Offline Agra Panchang supports accurate Amanta/Purnimanta Maas, Samvatsara, Moonrise, Tithi/Nakshatra end times
+    const dec24 = getAgraDailyPanchang(new Date("2026-12-24T06:00:00+05:30"));
+    expect(dec24.cityLabel).toBe("Agra");
+    expect(dec24.moonrise).toMatch(/AM|PM/);
+    expect(dec24.moonset).toMatch(/AM|PM/);
+    expect(dec24.yamagandaKaal).toMatch(/AM|PM/);
+    expect(dec24.gulikaKaal).toMatch(/AM|PM/);
+    expect(dec24.tithiEndTime).toBeTruthy();
+    expect(dec24.lunarMaasHi).toBe("मार्गशीर्ष");
+    expect(dec24.hinduMaasHi).toBe("पौष");
+    expect(dec24.samvatsaraHi).toContain("पराभव");
+
+    const jan19 = getAgraDailyPanchang(new Date("2027-01-19T06:00:00+05:30"));
+    expect(jan19.hinduMaasHi).toBe("पौष");
+    expect(jan19.tithiHiOnly).toBe("एकादशी");
+
+    const grid = getMonthlyPanchangGrid(2026, 11, "agra");
+    expect(grid).toHaveLength(31);
+    const festivals = getUpcomingFestivals(new Date("2026-12-24T06:00:00+05:30"), "agra", {}, 90);
+    expect(festivals.some((f) => f.category === "ekadashi")).toBe(true);
+    expect(festivals.some((f) => f.category === "purnima")).toBe(true);
+
+    // 2. Complete 6-tab Sri Mandir Offerings catalog + photo-realistic cutout PNG assets
+    expect(SRI_MANDIR_TABS.map((t) => t.key)).toEqual([
+      "phool",
+      "vadya",
+      "sajawat",
+      "thali",
+      "dhoop_deep",
+      "samagri_bhog",
+    ]);
+    expect(DEFAULT_SRI_MANDIR_OFFERINGS.some((i) => i.title_hi === "छप्पन भोग")).toBe(true);
+    expect(DEFAULT_SRI_MANDIR_OFFERINGS.some((i) => i.title_hi === "बिल्वपत्र" && i.deity_scope === "mahadev")).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/aarti-thali.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/shankh-icon.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/brass-bell-icon.png"))).toBe(true);
+    expect(existsSync(path.join(root, "public/assets/puja/chhappan-bhog.png"))).toBe(true);
+
+    // 3. Zero robotic window.speechSynthesis TTS and zero sawtooth horn in Vedic audio engine
+    const audioEngineSrc = readFileSync(path.join(root, "src/lib/vedicRitualAudio.ts"), "utf8");
+    const playerJsSrc = readFileSync(path.join(root, "src/lib/VedicAudioPlayer.js"), "utf8");
+    expect(audioEngineSrc).not.toContain("speechSynthesis");
+    expect(audioEngineSrc).not.toContain("SpeechSynthesisUtterance");
+    expect(audioEngineSrc).not.toContain('"sawtooth"');
+    expect(playerJsSrc).toContain("मंत्र पाठ जारी है...");
+    expect(existsSync(path.join(root, "AUDIO_FILES_NEEDED.md"))).toBe(true);
+
+    // 4. Sanctum strict 14-step Mahadev separation, clear bottom drawer clearance & Panchang route mounted
+    const sanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(sanctumSrc).toContain("TempleSanctumChrome");
+    expect(sanctumSrc).toContain("OrbitingAartiThali");
+    expect(sanctumSrc).toContain("SriMandirBottomDrawer");
+    expect(sanctumSrc).toContain("isMahadevDeity &&");
+    expect(sanctumSrc).toContain("आज का शुभ मंत्र • पुण्य कार्य");
+    expect(sanctumSrc).toContain("मंदिर सेवा");
+
+    const drawerSrc = readFileSync(path.join(root, "src/components/darshan/SriMandirBottomDrawer.tsx"), "utf8");
+    expect(drawerSrc).toContain('bottom-[64px]');
+
+    const appSrc = readFileSync(path.join(root, "src/App.tsx"), "utf8");
+    expect(appSrc).toContain('path: "/panchang"');
   });
 });
 

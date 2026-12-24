@@ -164,6 +164,12 @@ const Header = () => {
             icon: Sparkles,
           },
           {
+            title: "Agra Panchang & Tithi Calendar",
+            desc: "Live Sikandra Agra Sunrise, Ekadashi, Muhurat & Festivals",
+            href: "/panchang",
+            icon: Calendar,
+          },
+          {
             title: "Vedic Janam Kundli",
             desc: "Free Lahiri Ayanamsa Lagna chart & Vimshottari Dasha",
             href: "/kundli",
@@ -187,6 +193,7 @@ const Header = () => {
   const mobileNavLinks = [
     { name: t("nav.home"), href: "/", isRoute: true },
     { name: "Online Puja & Abhishek", href: "/online-puja", isRoute: true },
+    { name: "Agra Panchang", href: "/panchang", isRoute: true },
     { name: "Vedic Kundli", href: "/kundli", isRoute: true },
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("liveDarshan.title") || "Live Darshan", href: "/live-darshan", isRoute: true },

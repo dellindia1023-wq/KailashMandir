@@ -3,12 +3,15 @@ import { Home, Radio, Sparkles, BookOpen, LayoutDashboard } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const MobileBottomNav = () => {
   const isMobile = useIsMobile();
   const location = useLocation();
   const { user } = useAuth();
   const { role } = useUserRole();
+  const { language } = useLanguage();
+  const isHi = language === "hi";
 
   // Hide on dashboard/admin/priest layouts and auth page
   const hiddenPaths = ["/dashboard", "/admin", "/priest", "/auth", "/reset-password"];
@@ -25,11 +28,21 @@ const MobileBottomNav = () => {
     : "/dashboard";
 
   const tabs = [
-    { href: "/", icon: Home, label: "Home", isCenter: false },
-    { href: "/live-darshan", icon: Radio, label: "Darshan", isCenter: false },
-    { href: "/online-puja", icon: Sparkles, label: "Abhishek / Aarti", isCenter: true },
-    { href: "/pujas", icon: BookOpen, label: "Pujas", isCenter: false },
-    { href: accountHref, icon: LayoutDashboard, label: user ? "Dashboard" : "Sign In", isCenter: false },
+    { href: "/", icon: Home, label: isHi ? "होम" : "Home", isCenter: false },
+    { href: "/live-darshan", icon: Radio, label: isHi ? "दर्शन" : "Darshan", isCenter: false },
+    {
+      href: "/online-puja",
+      icon: Sparkles,
+      label: isHi ? "अभिषेक / आरती" : "Abhishek / Aarti",
+      isCenter: true,
+    },
+    { href: "/pujas", icon: BookOpen, label: isHi ? "पूजा" : "Pujas", isCenter: false },
+    {
+      href: accountHref,
+      icon: LayoutDashboard,
+      label: user ? (isHi ? "डैशबोर्ड" : "Dashboard") : isHi ? "लॉगिन" : "Sign In",
+      isCenter: false,
+    },
   ];
 
   const isTabActive = (href: string) => {
@@ -43,7 +56,7 @@ const MobileBottomNav = () => {
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-t border-border/80 safe-area-bottom md:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+      className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-t border-border/80 safe-area-bottom md:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.12)]"
     >
       <div className="flex items-end justify-between px-1 min-h-[64px]">
         {tabs.map((tab) => {
@@ -54,7 +67,7 @@ const MobileBottomNav = () => {
               <Link
                 key={tab.href}
                 to={tab.href}
-                aria-label="Abhishek / Aarti"
+                aria-label={tab.label}
                 className="relative flex flex-col items-center justify-end flex-[1.25] min-w-0 min-h-[54px] pb-1.5 pt-0.5 group"
               >
                 <span

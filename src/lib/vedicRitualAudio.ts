@@ -1,10 +1,16 @@
 import type { VedicRitualStep } from "@/lib/vedicRitualSteps";
+import {
+  VedicAudioPlayer,
+  STEP_AUDIO_DEFAULT_PATHS,
+  INSTRUMENT_AUDIO_PATHS,
+} from "@/lib/VedicAudioPlayer";
 
 let activeBellTimer: number | null = null;
 let activeBellCtx: AudioContext | null = null;
 let activeDamruTimer: number | null = null;
 let activeDamruCtx: AudioContext | null = null;
 let activeShankhCtx: AudioContext | null = null;
+const instrumentMp3Player = new VedicAudioPlayer();
 
 function stopActiveBellLoop() {
   if (activeBellTimer !== null) {
@@ -46,53 +52,93 @@ export function stopSacredInstrumentLoops(): void {
 }
 
 /**
- * Synthesizes auspicious Panchjanya Shankhnaad (Conch Shell) sacred resonance.
+ * Plays auspicious Panchjanya Shankhnaad (Conch Shell) sacred resonance.
+ * Tries real MP3 (`/audio/shankh.mp3`) first, falling back to a warm filtered breath conch timbre
+ * (sine + triangle formant through a bandpass resonator, free of harsh sawtooth horn buzz).
  */
-export function playShankhAudio(durationMs = 3800): void {
+export function playShankhAudio(durationMs = 3600): void {
   if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioCtx) return;
+  void instrumentMp3Player.playInstrument("shankh", INSTRUMENT_AUDIO_PATHS.shankh, () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
 
-  try {
-    stopActiveShankh();
-    const ctx = new AudioCtx();
-    activeShankhCtx = ctx;
-    const now = ctx.currentTime;
-    const durSec = Math.max(1.8, durationMs / 1000);
+    try {
+      stopActiveShankh();
+      const ctx = new AudioCtx();
+      activeShankhCtx = ctx;
+      const now = ctx.currentTime;
+      const durSec = Math.max(2.0, durationMs / 1000);
 
-    const master = ctx.createGain();
-    master.gain.setValueAtTime(0.001, now);
-    master.gain.linearRampToValueAtTime(0.24, now + 0.35);
-    master.gain.setValueAtTime(0.22, now + durSec - 0.8);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
-    master.connect(ctx.destination);
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.001, now);
+      master.gain.linearRampToValueAtTime(0.22, now + 0.45);
+      master.gain.setValueAtTime(0.19, now + durSec - 0.9);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
 
-    // Warm conch brass harmonics with subtle breath vibrato
-    const vibrato = ctx.createOscillator();
-    const vibGain = ctx.createGain();
-    vibrato.frequency.setValueAtTime(5.2, now);
-    vibGain.gain.setValueAtTime(3.2, now);
-    vibrato.connect(vibGain);
-    vibrato.start(now);
-    vibrato.stop(now + durSec + 0.05);
+      // Warm shell cavity resonant low-pass filter (removes metallic/horn harshness)
+      const resonator = ctx.createBiquadFilter();
+      resonator.type = "lowpass";
+      resonator.frequency.setValueAtTime(920, now);
+      resonator.Q.setValueAtTime(1.8, now);
+      resonator.connect(master);
+      master.connect(ctx.destination);
 
-    [220, 440, 660].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = idx === 0 ? "sawtooth" : "sine";
-      osc.frequency.setValueAtTime(freq, now);
-      vibGain.connect(osc.frequency);
-      g.gain.setValueAtTime(idx === 0 ? 0.35 : 0.22 / idx, now);
-      osc.connect(g);
-      g.connect(master);
-      osc.start(now);
-      osc.stop(now + durSec + 0.05);
-    });
+      // Gentle breath pitch vibrato
+      const vibrato = ctx.createOscillator();
+      const vibGain = ctx.createGain();
+      vibrato.frequency.setValueAtTime(4.2, now);
+      vibGain.gain.setValueAtTime(2.6, now);
+      vibrato.connect(vibGain);
+      vibrato.start(now);
+      vibrato.stop(now + durSec + 0.05);
 
-    window.setTimeout(() => stopActiveShankh(), durationMs + 150);
-  } catch {
-    // Silent browser fallback
-  }
+      // Classic Panchjanya G#4 (~415 Hz) warm conch overtones with gentle opening attack scoop
+      const partials = [
+        { freq: 415, start: 372, type: "sine" as OscillatorType, gain: 0.55 },
+        { freq: 830, start: 744, type: "triangle" as OscillatorType, gain: 0.16 },
+        { freq: 1245, start: 1120, type: "sine" as OscillatorType, gain: 0.06 },
+      ];
+
+      partials.forEach((p) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = p.type;
+        osc.frequency.setValueAtTime(p.start, now);
+        osc.frequency.exponentialRampToValueAtTime(p.freq, now + 0.42);
+        vibGain.connect(osc.frequency);
+        g.gain.setValueAtTime(p.gain, now);
+        osc.connect(g);
+        g.connect(resonator);
+        osc.start(now);
+        osc.stop(now + durSec + 0.05);
+      });
+
+      // Subtle conch air-breath hiss (band-passed noise)
+      const bufferSize = Math.floor(ctx.sampleRate * durSec);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = (Math.random() * 2 - 1) * 0.12;
+      }
+      const noiseSource = ctx.createBufferSource();
+      noiseSource.buffer = noiseBuffer;
+      const breathFilter = ctx.createBiquadFilter();
+      breathFilter.type = "bandpass";
+      breathFilter.frequency.setValueAtTime(780, now);
+      breathFilter.Q.setValueAtTime(2.5, now);
+      const breathGain = ctx.createGain();
+      breathGain.gain.setValueAtTime(0.08, now);
+      noiseSource.connect(breathFilter);
+      breathFilter.connect(breathGain);
+      breathGain.connect(master);
+      noiseSource.start(now);
+      noiseSource.stop(now + durSec);
+
+      window.setTimeout(() => stopActiveShankh(), durationMs + 150);
+    } catch {
+      // Silent browser fallback
+    }
+  });
 }
 
 /**
@@ -208,8 +254,72 @@ export function playDamruBeatAudio(durationMs = 1100): void {
 }
 
 /**
- * Synchronized Step Mantra Audio Engine:
- * Guarantees cleanly stopping the previous step's track before starting the new step's mantra.
+ * Plays sacred Manjira (cymbals) harmonic shimmer (MP3 first, calm WebAudio fallback).
+ */
+export function playManjiraAudio(): void {
+  if (typeof window === "undefined") return;
+  void instrumentMp3Player.playInstrument("manjira", INSTRUMENT_AUDIO_PATHS.manjira, () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.28, 0.56].forEach((offset) => {
+        [1760, 2640, 3520].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + offset);
+          g.gain.setValueAtTime(0.08 / (idx + 1), now + offset);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.45);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.5);
+        });
+      });
+      window.setTimeout(() => void ctx.close().catch(() => {}), 1400);
+    } catch {
+      // silent fallback
+    }
+  });
+}
+
+/**
+ * Plays ceremonial Temple Nagada drum beats (MP3 first, deep drum WebAudio fallback).
+ */
+export function playNagadaAudio(): void {
+  if (typeof window === "undefined") return;
+  void instrumentMp3Player.playInstrument("nagada", INSTRUMENT_AUDIO_PATHS.nagada, () => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.22, 0.44, 0.72].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(125, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(48, now + offset + 0.2);
+        g.gain.setValueAtTime(0.32, now + offset);
+        g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.24);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.26);
+      });
+      window.setTimeout(() => void ctx.close().catch(() => {}), 1400);
+    } catch {
+      // silent fallback
+    }
+  });
+}
+
+/**
+ * Synchronized Step Mantra Audio Engine (Zero Robotic English TTS):
+ * Uses gapless HTML5 <audio> mapped to Admin CMS URLs or /public/audio/step-*.mp3,
+ * failing silently to gentle acoustic Tanpura + "मंत्र पाठ जारी है..." indicator.
  */
 export class VedicStepAudioEngine {
   private ctx: AudioContext | null = null;
@@ -217,23 +327,15 @@ export class VedicStepAudioEngine {
   private activeOscs: OscillatorNode[] = [];
   private chimeIntervalId: number | null = null;
   private instrumentIntervalId: number | null = null;
-  private htmlAudioEl: HTMLAudioElement | null = null;
+  private mp3Player: VedicAudioPlayer = new VedicAudioPlayer();
   private muted = false;
 
   public setMuted(muted: boolean) {
     this.muted = muted;
-    if (this.htmlAudioEl) {
-      this.htmlAudioEl.muted = muted;
-    }
+    this.mp3Player.setMuted(muted);
+    instrumentMp3Player.setMuted(muted);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(muted ? 0.0001 : 0.09, this.ctx.currentTime);
-    }
-    if (muted && typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
+      this.masterGain.gain.setValueAtTime(muted ? 0.0001 : 0.06, this.ctx.currentTime);
     }
   }
 
@@ -263,23 +365,7 @@ export class VedicStepAudioEngine {
       void closingCtx.close().catch(() => {});
     }
 
-    if (this.htmlAudioEl) {
-      try {
-        this.htmlAudioEl.pause();
-        this.htmlAudioEl.currentTime = 0;
-      } catch {
-        // ignore
-      }
-      this.htmlAudioEl = null;
-    }
-
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
+    this.mp3Player.stop();
   }
 
   private playInstrumentBeatLoop(step: VedicRitualStep, onInstrumentPulse?: () => void) {
@@ -295,30 +381,13 @@ export class VedicStepAudioEngine {
     this.instrumentIntervalId = window.setInterval(pulse, 4200);
   }
 
-  private pickNaturalPanditVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-    if (!voices || voices.length === 0) return null;
-    const score = (v: SpeechSynthesisVoice) => {
-      const lang = (v.lang || "").toLowerCase();
-      const name = (v.name || "").toLowerCase();
-      let pts = 0;
-      if (lang === "hi-in" || lang.startsWith("hi")) pts += 120;
-      else if (lang === "en-in") pts += 70;
-      if (name.includes("natural") || name.includes("neural") || name.includes("online")) pts += 50;
-      if (name.includes("swara") || name.includes("madhur") || name.includes("google") || name.includes("lekha")) pts += 40;
-      if (name.includes("prabhat") || name.includes("neerja") || name.includes("heera")) pts += 25;
-      return pts;
-    };
-    const sorted = [...voices].sort((a, b) => score(b) - score(a));
-    const best = sorted[0];
-    return best && score(best) > 0 ? best : null;
-  }
-
   public playStepMantra(
     step: VedicRitualStep,
     options?: {
       customTrackUrl?: string | null;
       muted?: boolean;
       onInstrumentPulse?: () => void;
+      onVisualStatus?: (statusMsg: string) => void;
     }
   ) {
     this.stopPreviousTrack();
@@ -328,116 +397,95 @@ export class VedicStepAudioEngine {
       );
     }
     if (typeof options?.muted === "boolean") {
-      this.muted = options.muted;
+      this.setMuted(options.muted);
     }
 
-    // 1. Dedicated Pandit Ji CMS MP3 Track when configured -> crisp pure chant without oscillator/TTS clash
-    if (options?.customTrackUrl) {
-      try {
-        const audio = new Audio(options.customTrackUrl);
-        audio.loop = true;
-        audio.volume = 0.85;
-        audio.muted = this.muted;
-        this.htmlAudioEl = audio;
-        void audio.play().catch(() => {});
-        this.playInstrumentBeatLoop(step, options?.onInstrumentPulse);
-        return;
-      } catch {
-        // Fallback cleanly below if audio URL fails
-      }
+    const stepFallbackUrl =
+      (STEP_AUDIO_DEFAULT_PATHS as Record<number, string>)[step.stepNumber] || null;
+    const trackUrl = options?.customTrackUrl || stepFallbackUrl;
+
+    this.mp3Player.setStatusListener((msg) => {
+      options?.onVisualStatus?.(msg);
+      this.startCalmTanpuraBed(step);
+    });
+
+    if (trackUrl) {
+      void this.mp3Player.playTrack(trackUrl, {
+        loop: true,
+        volume: 0.85,
+        fallbackStatus: "मंत्र पाठ जारी है...",
+      });
+    } else {
+      options?.onVisualStatus?.("मंत्र पाठ जारी है...");
+      this.startCalmTanpuraBed(step);
     }
 
-    // 2. Soft Acoustic Vedic Tanpura + Raga Swara Bed (quiet enough for clear mantra voice)
-    if (typeof window !== "undefined") {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        try {
-          const ctx = new AudioCtx();
-          const master = ctx.createGain();
-          master.gain.setValueAtTime(this.muted ? 0.0001 : 0.032, ctx.currentTime);
-          master.connect(ctx.destination);
-
-          const baseFreq = step.acoustic.droneHz;
-          // Sa - Pa - upper Sa Tanpura triad
-          [baseFreq, baseFreq * 1.5, baseFreq * 2].forEach((freq, idx) => {
-            const osc = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = idx === 1 ? "triangle" : step.acoustic.timbre;
-            osc.frequency.setValueAtTime(freq, ctx.currentTime);
-            g.gain.setValueAtTime(idx === 0 ? 0.35 : 0.16, ctx.currentTime);
-            osc.connect(g);
-            g.connect(master);
-            osc.start();
-            this.activeOscs.push(osc);
-          });
-
-          this.ctx = ctx;
-          this.masterGain = master;
-
-          // Step-tuned gentle swara manjira pulse
-          let noteIdx = 0;
-          const playSwaraNote = () => {
-            if (!this.ctx || !this.masterGain || this.muted) return;
-            try {
-              const now = this.ctx.currentTime;
-              const notes = step.acoustic.chimeNotesHz;
-              const freq = notes[noteIdx % notes.length];
-              noteIdx += 1;
-              const osc = this.ctx.createOscillator();
-              const g = this.ctx.createGain();
-              osc.type = "sine";
-              osc.frequency.setValueAtTime(freq, now);
-              g.gain.setValueAtTime(0.18, now);
-              g.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
-              osc.connect(g);
-              g.connect(this.masterGain);
-              osc.start(now);
-              osc.stop(now + 1.5);
-            } catch {
-              // ignore
-            }
-          };
-
-          playSwaraNote();
-          this.chimeIntervalId = window.setInterval(
-            playSwaraNote,
-            step.acoustic.chimeIntervalMs
-          );
-        } catch {
-          // Awaiting gesture
-        }
-      }
-    }
-
-    // 3. Natural Indian Sanskrit / Hindi Mantra Speech Fallback (Devanagari on hi-IN voices for authentic pronunciation)
-    if (
-      !this.muted &&
-      typeof window !== "undefined" &&
-      "speechSynthesis" in window &&
-      typeof SpeechSynthesisUtterance !== "undefined"
-    ) {
-      try {
-        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-        const preferredVoice = this.pickNaturalPanditVoice(voices);
-        const useDevanagari = !preferredVoice || (preferredVoice.lang || "").toLowerCase().startsWith("hi");
-        const chantText = useDevanagari ? step.sanskritMantra : step.chantSpeechText;
-        const utter = new SpeechSynthesisUtterance(chantText);
-        if (preferredVoice) {
-          utter.voice = preferredVoice;
-          utter.lang = preferredVoice.lang;
-        } else {
-          utter.lang = "hi-IN";
-        }
-        utter.rate = 0.72;
-        utter.pitch = 0.88;
-        utter.volume = 0.96;
-        window.speechSynthesis.speak(utter);
-      } catch {
-        // Silent fallback on devices without SpeechSynthesis voices
-      }
-    }
-
-    // 4. During Maha Aarti (Step 14), softly ring Ghanta & Damru rhythmically
+    // During Maha Aarti (Step 14), softly ring Ghanta & Damru rhythmically
     this.playInstrumentBeatLoop(step, options?.onInstrumentPulse);
+  }
+
+  private startCalmTanpuraBed(step: VedicRitualStep) {
+    if (typeof window === "undefined" || this.ctx) return;
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      const ctx = new AudioCtx();
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(this.muted ? 0.0001 : 0.035, ctx.currentTime);
+      master.connect(ctx.destination);
+
+      const baseFreq = step.acoustic.droneHz;
+      [baseFreq, baseFreq * 1.5, baseFreq * 2].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = idx === 1 ? "triangle" : step.acoustic.timbre;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        g.gain.setValueAtTime(idx === 0 ? 0.35 : 0.16, ctx.currentTime);
+        osc.connect(g);
+        g.connect(master);
+        osc.start();
+        this.activeOscs.push(osc);
+      });
+
+      this.ctx = ctx;
+      this.masterGain = master;
+
+      let noteIdx = 0;
+      const playSwaraNote = () => {
+        if (!this.ctx || !this.masterGain || this.muted) return;
+        try {
+          const now = this.ctx.currentTime;
+          const notes = step.acoustic.chimeNotesHz;
+          const freq = notes[noteIdx % notes.length];
+          noteIdx += 1;
+          const osc = this.ctx.createOscillator();
+          const g = this.createOscillatorGain(osc, freq, now);
+          g.connect(this.masterGain);
+        } catch {
+          // ignore
+        }
+      };
+
+      playSwaraNote();
+      this.chimeIntervalId = window.setInterval(
+        playSwaraNote,
+        step.acoustic.chimeIntervalMs
+      );
+    } catch {
+      // Awaiting gesture
+    }
+  }
+
+  private createOscillatorGain(osc: OscillatorNode, freq: number, now: number) {
+    const g = this.ctx!.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+    osc.connect(g);
+    osc.start(now);
+    osc.stop(now + 1.5);
+    return g;
   }
 }

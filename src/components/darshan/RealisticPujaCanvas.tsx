@@ -27,6 +27,11 @@ export interface RealisticPujaCanvasProps {
   targets?: ShivlingTargetCoords;
   appliedShringar?: AppliedShringarState;
   layerMode?: "all" | "aligned" | "ambient";
+  flowerVariant?: string | null;
+  malaVariant?: string | null;
+  dhoopActive?: boolean;
+  bhogVariant?: string | null;
+  suppressCanvasAartiThali?: boolean;
 }
 
 interface DropParticle {
@@ -50,10 +55,13 @@ interface DropParticle {
     | "chandan"
     | "kumkum"
     | "mist"
+    | "smoke"
     | "bilvapatra"
     | "rose"
     | "marigold"
+    | "blossom"
     | "sparkle";
+  colorHex?: string;
   angle: number;
   spin: number;
   swayOffset: number;
@@ -328,7 +336,8 @@ function drawWrappedFloralMala(
   scale: number,
   singleTarget: boolean,
   settleProgress: number,
-  marigoldImg: HTMLImageElement | null
+  marigoldImg: HTMLImageElement | null,
+  malaVariant?: string | null
 ) {
   if (settleProgress <= 0.01) return;
 
@@ -365,10 +374,14 @@ function drawWrappedFloralMala(
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 2;
     const br = blossomBaseR * 0.78;
-    if (i % 3 === 0) {
+    if (malaVariant === "mala_aakda" || i % 3 === 0) {
       drawMograCluster(ctx, pt.x, pt.y, br);
-    } else if (i % 3 === 1 && marigoldImg) {
-      ctx.drawImage(marigoldImg, pt.x - br, pt.y - br, br * 2, br * 2);
+    } else if (malaVariant === "mala_genda" || (malaVariant !== "mala_gulab" && i % 3 === 1)) {
+      if (marigoldImg) {
+        ctx.drawImage(marigoldImg, pt.x - br, pt.y - br, br * 2, br * 2);
+      } else {
+        drawRoseBlossom(ctx, pt.x, pt.y, br, i);
+      }
     } else {
       drawRoseBlossom(ctx, pt.x, pt.y, br, i);
     }
@@ -417,10 +430,7 @@ function drawWrappedFloralMala(
     ctx.shadowBlur = 6;
     ctx.shadowOffsetY = 3;
 
-    const mod = i % 4;
-    if (mod === 0) {
-      drawRoseBlossom(ctx, pt.x, pt.y, br * 1.06, i + 3);
-    } else if (mod === 2) {
+    const drawMarigold = () => {
       if (marigoldImg) {
         ctx.save();
         ctx.translate(pt.x, pt.y);
@@ -433,8 +443,25 @@ function drawWrappedFloralMala(
         ctx.arc(pt.x, pt.y, br, 0, Math.PI * 2);
         ctx.fill();
       }
+    };
+
+    if (malaVariant === "mala_genda") {
+      if (i % 4 === 1) drawMograCluster(ctx, pt.x, pt.y, br * 0.92);
+      else drawMarigold();
+    } else if (malaVariant === "mala_gulab") {
+      if (i % 5 === 2) drawMograCluster(ctx, pt.x, pt.y, br * 0.9);
+      else drawRoseBlossom(ctx, pt.x, pt.y, br * 1.06, i + 3);
+    } else if (malaVariant === "mala_aakda") {
+      drawMograCluster(ctx, pt.x, pt.y, br * 1.02);
     } else {
-      drawMograCluster(ctx, pt.x, pt.y, br * 0.96);
+      const mod = i % 4;
+      if (mod === 0) {
+        drawRoseBlossom(ctx, pt.x, pt.y, br * 1.06, i + 3);
+      } else if (mod === 2) {
+        drawMarigold();
+      } else {
+        drawMograCluster(ctx, pt.x, pt.y, br * 0.96);
+      }
     }
     ctx.restore();
   }
@@ -492,6 +519,11 @@ export const RealisticPujaCanvas = ({
   targets = DEFAULT_TARGETS,
   appliedShringar,
   layerMode = "all",
+  flowerVariant = null,
+  malaVariant = null,
+  dhoopActive = false,
+  bhogVariant = null,
+  suppressCanvasAartiThali = false,
 }: RealisticPujaCanvasProps) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<DropParticle[]>([]);
@@ -503,6 +535,10 @@ export const RealisticPujaCanvas = ({
   const targetsRef = useRef(targets);
   const shringarRef = useRef(appliedShringar);
   const layerModeRef = useRef(layerMode);
+  const flowerVariantRef = useRef(flowerVariant);
+  const malaVariantRef = useRef(malaVariant);
+  const dhoopRef = useRef(dhoopActive);
+  const suppressAartiThaliRef = useRef(suppressCanvasAartiThali);
   const malaActiveRef = useRef(false);
   const malaProgressRef = useRef(0);
 
@@ -515,7 +551,9 @@ export const RealisticPujaCanvas = ({
 
   const showMalaOnStage =
     (layerMode === "all" || layerMode === "aligned") &&
-    (activeEffect === "pushpa_mala" || Boolean(appliedShringar?.pushpa_mala));
+    (activeEffect === "pushpa_mala" ||
+      Boolean(appliedShringar?.pushpa_mala) ||
+      Boolean(malaVariant));
 
   useEffect(() => {
     effectRef.current = activeEffect;
@@ -525,11 +563,28 @@ export const RealisticPujaCanvas = ({
     targetsRef.current = targets;
     shringarRef.current = appliedShringar;
     layerModeRef.current = layerMode;
+    flowerVariantRef.current = flowerVariant;
+    malaVariantRef.current = malaVariant;
+    dhoopRef.current = dhoopActive;
+    suppressAartiThaliRef.current = suppressCanvasAartiThali;
     malaActiveRef.current = showMalaOnStage;
     if (!showMalaOnStage) {
       malaProgressRef.current = 0;
     }
-  }, [activeEffect, aartiActive, diyaLit, singleStream, targets, appliedShringar, layerMode, showMalaOnStage]);
+  }, [
+    activeEffect,
+    aartiActive,
+    diyaLit,
+    singleStream,
+    targets,
+    appliedShringar,
+    layerMode,
+    flowerVariant,
+    malaVariant,
+    dhoopActive,
+    suppressCanvasAartiThali,
+    showMalaOnStage,
+  ]);
 
   useEffect(() => {
     if (typeof Image === "undefined") return;
@@ -678,7 +733,8 @@ export const RealisticPujaCanvas = ({
               deityScale,
               oneTarget,
               malaProgressRef.current,
-              assetsRef.current.marigold
+              assetsRef.current.marigold,
+              malaVariantRef.current
             );
           });
         }
@@ -833,15 +889,39 @@ export const RealisticPujaCanvas = ({
         }
       }
 
-      if (allowAmbient && (effect === "bilvapatra" || effect === "pushp" || effect === "maha_aarti")) {
-        const spawnProb = effect === "pushp" || effect === "maha_aarti" ? 0.52 : 0.36;
+      if (allowAmbient && (effect === "bilvapatra" || effect === "pushp" || effect === "maha_aarti" || Boolean(flowerVariantRef.current))) {
+        const spawnProb = effect === "pushp" || effect === "maha_aarti" || flowerVariantRef.current ? 0.56 : 0.36;
         if (Math.random() < spawnProb) {
-          const chooseBilva = effect === "bilvapatra" || (effect === "pushp" && Math.random() < 0.24);
-          const kind: DropParticle["kind"] = chooseBilva
-            ? "bilvapatra"
-            : Math.random() < 0.54
-            ? "rose"
-            : "marigold";
+          const fv = flowerVariantRef.current;
+          let kind: DropParticle["kind"] = "marigold";
+          let colorHex: string | undefined;
+
+          if (fv === "bilvapatra" || effect === "bilvapatra") {
+            kind = "bilvapatra";
+          } else if (fv === "flower_marigold") {
+            kind = "marigold";
+          } else if (fv === "flower_rose") {
+            kind = "rose";
+          } else if (fv && fv.startsWith("flower_")) {
+            kind = "blossom";
+            colorHex =
+              fv === "flower_kamal"
+                ? "#f472b6"
+                : fv === "flower_malti"
+                ? "#db2777"
+                : fv === "flower_vaijayanti"
+                ? "#ea580c"
+                : fv === "flower_gudhal"
+                ? "#dc2626"
+                : fv === "flower_white_rose"
+                ? "#f8fafc"
+                : fv === "flower_agastya"
+                ? "#be123c"
+                : "#7c3aed";
+          } else {
+            const chooseBilva = effect === "pushp" && Math.random() < 0.24;
+            kind = chooseBilva ? "bilvapatra" : Math.random() < 0.54 ? "rose" : "marigold";
+          }
 
           pushParticle({
             x: w * (0.08 + Math.random() * 0.84),
@@ -853,6 +933,7 @@ export const RealisticPujaCanvas = ({
             life: 0,
             maxLife: 220,
             kind,
+            colorHex,
             angle: Math.random() * Math.PI * 2,
             spin: (Math.random() - 0.5) * 0.042,
             swayOffset: Math.random() * Math.PI * 2,
@@ -861,18 +942,41 @@ export const RealisticPujaCanvas = ({
         }
       }
 
+      // Sacred Dhoop & Kapoor Rising Incense Smoke Plumes
+      if (allowAmbient && dhoopRef.current && Math.random() < 0.42) {
+        pushParticle({
+          x: w * 0.5 + (Math.random() - 0.5) * 46,
+          y: h * 0.82,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: -0.95 - Math.random() * 0.8,
+          size: 8 + Math.random() * 12,
+          alpha: 0.42,
+          life: 0,
+          maxLife: 85,
+          kind: "smoke",
+          angle: Math.random() * Math.PI * 2,
+          spin: 0.015,
+          swayOffset: Math.random() * Math.PI * 2,
+          tilt: 0,
+        });
+      }
+
       // 4. UPDATE & RENDER ALL PARTICLES WITH DROP SHADOWS & TRANSPARENT PNGs
       const activeParticles: DropParticle[] = [];
       for (const p of particlesRef.current) {
         p.life += dt;
         if (p.life >= p.maxLife || p.y > h + 45) continue;
 
-        if (p.kind === "rose" || p.kind === "marigold" || p.kind === "bilvapatra") {
+        if (p.kind === "rose" || p.kind === "marigold" || p.kind === "bilvapatra" || p.kind === "blossom") {
           p.vy = Math.min(3.5, p.vy + 0.015 * dt);
           p.x += p.vx * dt + Math.sin(t * 2.2 + p.swayOffset) * 0.85 * dt;
           p.y += p.vy * dt;
           p.angle += p.spin * dt;
           p.tilt += 0.03 * dt;
+        } else if (p.kind === "smoke") {
+          p.y += p.vy * dt;
+          p.x += Math.sin(t * 2.4 + p.swayOffset) * 0.55 * dt;
+          p.size += 0.22 * dt;
         } else if (p.kind === "mist") {
           p.y += p.vy * dt;
           p.x += Math.sin(t * 2 + p.swayOffset) * 0.35 * dt;
@@ -940,6 +1044,36 @@ export const RealisticPujaCanvas = ({
           ctx.fillStyle = "#e11d48";
           ctx.beginPath();
           ctx.ellipse(0, 0, p.size * 0.45, p.size * 0.32, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (p.kind === "blossom") {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.globalAlpha = curAlpha;
+          ctx.shadowBlur = 6;
+          ctx.shadowColor = "rgba(0, 0, 0, 0.42)";
+          ctx.fillStyle = p.colorHex || "#f472b6";
+          const r = p.size * 0.46;
+          for (let petal = 0; petal < 6; petal++) {
+            const a = (petal * Math.PI) / 3;
+            ctx.beginPath();
+            ctx.ellipse(Math.cos(a) * r * 0.38, Math.sin(a) * r * 0.38, r * 0.56, r * 0.28, a, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (p.kind === "smoke") {
+          ctx.save();
+          const sg = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.size);
+          sg.addColorStop(0, `rgba(254, 249, 235, ${curAlpha * 0.55})`);
+          sg.addColorStop(1, "rgba(254, 249, 235, 0)");
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         } else if (p.kind === "marigold") {
@@ -1032,7 +1166,7 @@ export const RealisticPujaCanvas = ({
         ctx.fill();
       }
 
-      if (allowAmbient && isAarti) {
+      if (allowAmbient && isAarti && !suppressAartiThaliRef.current) {
         const centerX = w * 0.5;
         const centerY = h * 0.48;
         const orbitRx = Math.min(w, h) * 0.25;
@@ -1093,10 +1227,26 @@ export const RealisticPujaCanvas = ({
     (layerMode === "all" || layerMode === "aligned") &&
     Boolean(activeEffect && FLUID_STYLES[activeEffect]);
   const activeLiquidStyle = activeEffect ? FLUID_STYLES[activeEffect] : undefined;
+  const activeBhog =
+    bhogVariant || (activeEffect === "prashad" || appliedShringar?.prashad ? "prashad" : null);
   const showBhogThali =
     isLiquidAlignedStage === false &&
     (layerMode === "all" || layerMode === "aligned") &&
-    (activeEffect === "prashad" || appliedShringar?.prashad);
+    Boolean(activeBhog);
+  const bhogLabel =
+    activeBhog === "bhog_chhappan"
+      ? "🍱 छप्पन भोग समर्पित"
+      : activeBhog === "bhog_laddu"
+      ? "🟠 बूंदी लड्डू भोग"
+      : activeBhog === "bhog_nariyal"
+      ? "🥥 श्रीफल भोग"
+      : activeBhog === "bhog_phal"
+      ? "🍎 ऋतु फल भोग"
+      : activeBhog === "bhog_kheer"
+      ? "🥣 केसर खीर भोग"
+      : activeBhog === "bhog_halwa"
+      ? "🍮 प्रसाद हलवा भोग"
+      : "🍛 नैवेद्य महाप्रसाद";
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
@@ -1107,22 +1257,30 @@ export const RealisticPujaCanvas = ({
         </div>
       )}
 
-      {/* Sacred Naivedhya Bhog Thali (Positioned Cleanly Above Bottom Circle Dock) */}
+      {/* Sacred Altar Bhog / Chhappan Bhog Platter (Above Bottom Panchang Ribbon) */}
       {showBhogThali && (
-        <div className="absolute bottom-[40%] left-1/2 -translate-x-1/2 z-30 animate-thali-float flex flex-col items-center">
-          <div className="rounded-full bg-gradient-to-b from-amber-300/35 to-amber-600/20 p-2 backdrop-blur-sm border border-amber-300/60 shadow-[0_0_28px_rgba(251,191,36,0.6)]">
-            <svg viewBox="0 0 120 64" className="w-24 h-12 sm:w-28 sm:h-14">
-              <ellipse cx="60" cy="40" rx="52" ry="18" fill="#d97706" stroke="#fef08a" strokeWidth="2.5" />
-              <ellipse cx="60" cy="38" rx="44" ry="14" fill="#fbbf24" />
-              <circle cx="40" cy="36" r="7.5" fill="#f97316" stroke="#fef08a" strokeWidth="1.2" />
-              <circle cx="48" cy="31" r="6.5" fill="#fb923c" stroke="#fef08a" strokeWidth="1.2" />
-              <circle cx="62" cy="36" r="8" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.2" />
-              <circle cx="80" cy="35" r="7" fill="#dc2626" stroke="#fef08a" strokeWidth="1.2" />
-              <ellipse cx="62" cy="27" rx="5" ry="2.5" fill="#16a34a" />
+        <div className="absolute bottom-[24%] left-1/2 -translate-x-1/2 z-30 animate-thali-float flex flex-col items-center">
+          <div className="rounded-full bg-gradient-to-b from-amber-300/45 to-amber-600/25 p-2 backdrop-blur-sm border border-amber-300/70 shadow-[0_0_32px_rgba(251,191,36,0.7)]">
+            <svg viewBox="0 0 140 72" className="w-28 h-14">
+              <ellipse cx="70" cy="44" rx="60" ry="20" fill="#b45309" stroke="#fef08a" strokeWidth="2.5" />
+              <ellipse cx="70" cy="41" rx="52" ry="16" fill="#fbbf24" />
+              <circle cx="42" cy="40" r="8" fill="#f97316" stroke="#fef08a" strokeWidth="1.2" />
+              <circle cx="55" cy="34" r="7" fill="#fb923c" stroke="#fef08a" strokeWidth="1.2" />
+              <circle cx="70" cy="40" r="9.5" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.2" />
+              <circle cx="86" cy="35" r="7.5" fill="#ea580c" stroke="#fef08a" strokeWidth="1.2" />
+              <circle cx="98" cy="41" r="7.5" fill="#dc2626" stroke="#fef08a" strokeWidth="1.2" />
+              {activeBhog === "bhog_chhappan" && (
+                <>
+                  <circle cx="32" cy="34" r="5" fill="#facc15" />
+                  <circle cx="106" cy="34" r="5" fill="#f472b6" />
+                  <circle cx="70" cy="27" r="6" fill="#f59e0b" stroke="#fff" strokeWidth="1" />
+                </>
+              )}
+              <ellipse cx="70" cy="29" rx="5" ry="2.5" fill="#16a34a" />
             </svg>
           </div>
-          <span className="mt-1 rounded-full bg-black/75 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
-            🍛 Naivedhya Bhog Arpit
+          <span className="mt-1 rounded-full bg-black/80 border border-amber-300/50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-100 whitespace-nowrap">
+            {bhogLabel}
           </span>
         </div>
       )}
