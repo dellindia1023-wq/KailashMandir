@@ -800,6 +800,7 @@ export const RealisticPujaCanvas = ({
         minHorizGap = Math.min(minHorizGap, sortedXs[gi] - sortedXs[gi - 1]);
       }
 
+      const deityScale = Math.min(w, h);
       const targetPoints = rawTargets.map((pt) => {
         const px = w * pt.x;
         const py = h * pt.y;
@@ -816,7 +817,6 @@ export const RealisticPujaCanvas = ({
         x: pt.x - w * 0.014,
         y: Math.max(4, pt.y - h * (0.22 * Math.max(0.7, pt.scale))),
       }));
-      const deityScale = Math.min(w, h);
 
       // 1. PERSISTENT ALIGNED SHRINGAR LAYERS (Chandan, Lal Chandan, Itra Aura)
       if (allowAligned) {

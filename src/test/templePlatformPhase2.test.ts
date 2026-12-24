@@ -747,6 +747,10 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(vSanctumSrc).toContain("startVedicStep(activeStepIndex)");
 
     expect(realisticCanvasSrc).toContain("scaleX(-1)");
+    // Guard against Temporal Dead Zone (TDZ) ReferenceError in renderFrame
+    expect(realisticCanvasSrc.indexOf("const deityScale = Math.min(w, h);")).toBeLessThan(
+      realisticCanvasSrc.indexOf("const targetPoints = rawTargets.map(")
+    );
 
     const {
       getUpcomingFestivals,
