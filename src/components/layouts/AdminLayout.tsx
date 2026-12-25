@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Outlet, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminCheck } from "@/hooks/useAdminCheck";
+import { useUserRole } from "@/hooks/useUserRole";
 import { fetchCanUserViewDonations } from "@/lib/adminPermissions";
 import { Loader2 } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
@@ -16,6 +17,7 @@ const SUPER_ADMIN_ONLY_ROUTES = ["/admin/users", "/admin/settings"];
 const AdminLayout = () => {
   const { user, loading: authLoading } = useAuth();
   const { isAdmin, isSuperAdmin, loading: adminLoading } = useAdminCheck();
+  const { role, loading: roleLoading } = useUserRole();
   const [canViewDonations, setCanViewDonations] = useState(false);
   const [permLoading, setPermLoading] = useState(true);
   const navigate = useNavigate();
@@ -51,12 +53,14 @@ const AdminLayout = () => {
   }, [authLoading, adminLoading, user, isAdmin, isSuperAdmin]);
 
   useEffect(() => {
-    if (authLoading || adminLoading || permLoading) return;
+    if (authLoading || adminLoading || roleLoading || permLoading) return;
     if (!user) return;
 
     if (!isAdmin) {
       if (location.pathname.startsWith("/admin")) {
-        navigate("/dashboard", { replace: true });
+        const homeRoute =
+          role === "priest" ? "/priest" : role === "dealer" ? "/dealer" : "/dashboard";
+        navigate(homeRoute, { replace: true });
       }
       return;
     }
@@ -74,7 +78,7 @@ const AdminLayout = () => {
   }, [authLoading, adminLoading, permLoading, user, isAdmin, isSuperAdmin, canViewDonations, location.pathname, navigate]);
 
   // Still loading — show spinner
-  if (authLoading || adminLoading || (isAdmin && !isSuperAdmin && permLoading)) {
+  if (authLoading || adminLoading || roleLoading || (isAdmin && !isSuperAdmin && permLoading)) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -88,7 +92,9 @@ const AdminLayout = () => {
   }
 
   if (!isAdmin) {
-    return <Navigate to="/dashboard" replace />;
+    const homeRoute =
+      role === "priest" ? "/priest" : role === "dealer" ? "/dealer" : "/dashboard";
+    return <Navigate to={homeRoute} replace />;
   }
 
   // Block rendering of restricted pages for non-super-admins

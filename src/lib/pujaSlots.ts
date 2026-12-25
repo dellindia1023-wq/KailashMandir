@@ -722,3 +722,155 @@ export async function releaseOnlineBookingSlot(bookingId: string): Promise<void>
     }
   }
 }
+
+export async function reschedulePujaBookingAsAdmin(input: {
+  bookingId: string;
+  newDate: string;
+  newTime: string;
+  reason?: string;
+  adminUserId?: string | null;
+}): Promise<{ oldDate: string; oldTime: string; devoteeUserId: string | null; priestId: string | null; pujaName: string }> {
+  const cleanTime = normalizeSlotTime(input.newTime);
+  if (!input.bookingId || !input.newDate || !cleanTime) {
+    throw new Error("Booking ID, new date, and new slot time are required");
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from("puja_bookings")
+    .select("id, user_id, puja_id, booking_date, booking_time, devotee_name, assigned_priest_id, special_instructions, payment_status, pujas(name)")
+    .eq("id", input.bookingId)
+    .single();
+
+  if (fetchErr || !existing) {
+    throw fetchErr || new Error("Puja booking not found");
+  }
+
+  const oldDate = existing.booking_date;
+  const oldTime = normalizeSlotTime(existing.booking_time);
+  const pujaName = (existing as any).pujas?.name || "Puja";
+  const nowIso = new Date().toISOString();
+
+  const noteLine = `[RESCHEDULED BY ADMIN: ${oldDate} ${oldTime} -> ${input.newDate} ${cleanTime}${
+    input.reason?.trim() ? ` | Reason: ${input.reason.trim()}` : ""
+  }]`;
+  const mergedInstructions = existing.special_instructions
+    ? `${existing.special_instructions}\n${noteLine}`
+    : noteLine;
+
+  const { error: updErr } = await supabase
+    .from("puja_bookings")
+    .update({
+      booking_date: input.newDate,
+      booking_time: cleanTime,
+      special_instructions: mergedInstructions,
+      updated_at: nowIso,
+    })
+    .eq("id", input.bookingId);
+
+  if (updErr) throw updErr;
+
+  // Release old slot lock mirrors & insert new lock if paid
+  try {
+    const { data: mirrors } = await supabase
+      .from("campaigns")
+      .select("id, content")
+      .eq("type", "puja_slot_lock");
+
+    const oldMirrorIds = ((mirrors || []) as any[])
+      .filter(
+        (m) =>
+          m.content?.source_booking_id === input.bookingId ||
+          (m.content?.booking_date === oldDate &&
+            normalizeSlotTime(String(m.content?.slot_time || "")) === oldTime &&
+            m.content?.online_booking === true)
+      )
+      .map((m) => m.id);
+
+    if (oldMirrorIds.length > 0) {
+      await supabase.from("campaigns").delete().in("id", oldMirrorIds);
+    }
+
+    if (String(existing.payment_status || "").toLowerCase() === "paid") {
+      await supabase.from("campaigns").insert({
+        name: `Booked Slot ${input.newDate} ${cleanTime}`,
+        slug: `slot-lock-resched-${input.bookingId.slice(0, 8)}-${Date.now()}`,
+        description: `Rescheduled booking ${input.bookingId.slice(0, 8)}`,
+        type: "puja_slot_lock",
+        status: "running",
+        priority: 999,
+        is_active: true,
+        locations: [],
+        targeting_rules: { internal_slot_store: true },
+        content: {
+          source_booking_id: input.bookingId,
+          puja_id: existing.puja_id || null,
+          booking_date: input.newDate,
+          slot_time: cleanTime,
+          reservation_type: "offline_booking",
+          online_booking: true,
+          slots_taken: 1,
+          notes: `Rescheduled (${pujaName})`,
+        },
+        ctas: [],
+        created_by: input.adminUserId || null,
+      } as any);
+    }
+
+    // Approve any pending devotee reschedule request for this booking
+    await supabase
+      .from("reschedule_requests")
+      .update({ status: "approved", updated_at: nowIso })
+      .eq("booking_id", input.bookingId)
+      .eq("status", "pending");
+
+    // Notify Devotee & Assigned Priest
+    const notifRows: any[] = [];
+    if (existing.user_id) {
+      notifRows.push({
+        user_id: existing.user_id,
+        title: `Puja Rescheduled: ${pujaName}`,
+        message: `Your ${pujaName} has been rescheduled to ${input.newDate} at ${formatSlotTime12h(cleanTime)}.${
+          input.reason?.trim() ? ` Note: ${input.reason.trim()}` : ""
+        }`,
+        type: "booking_rescheduled",
+        is_read: false,
+      });
+    }
+    if (existing.assigned_priest_id && existing.assigned_priest_id !== existing.user_id) {
+      notifRows.push({
+        user_id: existing.assigned_priest_id,
+        title: `Assigned Puja Rescheduled: ${pujaName}`,
+        message: `${existing.devotee_name}'s ${pujaName} was rescheduled by temple admin to ${input.newDate} at ${formatSlotTime12h(cleanTime)}.`,
+        type: "priest_assignment",
+        is_read: false,
+      });
+    }
+    if (notifRows.length > 0) {
+      await supabase.from("notifications").insert(notifRows);
+    }
+
+    await supabase.from("audit_log").insert({
+      action: "admin_reschedule_booking",
+      module_name: "bookings",
+      details: {
+        booking_id: input.bookingId,
+        puja_name: pujaName,
+        old_date: oldDate,
+        old_time: oldTime,
+        new_date: input.newDate,
+        new_time: cleanTime,
+        reason: input.reason?.trim() || null,
+      },
+    });
+  } catch (err) {
+    console.warn("Secondary reschedule sync warning:", err);
+  }
+
+  return {
+    oldDate,
+    oldTime,
+    devoteeUserId: existing.user_id || null,
+    priestId: existing.assigned_priest_id || null,
+    pujaName,
+  };
+}

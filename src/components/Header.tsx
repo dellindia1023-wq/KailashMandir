@@ -46,7 +46,8 @@ const Header = () => {
   const { role, isAdmin, isPriest, loading: roleLoading } = useUserRole();
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isHindi = language === "hi";
 
   useEffect(() => {
     let active = true;
@@ -181,21 +182,27 @@ const Header = () => {
     [t]
   );
 
+  const resolvedOnlinePujaLabel =
+    t("nav.onlinePuja") !== "nav.onlinePuja"
+      ? t("nav.onlinePuja")
+      : isHindi
+      ? "ऑनलाइन पूजा"
+      : "Online Puja";
+
   const desktopNavLinks = [
     { name: t("nav.home"), href: "/", isRoute: true },
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("nav.pujas"), href: "/pujas", isRoute: true },
     { name: t("nav.donate"), href: "/donate", isRoute: true },
-    { name: "Online Puja", href: "/online-puja", isRoute: true },
-    { name: "पंचांग", href: "/panchang", isRoute: true },
+    { name: resolvedOnlinePujaLabel, href: "/online-puja", isRoute: true },
     { name: t("nav.contact"), href: "/contact", isRoute: true },
   ];
 
   const mobileNavLinks = [
     { name: t("nav.home"), href: "/", isRoute: true },
-    { name: "Online Puja & Abhishek", href: "/online-puja", isRoute: true },
-    { name: "Agra Panchang", href: "/panchang", isRoute: true },
-    { name: "Vedic Kundli", href: "/kundli", isRoute: true },
+    { name: resolvedOnlinePujaLabel, href: "/online-puja", isRoute: true },
+    { name: isHindi ? "आगरा पंचांग" : "Agra Panchang", href: "/panchang", isRoute: true },
+    { name: isHindi ? "वैदिक कुंडली" : "Vedic Kundli", href: "/kundli", isRoute: true },
     { name: t("nav.about"), href: "/about", isRoute: true },
     { name: t("liveDarshan.title") || "Live Darshan", href: "/live-darshan", isRoute: true },
     { name: t("nav.darshan"), href: "/darshan-timings", isRoute: true },
@@ -225,6 +232,8 @@ const Header = () => {
         return "/admin";
       case "priest":
         return "/priest";
+      case "dealer":
+        return "/dealer";
       default:
         return "/dashboard";
     }
@@ -258,20 +267,21 @@ const Header = () => {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16 md:h-20">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-3">
+          <Link to="/" translate="no" className="notranslate flex items-center gap-3 shrink-0">
             <TempleLogo sizeClass="w-10 h-10 md:w-12 md:h-12" className="glow-saffron" />
             <div className="hidden sm:block">
-              <h1 className="font-heading text-sm md:text-base font-semibold text-foreground">
+              <h1 className="font-heading text-sm md:text-base font-semibold text-foreground whitespace-nowrap">
                 Kailash Mahadev
               </h1>
-              <p className="text-xs text-muted-foreground">Temple Agra</p>
+              <p className="text-xs text-muted-foreground whitespace-nowrap">Temple Agra</p>
             </div>
           </Link>
 
           {/* Desktop Navigation + Services Mega Menu */}
           <nav
             ref={megaMenuRef}
-            className="hidden lg:flex flex-1 items-center justify-center gap-1.5 xl:gap-3 min-w-0 px-4 py-1.5 mx-4 rounded-full bg-background/80 border border-primary/15 shadow-sm backdrop-blur-md relative"
+            translate="no"
+            className="notranslate hidden lg:flex flex-1 items-center justify-center gap-1.5 xl:gap-3 min-w-0 px-4 py-1.5 mx-4 rounded-full bg-background/80 border border-primary/15 shadow-sm backdrop-blur-md relative"
           >
             {desktopNavLinks.map((link) => {
               const active = isLinkActive(link.href);
@@ -411,7 +421,7 @@ const Header = () => {
             </div>
           </nav>
 
-          <div className="flex items-center gap-2 md:gap-3 shrink-0">
+          <div translate="no" className="notranslate flex items-center gap-2 md:gap-3 shrink-0">
             <LanguageToggle />
             <ThemeToggle />
             {!shouldHoldAccountActions && isAdmin && (
@@ -483,9 +493,9 @@ const Header = () => {
                   <Menu className="h-6 w-6" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-80 bg-background">
-                <div className="flex flex-col gap-6 mt-8">
-                  <div className="flex items-center gap-3 pb-6 border-b border-border">
+              <SheetContent side="right" translate="no" className="notranslate w-[min(86vw,320px)] h-dvh max-h-dvh p-0 flex flex-col bg-background overflow-hidden">
+                <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-10 pb-28 flex flex-col gap-5">
+                  <div className="flex items-center gap-3 pb-4 border-b border-border shrink-0">
                     <TempleLogo sizeClass="w-12 h-12" />
                     <div>
                       <h2 className="font-heading font-semibold">Kailash Mahadev</h2>
@@ -493,7 +503,7 @@ const Header = () => {
                     </div>
                   </div>
                   
-                  <nav className="flex flex-col gap-1.5">
+                  <nav className="flex flex-col gap-1">
                     {mobileNavLinks.map((link) => {
                       const active = isLinkActive(link.href);
                       return (
@@ -514,7 +524,7 @@ const Header = () => {
                     })}
                   </nav>
 
-                  <div className="mt-auto pt-6 border-t border-border space-y-3">
+                  <div className="pt-4 border-t border-border space-y-2.5 shrink-0">
                     {!shouldHoldAccountActions && isAdmin && (
                       <Link to="/admin" onClick={() => setIsOpen(false)}>
                         <Button variant="outline" className="w-full mb-2">

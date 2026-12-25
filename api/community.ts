@@ -91,12 +91,44 @@ async function handleWhatsAppSendOtp(req: any, res: any) {
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const countryCode = String(body.countryCode || "+91").replace(/[^\d+]/g, "") || "+91";
   const digits = String(body.phone || "").replace(/\D/g, "");
+  const mode = body.mode === "signup" ? "signup" : "signin";
+  const fullName = String(body.fullName || "").trim();
 
   if (digits.length < 8 || digits.length > 12) {
     return res.status(400).json({ error: "Valid WhatsApp mobile number is required" });
   }
 
+  if (mode === "signup" && fullName.length < 2) {
+    return res.status(400).json({ error: "Please enter your full name to Sign Up" });
+  }
+
   const phoneE164 = `${countryCode.startsWith("+") ? countryCode : `+${countryCode}`}${digits}`;
+  const cleanDigits = phoneE164.replace(/\D/g, "");
+  const pseudoEmail = `wa_${cleanDigits}@whatsapp.kailashmahadev.in`;
+
+  const supabaseUrlPre = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const serviceKeyPre = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (mode === "signin" && supabaseUrlPre && serviceKeyPre) {
+    const supabaseCheck = createClient(supabaseUrlPre, serviceKeyPre);
+    const { data: linkProbe, error: probeErr } = await supabaseCheck.auth.admin.generateLink({
+      type: "magiclink",
+      email: pseudoEmail,
+    });
+    const last10 = cleanDigits.slice(-10);
+    const { data: profProbe } = await supabaseCheck
+      .from("profiles")
+      .select("user_id")
+      .ilike("phone", `%${last10}%`)
+      .limit(1)
+      .maybeSingle();
+
+    if ((probeErr || !linkProbe?.user) && !profProbe?.user_id) {
+      return res.status(404).json({
+        error: "No registered account found for this WhatsApp number. Please Sign Up first.",
+      });
+    }
+  }
+
   const otp = String(crypto.randomInt(100000, 999999));
   const secret =
     process.env.WHATSAPP_OTP_SECRET ||
@@ -185,6 +217,8 @@ async function handleWhatsAppVerifyOtp(req: any, res: any) {
   const otp = String(body.otp || "").replace(/\D/g, "");
   const challengeHash = String(body.challengeHash || "").trim();
   const expiresAtMs = Number(body.expiresAtMs || 0);
+  const mode = body.mode === "signup" ? "signup" : "signin";
+  const fullName = String(body.fullName || "").trim();
 
   if (!phoneE164 || otp.length !== 6) {
     return res.status(400).json({ error: "Valid WhatsApp number and 6-digit OTP are required" });
@@ -249,17 +283,35 @@ async function handleWhatsAppVerifyOtp(req: any, res: any) {
   const cleanDigits = phoneE164.replace(/\D/g, "");
   const pseudoEmail = `wa_${cleanDigits}@whatsapp.kailashmahadev.in`;
 
-  await supabase.auth.admin
-    .createUser({
-      email: pseudoEmail,
-      email_confirm: true,
-      user_metadata: {
-        full_name: `Devotee ${cleanDigits.slice(-4)}`,
-        whatsapp_phone: phoneE164,
-        auth_provider: "whatsapp_otp",
-      },
-    })
-    .catch(() => null);
+  if (mode === "signup") {
+    const resolvedName = fullName.length >= 2 ? fullName : `Devotee ${cleanDigits.slice(-4)}`;
+    const { data: createdData } = await supabase.auth.admin
+      .createUser({
+        email: pseudoEmail,
+        email_confirm: true,
+        user_metadata: {
+          full_name: resolvedName,
+          whatsapp_phone: phoneE164,
+          auth_provider: "whatsapp_otp",
+        },
+      })
+      .catch(() => ({ data: null }));
+
+    if (createdData?.user?.id) {
+      await supabase
+        .from("profiles")
+        .upsert(
+          {
+            user_id: createdData.user.id,
+            full_name: resolvedName,
+            phone: phoneE164,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id" }
+        )
+        .catch(() => null);
+    }
+  }
 
   const { data: linkData, error: linkErr } = await supabase.auth.admin.generateLink({
     type: "magiclink",
@@ -267,6 +319,11 @@ async function handleWhatsAppVerifyOtp(req: any, res: any) {
   });
 
   if (linkErr || !linkData?.properties?.hashed_token) {
+    if (mode === "signin") {
+      return res.status(404).json({
+        error: "No registered account found for this WhatsApp number. Please Sign Up first.",
+      });
+    }
     return res.status(200).json({ ok: true, phoneE164, verified: true });
   }
 

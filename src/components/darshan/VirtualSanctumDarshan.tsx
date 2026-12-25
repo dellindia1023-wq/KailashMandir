@@ -26,6 +26,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 import HLSVideoPlayer from "@/components/HLSVideoPlayer";
 import AspectLockedStage, {
   resolveTargetsForPhoto,
@@ -145,6 +146,7 @@ export const VirtualSanctumDarshan = ({
   dashboardEmbedded = false,
 }: VirtualSanctumDarshanProps) => {
   const { user } = useAuth();
+  const { isHindi } = useLanguage();
 
   // Dynamic DB-Backed Sanctum Settings & Multi-Deity List
   const [deities, setDeities] = useState<TempleDeity[]>(DEFAULT_TEMPLE_DEITIES);
@@ -1581,28 +1583,28 @@ export const VirtualSanctumDarshan = ({
         {/* ═══ MODE A: COMPACT SRI MANDIR SANCTUM FLOATING CONTROLS ═══ */}
         {ritualMode === "darshan" && (
           <>
-            {/* Top Upper Sanctum Crest: Dynamic CMS Vigrah Title Banner + Relocated Panchang Ribbon */}
+            {/* Top Upper Sanctum Crest: Higher & Mobile/PWA-Scoped CMS Vigrah Title Banner + Bilingual Panchang Ribbon */}
             {(() => {
               const bannerMeta = resolveVigrahTitleMeta(activeDeity);
               return (
-                <div className="pointer-events-none absolute top-[62px] sm:top-[78px] inset-x-0 z-30 flex flex-col items-center gap-1 px-8 sm:px-16">
-                  <div className="max-w-[96%] sm:max-w-lg rounded-2xl bg-gradient-to-b from-[#3d0e13]/90 via-[#2a080c]/85 to-[#1f0508]/80 border border-amber-300/50 px-3.5 py-1.5 text-center shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md">
+                <div className="pointer-events-none absolute top-[36px] md:top-[44px] inset-x-0 z-30 flex flex-col items-center gap-0.5 px-6 sm:px-14">
+                  <div className="md:hidden max-w-[96%] rounded-2xl bg-gradient-to-b from-[#3d0e13]/90 via-[#2a080c]/85 to-[#1f0508]/80 border border-amber-300/50 px-3 py-1 text-center shadow-[0_6px_18px_rgba(0,0,0,0.55)] backdrop-blur-md">
                     <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[10px] text-amber-300 shrink-0">❖</span>
-                      <h2 className="text-xs sm:text-sm font-extrabold text-amber-100 leading-tight tracking-wide truncate drop-shadow">
+                      <span className="text-[9.5px] text-amber-300 shrink-0">❖</span>
+                      <h2 className="text-[11.5px] font-extrabold text-amber-100 leading-tight tracking-wide truncate drop-shadow">
                         {bannerMeta.title}
                       </h2>
-                      <span className="text-[10px] text-amber-300 shrink-0">❖</span>
+                      <span className="text-[9.5px] text-amber-300 shrink-0">❖</span>
                     </div>
-                    <p className="text-[9.5px] sm:text-[10.5px] font-medium text-amber-200/85 truncate mt-0.5">
+                    <p className="text-[9px] font-medium text-amber-200/85 truncate mt-0.5">
                       {bannerMeta.subtitle}
                     </p>
                   </div>
 
-                  {/* Relocated Live Agra Panchang Ribbon Sitting Cleanly Under Vigrah Title */}
+                  {/* Relocated Live Agra Panchang Ribbon (Bilingual EN/HI) */}
                   <div className="rounded-full bg-gradient-to-r from-[#8E6F20]/95 via-[#B58928]/95 to-[#8E6F20]/95 border border-amber-200/65 px-3.5 py-0.5 shadow-md max-w-[92%]">
                     <p className="text-[10px] sm:text-[10.5px] font-bold text-amber-50 truncate text-center">
-                      {panchang.ribbonLineHi}
+                      {isHindi ? panchang.ribbonLineHi : panchang.ribbonLineEn}
                     </p>
                   </div>
                 </div>
@@ -1676,14 +1678,14 @@ export const VirtualSanctumDarshan = ({
 
               <Link
                 to="/panchang"
-                aria-label="Open Agra Panchang"
+                aria-label={isHindi ? "आगरा पंचांग खोलें" : "Open Agra Panchang"}
                 className="flex flex-col items-center gap-0.5 group"
               >
                 <div className="w-11 h-11 rounded-full bg-black/45 hover:bg-black/70 text-amber-200 border border-amber-300/60 shadow-[0_0_14px_rgba(251,191,36,0.4)] backdrop-blur-sm flex items-center justify-center transition-transform group-active:scale-90">
                   <Calendar className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                  पंचांग
+                  {isHindi ? "पंचांग" : "Panchang"}
                 </span>
               </Link>
             </div>

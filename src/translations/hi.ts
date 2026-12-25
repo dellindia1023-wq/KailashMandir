@@ -38,6 +38,7 @@ export const hi = {
     notices: "सूचनाएँ",
     contact: "संपर्क",
     pujas: "पूजाएँ",
+    onlinePuja: "ऑनलाइन पूजा",
     adminDashboard: "एडमिन डैशबोर्ड",
   },
   hero: {

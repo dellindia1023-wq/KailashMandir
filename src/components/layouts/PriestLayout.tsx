@@ -9,7 +9,7 @@ import PrivateAreaSEO from "@/components/PrivateAreaSEO";
 
 const PriestLayout = () => {
   const { user, loading: authLoading } = useAuth();
-  const { isPriest, isAdmin, loading: roleLoading } = useUserRole();
+  const { role, loading: roleLoading } = useUserRole();
 
   if (authLoading || roleLoading) {
     return (
@@ -23,7 +23,15 @@ const PriestLayout = () => {
     return <Navigate to="/auth" replace />;
   }
 
-  if (!isPriest && !isAdmin) {
+  if (role === "super_admin" || role === "admin") {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (role === "dealer") {
+    return <Navigate to="/dealer" replace />;
+  }
+
+  if (role !== "priest") {
     return <Navigate to="/dashboard" replace />;
   }
 

@@ -13,8 +13,8 @@ const MobileBottomNav = () => {
   const { language } = useLanguage();
   const isHi = language === "hi";
 
-  // Hide on dashboard/admin/priest layouts and auth page
-  const hiddenPaths = ["/dashboard", "/admin", "/priest", "/auth", "/reset-password"];
+  // Hide on dashboard/admin/priest/dealer layouts and auth page
+  const hiddenPaths = ["/dashboard", "/admin", "/priest", "/dealer", "/auth", "/reset-password"];
   const shouldHide = hiddenPaths.some((p) => location.pathname.startsWith(p));
 
   if (!isMobile || shouldHide) return null;
@@ -25,6 +25,8 @@ const MobileBottomNav = () => {
     ? "/admin"
     : role === "priest"
     ? "/priest"
+    : role === "dealer"
+    ? "/dealer"
     : "/dashboard";
 
   const tabs = [

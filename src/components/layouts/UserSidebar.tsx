@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import TempleLogo from "@/components/TempleLogo";
+import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Sidebar,
   SidebarContent,
@@ -44,6 +45,7 @@ const mainNav = [
 
 const exploreNav = [
   { title: "Online Puja & Abhishek", url: "/dashboard/online-puja", icon: Sparkles },
+  { title: "Agra Panchang", hiTitle: "आगरा पंचांग", url: "/dashboard/panchang", icon: CalendarDays },
   { title: "Book a Puja", url: "/dashboard/pujas", icon: BookOpen },
   { title: "Prasad Delivery", url: "/dashboard/services/prasad-delivery", icon: Package },
   { title: "Temple Tours", url: "/dashboard/services/temple-tours", icon: Compass },
@@ -58,6 +60,7 @@ const exploreNav = [
 
 export function UserSidebar() {
   const { open } = useSidebar();
+  const { isHindi } = useLanguage();
 
   return (
     <Sidebar collapsible="icon" className="border-r border-border/70 bg-card/60 backdrop-blur-md">
@@ -109,20 +112,22 @@ export function UserSidebar() {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="space-y-0.5">
-              {exploreNav.map((item) => (
+              {exploreNav.map((item) => {
+                const label = isHindi && (item as any).hiTitle ? (item as any).hiTitle : item.title;
+                return (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild tooltip={item.title}>
+                  <SidebarMenuButton asChild tooltip={label}>
                     <NavLink
                       to={item.url}
                       className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground"
                       activeClassName="bg-primary/10 text-primary font-medium"
                     >
                       <item.icon className="h-4 w-4 flex-shrink-0" />
-                      <span>{item.title}</span>
+                      <span>{label}</span>
                     </NavLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              ))}
+              );})}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

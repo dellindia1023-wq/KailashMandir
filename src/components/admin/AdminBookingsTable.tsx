@@ -8,10 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Search, RefreshCw, UserPlus, Download, Mail } from "lucide-react";
+import { Loader2, Search, RefreshCw, UserPlus, Download, Mail, CalendarClock } from "lucide-react";
 import { exportToCsv } from "@/lib/exportCsv";
 import { format } from "date-fns";
 import { AssignPriestDialog } from "./AssignPriestDialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { fetchPujaSlotAvailability, formatSlotTime12h, DEFAULT_PUJA_SLOTS, reschedulePujaBookingAsAdmin, type SlotAvailabilityItem } from "@/lib/pujaSlots";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Trash2, CreditCard, RefreshCw as RefreshIcon } from "lucide-react";
 import { deleteCompletionMedia, fetchCompletionForBooking, getCompletionSettings, getCompletionWorkflowSummary, getVisibleCompletionMedia, setCompletionApprovalRequirement, updateCompletionMedia, updateCompletionRecordStatus, type CompletionApprovalStatus, type CompletionMediaItem, type CompletionRecord } from "@/lib/pujaCompletion";
@@ -19,6 +23,7 @@ import CompletionMediaPreview from "@/components/CompletionMediaPreview";
 
 interface Booking {
   id: string;
+  puja_id?: string | null;
   devotee_name: string;
   devotee_gotra: string | null;
   booking_date: string;
@@ -37,12 +42,20 @@ interface Booking {
 }
 
 export const AdminBookingsTable = () => {
+  const { user } = useAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const [rescheduleBooking, setRescheduleBooking] = useState<Booking | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<Date | undefined>(undefined);
+  const [rescheduleTime, setRescheduleTime] = useState<string>("");
+  const [rescheduleReason, setRescheduleReason] = useState<string>("");
+  const [rescheduleSlots, setRescheduleSlots] = useState<SlotAvailabilityItem[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [savingReschedule, setSavingReschedule] = useState(false);
   const [completionMap, setCompletionMap] = useState<Record<string, { record: CompletionRecord | null; media: CompletionMediaItem[] }>>({});
   const [reviewBookingId, setReviewBookingId] = useState<string | null>(null);
   const [reviewNotes, setReviewNotes] = useState("");
@@ -237,6 +250,63 @@ export const AdminBookingsTable = () => {
     toast.error(message || fallbackMessage);
   };
 
+  const openAdminReschedule = (booking: Booking) => {
+    setRescheduleBooking(booking);
+    const parsedDate = new Date(`${booking.booking_date}T00:00:00`);
+    setRescheduleDate(Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate);
+    setRescheduleTime(booking.booking_time.slice(0, 5));
+    setRescheduleReason("");
+  };
+
+  useEffect(() => {
+    if (!rescheduleBooking || !rescheduleDate) {
+      setRescheduleSlots([]);
+      return;
+    }
+    let active = true;
+    setLoadingSlots(true);
+    const isoDate = format(rescheduleDate, "yyyy-MM-dd");
+    void fetchPujaSlotAvailability(rescheduleBooking.puja_id || "global", isoDate)
+      .then((list) => {
+        if (active) setRescheduleSlots(list);
+      })
+      .catch(() => {
+        if (active) setRescheduleSlots([]);
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rescheduleBooking, rescheduleDate]);
+
+  const handleConfirmAdminReschedule = async () => {
+    if (!rescheduleBooking || !rescheduleDate || !rescheduleTime) {
+      toast.error("Please select a new date and time slot");
+      return;
+    }
+    setSavingReschedule(true);
+    try {
+      const nextDateIso = format(rescheduleDate, "yyyy-MM-dd");
+      await reschedulePujaBookingAsAdmin({
+        bookingId: rescheduleBooking.id,
+        newDate: nextDateIso,
+        newTime: rescheduleTime,
+        reason: rescheduleReason,
+        adminUserId: user?.id || null,
+      });
+      toast.success(`Puja rescheduled to ${nextDateIso} (${formatSlotTime12h(rescheduleTime)}) & notifications sent`);
+      setRescheduleBooking(null);
+      await fetchBookings();
+    } catch (err: any) {
+      console.error("Admin reschedule failed:", err);
+      toast.error(err?.message || "Failed to reschedule booking");
+    } finally {
+      setSavingReschedule(false);
+    }
+  };
+
   const selectedReviewBooking = bookings.find((booking) => booking.id === reviewBookingId) || null;
   const selectedReviewData = reviewBookingId ? completionMap[reviewBookingId] : null;
   const selectedReviewSummary = getCompletionWorkflowSummary(selectedReviewData?.record ?? null, selectedReviewData?.media ?? []);
@@ -393,6 +463,16 @@ export const AdminBookingsTable = () => {
                       >
                         <UserPlus className="h-4 w-4 mr-1" />
                         Assign
+                      </Button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openAdminReschedule(booking)}
+                        disabled={booking.booking_status === "cancelled"}
+                      >
+                        <CalendarClock className="h-4 w-4 mr-1" />
+                        Reschedule
                       </Button>
 
                       {(booking.payment_status === "pending" || booking.payment_status === "failed") && (
@@ -554,6 +634,102 @@ export const AdminBookingsTable = () => {
         onOpenChange={setAssignDialogOpen}
         onSuccess={fetchBookings}
       />
+
+      {/* Admin Direct Puja Reschedule Dialog */}
+      <Dialog open={Boolean(rescheduleBooking)} onOpenChange={(o) => !o && setRescheduleBooking(null)}>
+        <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="font-heading flex items-center gap-2">
+              <CalendarClock className="h-5 w-5 text-primary" />
+              Reschedule Puja Booking
+            </DialogTitle>
+            <DialogDescription>
+              {rescheduleBooking
+                ? `${rescheduleBooking.pujas?.name || "Puja"} for ${rescheduleBooking.devotee_name} (Current: ${rescheduleBooking.booking_date} ${formatTime(rescheduleBooking.booking_time)})`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label>New Puja Date</Label>
+              <CalendarPicker
+                mode="single"
+                selected={rescheduleDate}
+                onSelect={setRescheduleDate}
+                disabled={(d) => d < new Date(new Date().setHours(0, 0, 0, 0))}
+                className="rounded-md border mx-auto"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Select New Time Slot</Label>
+                {loadingSlots && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(rescheduleSlots.length > 0
+                  ? rescheduleSlots
+                  : DEFAULT_PUJA_SLOTS.map((t) => ({
+                      slotTime: t,
+                      label: formatSlotTime12h(t),
+                      status: "available" as const,
+                      bookedCount: 0,
+                      maxCapacity: 1,
+                      availableSeats: 1,
+                      isDayBlocked: false,
+                    }))
+                ).map((s) => {
+                  const selected = rescheduleTime === s.slotTime;
+                  const occupied = s.status !== "available";
+                  return (
+                    <Button
+                      key={s.slotTime}
+                      type="button"
+                      variant={selected ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setRescheduleTime(s.slotTime)}
+                      className={`h-auto py-1.5 flex flex-col text-xs ${
+                        occupied && !selected ? "border-amber-500/45 text-amber-700 dark:text-amber-300" : ""
+                      }`}
+                    >
+                      <span className="font-semibold">{s.label}</span>
+                      {occupied && (
+                        <span className="text-[9px] opacity-80">
+                          {s.status === "blocked" ? "Blocked" : "Occupied"}
+                        </span>
+                      )}
+                    </Button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Note: Previous slot lock is automatically released and devotee + assigned priest are notified immediately.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Admin Reschedule Reason / Note (Optional)</Label>
+              <Textarea
+                value={rescheduleReason}
+                onChange={(e) => setRescheduleReason(e.target.value)}
+                placeholder="e.g., Shifted per Muhurat / devotee phone request"
+                rows={2}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setRescheduleBooking(null)} disabled={savingReschedule}>
+              Cancel
+            </Button>
+            <Button onClick={handleConfirmAdminReschedule} disabled={savingReschedule || !rescheduleDate || !rescheduleTime}>
+              {savingReschedule && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Confirm Reschedule
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

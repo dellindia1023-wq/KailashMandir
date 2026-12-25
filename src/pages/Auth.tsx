@@ -34,6 +34,7 @@ const Auth = () => {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<"google" | "facebook" | null>(null);
   const [whatsappOpen, setWhatsappOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"signin" | "signup">("signin");
   
   // PIN/Biometric state
   const [showPinUnlock, setShowPinUnlock] = useState(false);
@@ -52,27 +53,35 @@ const Auth = () => {
     }
   }, [authLoading, user]);
 
-  // Redirect logged-in users to requested page or appropriate dashboard based on role
+  // Strictly route logged-in users to their exact role dashboard (no cross-role redirect)
   useEffect(() => {
     if (!authLoading && !roleLoading && user) {
+      const roleHome =
+        role === "super_admin" || role === "admin"
+          ? "/admin"
+          : role === "priest"
+          ? "/priest"
+          : role === "dealer"
+          ? "/dealer"
+          : "/dashboard";
+
       const params = new URLSearchParams(window.location.search);
       const redirectTo = params.get("redirect");
-      if (redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+      const isDashboardRoute =
+        redirectTo &&
+        ["/admin", "/priest", "/dealer", "/dashboard"].some((p) => redirectTo.startsWith(p));
+
+      if (
+        redirectTo &&
+        redirectTo.startsWith("/") &&
+        !redirectTo.startsWith("//") &&
+        (!isDashboardRoute || redirectTo.startsWith(roleHome))
+      ) {
         navigate(redirectTo, { replace: true });
         return;
       }
 
-      switch (role) {
-        case "super_admin":
-        case "admin":
-          navigate("/admin", { replace: true });
-          break;
-        case "priest":
-          navigate("/priest", { replace: true });
-          break;
-        default:
-          navigate("/dashboard", { replace: true });
-      }
+      navigate(roleHome, { replace: true });
     }
   }, [user, authLoading, roleLoading, role, navigate]);
 
@@ -89,8 +98,8 @@ const Auth = () => {
       newErrors.password = passwordResult.error.errors[0].message;
     }
     
-    if (isSignUp && fullName) {
-      const nameResult = nameSchema.safeParse(fullName);
+    if (isSignUp) {
+      const nameResult = nameSchema.safeParse(fullName.trim());
       if (!nameResult.success) {
         newErrors.name = nameResult.error.errors[0].message;
       }
@@ -110,7 +119,7 @@ const Auth = () => {
     
     if (error) {
       if (error.message.includes("Invalid login credentials")) {
-        toast.error("Invalid email or password. Please try again.");
+        toast.error("Account not found or wrong password. New users must Sign Up first before signing in.");
       } else {
         toast.error(error.message);
       }
@@ -225,7 +234,7 @@ const Auth = () => {
           </CardHeader>
           
           <CardContent>
-            <Tabs defaultValue="signin" className="w-full">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "signup" ? "signup" : "signin")} className="w-full">
               <TabsList className="grid w-full grid-cols-2 mb-6">
                 <TabsTrigger value="signin">Sign In</TabsTrigger>
                 <TabsTrigger value="signup">Sign Up</TabsTrigger>
@@ -310,7 +319,7 @@ const Auth = () => {
                     className="w-full border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
                   >
                     <MessageCircle className="h-4 w-4 mr-2 text-emerald-600" />
-                    Continue with WhatsApp OTP
+                    Sign In with WhatsApp OTP
                   </Button>
 
                   <button
@@ -382,10 +391,11 @@ const Auth = () => {
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         type="text"
-                        placeholder="Full Name"
+                        placeholder="Full Name *"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         className="pl-10"
+                        required
                       />
                     </div>
                     {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
@@ -468,7 +478,7 @@ const Auth = () => {
                     className="w-full border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
                   >
                     <MessageCircle className="h-4 w-4 mr-2 text-emerald-600" />
-                    Continue with WhatsApp OTP
+                    Sign Up with WhatsApp OTP
                   </Button>
                   
                   <p className="text-xs text-center text-muted-foreground">
@@ -492,7 +502,8 @@ const Auth = () => {
       <WhatsAppAuthModal
         open={whatsappOpen}
         onClose={() => setWhatsappOpen(false)}
-        onAuthenticated={() => navigate("/dashboard", { replace: true })}
+        mode={activeTab}
+        initialFullName={fullName}
       />
     </div>
   );

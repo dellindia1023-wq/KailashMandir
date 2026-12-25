@@ -27,9 +27,9 @@ const quickActions = [
   { title: "Donate", icon: Heart, href: "/donate", color: "text-destructive", bg: "bg-destructive/10" },
 ];
 
-const moreCards = [
-  { title: "Online Puja", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10" },
-  { title: "हिंदू पंचांग व राशिफल", icon: CalendarDays, href: "/panchang", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-500/15" },
+const getMoreCards = (isHindi: boolean) => [
+  { title: isHindi ? "ऑनलाइन पूजा" : "Online Puja", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10" },
+  { title: isHindi ? "हिंदू पंचांग व राशिफल" : "Agra Panchang & Rashifal", icon: CalendarDays, href: "/panchang", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-500/15" },
   { title: "Blogs", icon: BookMarked, href: "/blogs", color: "text-primary", bg: "bg-primary/10" },
   { title: "Knowledge Hub", icon: BookOpen, href: "/knowledge", color: "text-gold", bg: "bg-gold/10" },
   { title: "Events", icon: CalendarDays, href: "/events", color: "text-maroon", bg: "bg-maroon/10" },
@@ -86,7 +86,8 @@ const useAutoplay = (api: any, delay = 4000) => {
 };
 
 const MobileHomeCards = () => {
-  const { t } = useLanguage();
+  const { t, isHindi } = useLanguage();
+  const moreCards = getMoreCards(isHindi);
   const { data: featuredPujas = [], isLoading: pujasLoading } = useFeaturedPujas(6);
   const [events, setEvents] = useState<any[]>([]);
   const [galleryPhotos, setGalleryPhotos] = useState<any[]>([]);

@@ -260,7 +260,7 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(liveDarshanSrc).toContain("simple ?");
 
     const headerSrc = readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
-    expect(headerSrc).toContain('{ name: "Online Puja", href: "/online-puja", isRoute: true }');
+    expect(headerSrc).toContain('href: "/online-puja", isRoute: true');
   });
 
   it("separates /live-darshan from Online Puja, scopes audio strictly to Online Puja route, and updates v7 filled PWA push assets", () => {
@@ -839,6 +839,66 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(indexSrc).toContain('href: "/panchang"');
     expect(mobileHomeSrc).toContain('href: "/panchang"');
     expect(userDashSrc).toContain('to: "/panchang"');
+  });
+
+  it("enforces single WhatsApp button, scrollable mobile nav, bilingual Panchang, Admin reschedule, Enterprise Inventory & Dealer role isolation, and Sign Up before Sign In", async () => {
+    const root = process.cwd();
+    const { readFileSync, existsSync } = await import("node:fs");
+
+    // 1. Single WhatsApp floating contact button
+    const floatSrc = readFileSync(path.join(root, "src/components/FloatingContactButtons.tsx"), "utf8");
+    expect((floatSrc.match(/<a\b/g) || []).length).toBe(2); // 1 WhatsApp + 1 Instagram
+
+    // 2. Scrollable Mobile Menu Sheet & Devotee Sidebar Panchang Link
+    const headerSrc = readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
+    expect(headerSrc).toContain("overflow-y-auto");
+    const userSidebarSrc = readFileSync(path.join(root, "src/components/layouts/UserSidebar.tsx"), "utf8");
+    expect(userSidebarSrc).toContain("/dashboard/panchang");
+
+    // 3. Bilingual EN/HI Panchang + Vigrah mobile/PWA placement + Desktop Responsive Panchang + Full-Year Vrats
+    const panchangPageSrc = readFileSync(path.join(root, "src/pages/PanchangPage.tsx"), "utf8");
+    expect(panchangPageSrc).toContain("useLanguage");
+    expect(panchangPageSrc).toContain("lg:grid-cols-12");
+    expect(headerSrc).toContain("notranslate");
+    expect(headerSrc).toContain('t("nav.onlinePuja")');
+    expect(panchangPageSrc).toContain("ribbonLineEn" in (await import("@/lib/panchang")).getAgraDailyPanchang() ? "isHindi" : "missing");
+    const full2026Fests = (await import("@/lib/panchang")).getUpcomingFestivals(new Date("2026-01-01T06:00:00+05:30"), "agra", undefined, 364);
+    expect(full2026Fests.length).toBeGreaterThanOrEqual(75);
+    expect(full2026Fests.some((f) => f.category === "ekadashi")).toBe(true);
+    expect(full2026Fests.some((f) => f.category === "amavasya")).toBe(true);
+    expect(full2026Fests.some((f) => f.category === "purnima")).toBe(true);
+    expect(full2026Fests.some((f) => f.category === "chaturthi")).toBe(true);
+    const vSanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(vSanctumSrc).toContain("md:hidden");
+    expect(vSanctumSrc).toContain("panchang.ribbonLineEn");
+
+    // 4. Admin Puja Reschedule wired to slots & notifications
+    const slotsSrc = readFileSync(path.join(root, "src/lib/pujaSlots.ts"), "utf8");
+    const bookingsTableSrc = readFileSync(path.join(root, "src/components/admin/AdminBookingsTable.tsx"), "utf8");
+    expect(slotsSrc).toContain("export async function reschedulePujaBookingAsAdmin");
+    expect(bookingsTableSrc).toContain("Reschedule Puja Booking");
+
+    // 5. Enterprise Inventory & Super-Admin Dealer Portal
+    expect(existsSync(path.join(root, "supabase/migrations/20261225000001_enterprise_inventory_and_dealers.sql"))).toBe(true);
+    expect(existsSync(path.join(root, "src/lib/inventoryPlatform.ts"))).toBe(true);
+    expect(existsSync(path.join(root, "src/components/layouts/DealerLayout.tsx"))).toBe(true);
+    expect(existsSync(path.join(root, "src/pages/dealer/DealerDashboard.tsx"))).toBe(true);
+    const adminUsersSrc = readFileSync(path.join(root, "src/pages/admin/AdminUsers.tsx"), "utf8");
+    expect(adminUsersSrc).toContain("Promote Devotee to Temple Dealer");
+
+    // 6. Strict Sign Up before Sign In + Strict 1-to-1 Role Isolation & Clean Logout
+    const communityApiSrc = readFileSync(path.join(root, "api/community.ts"), "utf8");
+    const waModalSrc = readFileSync(path.join(root, "src/components/auth/WhatsAppAuthModal.tsx"), "utf8");
+    const priestLayoutSrc = readFileSync(path.join(root, "src/components/layouts/PriestLayout.tsx"), "utf8");
+    const userLayoutSrc = readFileSync(path.join(root, "src/components/layouts/UserLayout.tsx"), "utf8");
+    const authCtxSrc = readFileSync(path.join(root, "src/contexts/AuthContext.tsx"), "utf8");
+
+    expect(communityApiSrc).toContain('mode === "signin"');
+    expect(communityApiSrc).toContain("Please Sign Up first");
+    expect(waModalSrc).toContain('mode === "signup"');
+    expect(priestLayoutSrc).toContain('role !== "priest"');
+    expect(userLayoutSrc).toContain('role === "dealer"');
+    expect(authCtxSrc).toContain('queryClient.clear()');
   });
 });
 

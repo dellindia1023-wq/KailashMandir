@@ -26,7 +26,7 @@ export function PriestTopbar() {
   const handleSignOut = async () => {
     await signOut();
     toast.success("Signed out successfully");
-    navigate("/");
+    navigate("/auth", { replace: true });
   };
 
   return (

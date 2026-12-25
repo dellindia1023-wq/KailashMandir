@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { isUserActiveDealer } from "@/lib/inventoryPlatform";
 
-export type AppRole = "super_admin" | "admin" | "priest" | "user";
+export type AppRole = "super_admin" | "admin" | "priest" | "dealer" | "user";
 
 interface UserRoleResult {
   role: AppRole;
@@ -10,9 +11,10 @@ interface UserRoleResult {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   isPriest: boolean;
+  isDealer: boolean;
 }
 
-const VALID_ROLES: AppRole[] = ["super_admin", "admin", "priest", "user"];
+const VALID_ROLES: AppRole[] = ["super_admin", "admin", "priest", "dealer", "user"];
 
 export const useUserRole = (): UserRoleResult => {
   const { user, loading: authLoading } = useAuth();
@@ -61,9 +63,19 @@ export const useUserRole = (): UserRoleResult => {
           }
         }
 
-        const resolvedRole = VALID_ROLES.includes(data as AppRole)
+        let resolvedRole: AppRole = VALID_ROLES.includes(data as AppRole)
           ? (data as AppRole)
           : "user";
+
+        // If user has not yet had Postgres enum altered, verify Super Admin Dealer registry
+        if (resolvedRole === "user") {
+          const dealerActive = await isUserActiveDealer(userId).catch(() => false);
+          if (cancelled) return;
+          if (dealerActive) {
+            resolvedRole = "dealer";
+          }
+        }
+
         setRole(resolvedRole);
         setCheckedUserId(userId);
         setLoading(false);
@@ -91,5 +103,6 @@ export const useUserRole = (): UserRoleResult => {
     isAdmin: role === "admin" || role === "super_admin",
     isSuperAdmin: role === "super_admin",
     isPriest: role === "priest",
+    isDealer: role === "dealer",
   };
 };

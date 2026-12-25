@@ -13,6 +13,8 @@ interface WhatsAppAuthModalProps {
   open: boolean;
   onClose: () => void;
   onAuthenticated?: () => void;
+  mode?: "signin" | "signup";
+  initialFullName?: string;
 }
 
 const COUNTRY_CODES = [
@@ -26,10 +28,13 @@ export const WhatsAppAuthModal = ({
   open,
   onClose,
   onAuthenticated,
+  mode = "signin",
+  initialFullName = "",
 }: WhatsAppAuthModalProps) => {
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
+  const [fullName, setFullName] = useState(initialFullName);
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendInSec, setResendInSec] = useState(0);
@@ -39,6 +44,10 @@ export const WhatsAppAuthModal = ({
     expiresAtMs: number;
     devOtp?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (open && initialFullName) setFullName(initialFullName);
+  }, [open, initialFullName]);
 
   useEffect(() => {
     if (resendInSec <= 0) return;
@@ -61,28 +70,27 @@ export const WhatsAppAuthModal = ({
       return;
     }
 
+    if (mode === "signup" && fullName.trim().length < 2) {
+      toast.error("Please enter your full name to Sign Up");
+      return;
+    }
+
     setLoading(true);
     try {
       const resp = await fetch("/api/auth/whatsapp/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ countryCode, phone: digits }),
+        body: JSON.stringify({
+          countryCode,
+          phone: digits,
+          mode,
+          fullName: fullName.trim(),
+        }),
       });
 
       const ct = resp.headers.get("content-type") || "";
       if (!ct.includes("application/json")) {
-        // Pure local static dev fallback when /api functions aren't proxied
-        const fallbackE164 = `${countryCode}${digits}`;
-        setChallengeState({
-          phoneE164: fallbackE164,
-          challengeHash: "local-dev-otp",
-          expiresAtMs: Date.now() + 600000,
-          devOtp: "108108",
-        });
-        setStep("otp");
-        setResendInSec(30);
-        toast.info("WhatsApp OTP Dev Code: 108108 (configure /api for live delivery)");
-        return;
+        throw new Error("WhatsApp OTP server endpoint is unavailable. Please use Email Sign Up / Sign In.");
       }
 
       const data = await resp.json();
@@ -119,16 +127,6 @@ export const WhatsAppAuthModal = ({
 
     setLoading(true);
     try {
-      if (challengeState.challengeHash === "local-dev-otp") {
-        if (otp !== challengeState.devOtp) {
-          throw new Error("Invalid OTP. Enter 108108 for local dev preview.");
-        }
-        toast.success("WhatsApp verified! 🙏");
-        resetModal();
-        onAuthenticated?.();
-        return;
-      }
-
       const resp = await fetch("/api/auth/whatsapp/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -137,6 +135,8 @@ export const WhatsAppAuthModal = ({
           otp,
           challengeHash: challengeState.challengeHash,
           expiresAtMs: challengeState.expiresAtMs,
+          mode,
+          fullName: fullName.trim(),
         }),
       });
       const data = await resp.json();
@@ -144,15 +144,16 @@ export const WhatsAppAuthModal = ({
         throw new Error(data?.error || "Invalid WhatsApp OTP");
       }
 
-      if (data.tokenHash) {
-        const { error: sessErr } = await supabase.auth.verifyOtp({
-          token_hash: data.tokenHash,
-          type: "email",
-        });
-        if (sessErr) throw sessErr;
+      if (!data.tokenHash) {
+        throw new Error("Session verification failed. Please retry.");
       }
+      const { error: sessErr } = await supabase.auth.verifyOtp({
+        token_hash: data.tokenHash,
+        type: "email",
+      });
+      if (sessErr) throw sessErr;
 
-      toast.success("Signed in via WhatsApp OTP! Har Har Mahadev 🙏");
+      toast.success(mode === "signup" ? "Account created via WhatsApp! Har Har Mahadev 🙏" : "Signed in via WhatsApp OTP! Har Har Mahadev 🙏");
       resetModal();
       onAuthenticated?.();
     } catch (err: any) {
@@ -170,17 +171,30 @@ export const WhatsAppAuthModal = ({
             <span className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center">
               <MessageCircle className="h-4 w-4" />
             </span>
-            WhatsApp OTP Sign In
+            {mode === "signup" ? "WhatsApp OTP Sign Up" : "WhatsApp OTP Sign In"}
           </DialogTitle>
           <DialogDescription>
             {step === "phone"
-              ? "Enter your WhatsApp number to receive a 6-digit login OTP directly on WhatsApp."
+              ? mode === "signup"
+                ? "Enter your full name and WhatsApp number to create your new devotee account."
+                : "Enter your registered WhatsApp number. New users must Sign Up first."
               : `Enter the 6-digit verification code sent on WhatsApp to ${challengeState?.phoneE164}.`}
           </DialogDescription>
         </DialogHeader>
 
         {step === "phone" ? (
           <form onSubmit={handleSendOtp} className="space-y-4 pt-2">
+            {mode === "signup" && (
+              <div className="space-y-1.5">
+                <Label>Full Name *</Label>
+                <Input
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full name"
+                  required
+                />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label>WhatsApp Number</Label>
               <div className="flex gap-2">

@@ -62,10 +62,12 @@ export interface DailyPanchang {
   vikramSamvat: number;
   shakaSamvat: number;
   samvatsaraHi: string;
+  samvatsaraEn: string;
   hinduMaas: string;
   hinduMaasHi: string;
   lunarMaasHi: string;
   vaar: string;
+  vaarEn: string;
   vaarHi: string;
   paksha: string;
   pakshaHi: string;
@@ -84,6 +86,7 @@ export interface DailyPanchang {
   karanaHi: string;
   karanaEndTime: string;
   rashiHi: string;
+  rashiEn: string;
   sunSidLon: number;
   brahmaMuhurta: string;
   abhijitMuhurat: string;
@@ -97,6 +100,7 @@ export interface DailyPanchang {
   gulikaKaal: string;
   shivaMantra: string;
   ribbonLineHi: string;
+  ribbonLineEn: string;
   parv: ParvAlertInfo;
   adminFestivalNote?: string | null;
   adminSpecialMuhurat?: string | null;
@@ -107,13 +111,17 @@ export interface UpcomingFestivalEntry {
   dateIso: string;
   dayNum: string;
   monthShortHi: string;
+  monthShortEn: string;
   monthYearHeaderHi: string;
+  monthYearHeaderEn: string;
   vaarShortHi: string;
+  vaarShortEn: string;
   badgeColorClass: string;
   titleHi: string;
   titleEn: string;
   pakshaMaasHi: string;
-  category: "important" | "ekadashi" | "purnima" | "pradosh" | "shivratri";
+  pakshaMaasEn: string;
+  category: "important" | "ekadashi" | "purnima" | "amavasya" | "pradosh" | "shivratri" | "chaturthi";
   endTimeLabel?: string;
 }
 
@@ -205,6 +213,16 @@ const KARANA_NAMES_HI: Record<string, string> = {
 const RASHI_NAMES_HI = [
   "मेष", "वृषभ", "मिथुन", "कर्क", "सिंह", "कन्या",
   "तुला", "वृश्चिक", "धनु", "मकर", "कुंभ", "मीन",
+];
+
+const RASHI_NAMES_EN = [
+  "Mesha (Aries)", "Vrishabha (Taurus)", "Mithuna (Gemini)", "Karka (Cancer)",
+  "Simha (Leo)", "Kanya (Virgo)", "Tula (Libra)", "Vrishchika (Scorpio)",
+  "Dhanu (Sagittarius)", "Makara (Capricorn)", "Kumbha (Aquarius)", "Meena (Pisces)",
+];
+
+const VAAR_NAMES_EN = [
+  "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 ];
 
 const HINDU_MAAS_BY_ZODIAC = [
@@ -314,13 +332,13 @@ export function getAgraDailyPanchang(
 ): DailyPanchang {
   const city =
     PANCHANG_CITIES.find((c) => c.key === cityKey) || PANCHANG_CITIES[0];
-  const utcMs = referenceDate.getTime() + referenceDate.getTimezoneOffset() * 60000;
-  const istDate = new Date(utcMs + AGRA_COORDS.timezoneOffsetHours * 3600000);
+  // Pure timezone-agnostic IST conversion using UTC getters so dayNumber & dateLabel never drift across timezones
+  const istShifted = new Date(referenceDate.getTime() + AGRA_COORDS.timezoneOffsetHours * 3600000);
 
-  const year = istDate.getFullYear();
-  const month = istDate.getMonth();
-  const day = istDate.getDate();
-  const weekday = istDate.getDay();
+  const year = istShifted.getUTCFullYear();
+  const month = istShifted.getUTCMonth();
+  const day = istShifted.getUTCDate();
+  const weekday = istShifted.getUTCDay();
   const dateIso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
   const activeOverrideKey =
@@ -499,16 +517,13 @@ export function getAgraDailyPanchang(
   const activeOverride =
     override && override.is_active && override.override_date === dateIso ? override : null;
 
-  const monthShort = istDate.toLocaleDateString("en-US", { month: "short" });
+  const monthShort = MONTH_SHORT_EN[month] || "Jan";
   const vaarHi = VAAR_NAMES_HI[weekday];
+  const vaarEn = VAAR_NAMES_EN[weekday];
 
   const result: DailyPanchang = {
     dateIso,
-    dateLabel: istDate.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }),
+    dateLabel: `${day} ${monthShort} ${year}`,
     dayNumber: day,
     monthShort,
     yearNumber: year,
@@ -516,10 +531,12 @@ export function getAgraDailyPanchang(
     vikramSamvat,
     shakaSamvat,
     samvatsaraHi: `शक संवत ${shakaSamvat} (${samvatsaraNameHi})`,
+    samvatsaraEn: `Shaka Samvat ${shakaSamvat}`,
     hinduMaas,
     hinduMaasHi,
     lunarMaasHi,
     vaar: VAAR_NAMES[weekday],
+    vaarEn,
     vaarHi,
     paksha,
     pakshaHi,
@@ -538,6 +555,7 @@ export function getAgraDailyPanchang(
     karanaHi,
     karanaEndTime,
     rashiHi: RASHI_NAMES_HI[moonRashiIdx],
+    rashiEn: RASHI_NAMES_EN[moonRashiIdx],
     sunSidLon: morningAst.sunSidLon,
     brahmaMuhurta: `${formatMinutesIST(brahmaStart)} – ${formatMinutesIST(brahmaEnd)}`,
     abhijitMuhurat: `${formatMinutesIST(abhijitStart)} – ${formatMinutesIST(abhijitEnd)}`,
@@ -560,6 +578,7 @@ export function getAgraDailyPanchang(
               ? "ॐ सोमेश्वराय नमः · पूर्णिमा विशेष"
               : "ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम्",
     ribbonLineHi: `॥ ${vaarHi}, ${hinduMaasHi} ${pakshaHi}, ${tithiHiOnly} ॥`,
+    ribbonLineEn: `॥ ${vaarEn}, ${hinduMaas} ${fullTithi} ॥`,
     parv,
     adminFestivalNote: activeOverride?.festival_note || null,
     adminSpecialMuhurat: activeOverride?.special_muhurat || null,
@@ -597,13 +616,58 @@ export function getMonthlyPanchangGrid(
 }
 
 const VAAR_SHORT_HI = ["रवि", "सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि"];
+const VAAR_SHORT_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT_HI = ["जन", "फ़र", "मार्च", "अप्रै", "मई", "जून", "जुल", "अग", "सित", "अक्टू", "नवं", "दिसं"];
+const MONTH_SHORT_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_FULL_HI = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+const MONTH_FULL_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /**
  * Generates Hindu festivals (Ekadashis, Purnimas, Shivratris, Pradosh & seasonal Parvs)
  * dynamically via astronomy-engine for a full year (default 365 days), merged with Admin DB overrides.
  */
+const EKADASHI_NAME_MAP: Record<string, { hi: string; en: string }> = {
+  "Pausha:Krishna": { hi: "सफला एकादशी", en: "Saphala Ekadashi" },
+  "Pausha:Shukla": { hi: "पौष पुत्रदा एकादशी", en: "Pausha Putrada Ekadashi" },
+  "Magha:Krishna": { hi: "षटतिला एकादशी", en: "Shattila Ekadashi" },
+  "Magha:Shukla": { hi: "जया एकादशी", en: "Jaya Ekadashi" },
+  "Phalguna:Krishna": { hi: "विजया एकादशी", en: "Vijaya Ekadashi" },
+  "Phalguna:Shukla": { hi: "आमलकी (रंगभरी) एकादशी", en: "Amalaki (Rangbhari) Ekadashi" },
+  "Chaitra:Krishna": { hi: "पापमोचिनी एकादशी", en: "Papmochani Ekadashi" },
+  "Chaitra:Shukla": { hi: "कामदा एकादशी", en: "Kamada Ekadashi" },
+  "Vaishakha:Krishna": { hi: "वरूथिनी एकादशी", en: "Varuthini Ekadashi" },
+  "Vaishakha:Shukla": { hi: "मोहिनी एकादशी", en: "Mohini Ekadashi" },
+  "Jyeshtha:Krishna": { hi: "अपरा एकादशी", en: "Apara Ekadashi" },
+  "Jyeshtha:Shukla": { hi: "निर्जला एकादशी", en: "Nirjala Ekadashi" },
+  "Ashadha:Krishna": { hi: "योगिनी एकादशी", en: "Yogini Ekadashi" },
+  "Ashadha:Shukla": { hi: "देवशयनी एकादशी", en: "Devshayani Ekadashi" },
+  "Shravana:Krishna": { hi: "कामिका एकादशी", en: "Kamika Ekadashi" },
+  "Shravana:Shukla": { hi: "श्रावण पुत्रदा एकादशी", en: "Shravana Putrada Ekadashi" },
+  "Bhadrapada:Krishna": { hi: "अजा एकादशी", en: "Aja Ekadashi" },
+  "Bhadrapada:Shukla": { hi: "परिवर्तिनी (जलझूलनी) एकादशी", en: "Parivartini Ekadashi" },
+  "Ashwin:Krishna": { hi: "इन्दिरा एकादशी", en: "Indira Ekadashi" },
+  "Ashwin:Shukla": { hi: "पापांकुशा एकादशी", en: "Papankusha Ekadashi" },
+  "Kartika:Krishna": { hi: "रमा एकादशी", en: "Rama Ekadashi" },
+  "Kartika:Shukla": { hi: "देवउठनी (प्रबोधिनी) एकादशी", en: "Devutthana (Prabodhini) Ekadashi" },
+  "Margashirsha:Krishna": { hi: "उत्पन्ना एकादशी", en: "Utpanna Ekadashi" },
+  "Margashirsha:Shukla": { hi: "मोक्षदा एकादशी (गीता जयंती)", en: "Mokshada Ekadashi (Gita Jayanti)" },
+};
+
+const PURNIMA_NAME_MAP: Record<string, { hi: string; en: string }> = {
+  Pausha: { hi: "पौष (शाकम्भरी) पूर्णिमा", en: "Pausha Purnima" },
+  Magha: { hi: "माघ पूर्णिमा (माघ स्नान समापन)", en: "Magha Purnima" },
+  Phalguna: { hi: "फाल्गुन पूर्णिमा / होलिका दहन", en: "Phalguna Purnima / Holika Dahan" },
+  Chaitra: { hi: "चैत्र पूर्णिमा / हनुमान जयंती", en: "Chaitra Purnima / Hanuman Jayanti" },
+  Vaishakha: { hi: "वैशाख (बुद्ध) पूर्णिमा", en: "Vaishakha / Buddha Purnima" },
+  Jyeshtha: { hi: "ज्येष्ठ (वट) पूर्णिमा", en: "Jyeshtha / Vat Purnima" },
+  Ashadha: { hi: "गुरु पूर्णिमा (व्यास पूर्णिमा)", en: "Guru Purnima" },
+  Shravana: { hi: "श्रावण पूर्णिमा / रक्षाबन्धन", en: "Shravana Purnima / Raksha Bandhan" },
+  Bhadrapada: { hi: "भाद्रपद पूर्णिमा (पितृपक्ष प्रारंभ)", en: "Bhadrapada Purnima" },
+  Ashwin: { hi: "शरद पूर्णिमा (कोजागरी)", en: "Sharad Purnima" },
+  Kartika: { hi: "कार्तिक पूर्णिमा / देव दीपावली", en: "Kartika Purnima / Dev Diwali" },
+  Margashirsha: { hi: "मार्गशीर्ष (दत्तात्रेय) पूर्णिमा", en: "Margashirsha Purnima" },
+};
+
 export function getUpcomingFestivals(
   startDate = new Date(),
   cityKey = "agra",
@@ -614,6 +678,12 @@ export function getUpcomingFestivals(
   const seenKeys = new Set<string>();
   const badgeColors = ["bg-rose-600", "bg-orange-500", "bg-amber-600", "bg-teal-600", "bg-pink-600"];
 
+  const pushUnique = (entry: UpcomingFestivalEntry) => {
+    if (seenKeys.has(entry.id)) return;
+    seenKeys.add(entry.id);
+    list.push(entry);
+  };
+
   for (let offset = 0; offset <= daysAhead; offset++) {
     const d = new Date(startDate.getTime() + offset * 86400000);
     const p = getAgraDailyPanchang(d, null, cityKey);
@@ -621,146 +691,296 @@ export function getUpcomingFestivals(
     const [yStr, mStr, dStr] = p.dateIso.split("-");
     const mIdx = Math.max(0, Number(mStr) - 1);
     const dayNum = String(Number(dStr)).padStart(2, "0");
-    const jsDay = new Date(Number(yStr), mIdx, Number(dStr)).getDay();
+    const jsDay = new Date(Date.UTC(Number(yStr), mIdx, Number(dStr))).getUTCDay();
     const common = {
       dateIso: p.dateIso,
       dayNum,
       monthShortHi: MONTH_SHORT_HI[mIdx],
+      monthShortEn: MONTH_SHORT_EN[mIdx],
       monthYearHeaderHi: `${MONTH_FULL_HI[mIdx]} ${yStr}`,
+      monthYearHeaderEn: `${MONTH_FULL_EN[mIdx]} ${yStr}`,
       vaarShortHi: VAAR_SHORT_HI[jsDay],
+      vaarShortEn: VAAR_SHORT_EN[jsDay],
       pakshaMaasHi: `${p.pakshaHi}, ${p.hinduMaasHi}`,
+      pakshaMaasEn: `${p.paksha}, ${p.hinduMaas}`,
       endTimeLabel: `${p.tithiEndTime}`,
     };
 
     if (ovr?.is_active && ovr.festival_note) {
-      const k = `ovr-${p.dateIso}`;
-      if (!seenKeys.has(k)) {
-        seenKeys.add(k);
-        list.push({
-          ...common,
-          id: k,
-          badgeColorClass: "bg-rose-600",
-          titleHi: ovr.festival_note,
-          titleEn: ovr.festival_note,
-          category: "important",
-        });
-      }
+      pushUnique({
+        ...common,
+        id: `ovr-${p.dateIso}`,
+        badgeColorClass: "bg-rose-600",
+        titleHi: ovr.festival_note,
+        titleEn: ovr.festival_note,
+        category: "important",
+      });
     }
 
     if (p.parv.isEkadashi) {
-      const k = `ekadashi-${p.dateIso}`;
-      if (!seenKeys.has(k)) {
-        seenKeys.add(k);
-        list.push({
-          ...common,
-          id: k,
-          badgeColorClass: badgeColors[list.length % badgeColors.length],
-          titleHi: `${p.hinduMaasHi} ${p.pakshaHi.split(" ")[0]} एकादशी`,
-          titleEn: `${p.hinduMaas} ${p.paksha.split(" ")[0]} Ekadashi`,
-          category: "ekadashi",
-        });
-      }
+      const pakshaShort = p.paksha.split(" ")[0];
+      const named = EKADASHI_NAME_MAP[`${p.hinduMaas}:${pakshaShort}`];
+      pushUnique({
+        ...common,
+        id: `ekadashi-${p.dateIso}`,
+        badgeColorClass: badgeColors[list.length % badgeColors.length],
+        titleHi: named?.hi || `${p.hinduMaasHi} ${p.pakshaHi.split(" ")[0]} एकादशी`,
+        titleEn: named?.en || `${p.hinduMaas} ${pakshaShort} Ekadashi`,
+        category: "ekadashi",
+      });
     }
 
     if (p.parv.isPurnima) {
-      const k = `purnima-${p.dateIso}`;
-      if (!seenKeys.has(k)) {
-        seenKeys.add(k);
-        list.push({
-          ...common,
-          id: k,
-          badgeColorClass: "bg-amber-500",
-          titleHi: `${p.hinduMaasHi} पूर्णिमा`,
-          titleEn: `${p.hinduMaas} Purnima`,
-          category: "purnima",
-        });
-      }
+      const named = PURNIMA_NAME_MAP[p.hinduMaas];
+      pushUnique({
+        ...common,
+        id: `purnima-${p.dateIso}`,
+        badgeColorClass: "bg-amber-500",
+        titleHi: named?.hi || `${p.hinduMaasHi} पूर्णिमा`,
+        titleEn: named?.en || `${p.hinduMaas} Purnima`,
+        category: "purnima",
+      });
+    }
+
+    if (p.parv.isAmavasya) {
+      const isSomvati = jsDay === 1;
+      const isShani = jsDay === 6;
+      const specialTitleHi =
+        p.hinduMaas === "Kartika"
+          ? "दीपावली / कार्तिक अमावस्या"
+          : p.hinduMaas === "Magha"
+          ? "मौनी अमावस्या"
+          : p.hinduMaas === "Ashwin"
+          ? "सर्वपितृ अमावस्या (पितृ विसर्जन)"
+          : p.hinduMaas === "Shravana"
+          ? "हरियाली अमावस्या"
+          : p.hinduMaas === "Jyeshtha"
+          ? "वट सावित्री / ज्येष्ठ अमावस्या"
+          : isSomvati
+          ? `सोमवती अमावस्या (${p.hinduMaasHi})`
+          : isShani
+          ? `शनिश्चरी अमावस्या (${p.hinduMaasHi})`
+          : `${p.hinduMaasHi} अमावस्या`;
+      const specialTitleEn =
+        p.hinduMaas === "Kartika"
+          ? "Diwali / Kartika Amavasya"
+          : p.hinduMaas === "Magha"
+          ? "Mauni Amavasya"
+          : p.hinduMaas === "Ashwin"
+          ? "Sarva Pitru Amavasya"
+          : p.hinduMaas === "Shravana"
+          ? "Hariyali Amavasya"
+          : p.hinduMaas === "Jyeshtha"
+          ? "Vat Savitri / Jyeshtha Amavasya"
+          : isSomvati
+          ? `Somvati Amavasya (${p.hinduMaas})`
+          : isShani
+          ? `Shani Amavasya (${p.hinduMaas})`
+          : `${p.hinduMaas} Amavasya`;
+      pushUnique({
+        ...common,
+        id: `amavasya-${p.dateIso}`,
+        badgeColorClass: "bg-slate-700",
+        titleHi: specialTitleHi,
+        titleEn: specialTitleEn,
+        category: "amavasya",
+      });
     }
 
     if (p.parv.isShivratri) {
       const isMahaShivratri = p.hinduMaas === "Phalguna";
-      const k = `shivratri-${p.dateIso}`;
-      if (!seenKeys.has(k)) {
-        seenKeys.add(k);
-        list.push({
-          ...common,
-          id: k,
-          badgeColorClass: "bg-orange-600",
-          titleHi: isMahaShivratri ? "महाशिवरात्रि महापर्व" : `${p.hinduMaasHi} मासिक शिवरात्रि`,
-          titleEn: isMahaShivratri ? "Mahashivratri Mahaparv" : `${p.hinduMaas} Masik Shivratri`,
-          category: isMahaShivratri ? "important" : "shivratri",
-        });
-      }
+      const isSawanShivratri = p.hinduMaas === "Shravana";
+      pushUnique({
+        ...common,
+        id: `shivratri-${p.dateIso}`,
+        badgeColorClass: isMahaShivratri || isSawanShivratri ? "bg-rose-700" : "bg-orange-600",
+        titleHi: isMahaShivratri
+          ? "महाशिवरात्रि महापर्व"
+          : isSawanShivratri
+          ? "सावन शिवरात्रि (कांवड़ जल विशेष)"
+          : `${p.hinduMaasHi} मासिक शिवरात्रि`,
+        titleEn: isMahaShivratri
+          ? "Mahashivratri Mahaparv"
+          : isSawanShivratri
+          ? "Sawan Shivratri (Kanwar Jal)"
+          : `${p.hinduMaas} Masik Shivratri`,
+        category: isMahaShivratri || isSawanShivratri ? "important" : "shivratri",
+      });
     }
 
     if (p.parv.isPradosh) {
-      const k = `pradosh-${p.dateIso}`;
-      if (!seenKeys.has(k)) {
-        seenKeys.add(k);
-        list.push({
-          ...common,
-          id: k,
-          badgeColorClass: "bg-teal-600",
-          titleHi: `${jsDay === 1 ? "सोम " : ""}प्रदोष व्रत`,
-          titleEn: `${jsDay === 1 ? "Som " : ""}Pradosh Vrat`,
-          category: "pradosh",
-        });
-      }
+      pushUnique({
+        ...common,
+        id: `pradosh-${p.dateIso}`,
+        badgeColorClass: "bg-teal-600",
+        titleHi: `${jsDay === 1 ? "सोम " : jsDay === 6 ? "शनि " : jsDay === 2 ? "भौम " : ""}प्रदोष व्रत`,
+        titleEn: `${jsDay === 1 ? "Som " : jsDay === 6 ? "Shani " : jsDay === 2 ? "Bhaum " : ""}Pradosh Vrat`,
+        category: "pradosh",
+      });
     }
 
-    // 100% Astronomically Derived Hindu Parvs (Solar Makara Sankranti ingress & Lunar Tithi/Maas pairs — zero hardcoded dates)
-    const prevP = getAgraDailyPanchang(new Date(d.getTime() - 86400000), null, cityKey);
-    if (prevP.sunSidLon < 270 && p.sunSidLon >= 270) {
-      list.push({ ...common, id: `makar-${p.dateIso}`, badgeColorClass: "bg-orange-500", titleHi: "मकर संक्रान्ति (उत्तरायण)", titleEn: "Makar Sankranti", category: "important" });
-      list.push({
+    // Monthly Sankashti & Vinayak Chaturthi
+    if (p.tithiIndex === 18) {
+      const isSakat = p.hinduMaas === "Magha";
+      const isKarwa = p.hinduMaas === "Kartika";
+      pushUnique({
         ...common,
-        dateIso: prevP.dateIso,
-        dayNum: prevP.dateIso.split("-")[2],
-        id: `lohri-${prevP.dateIso}`,
-        badgeColorClass: "bg-rose-600",
-        titleHi: "लोहड़ी पर्व",
-        titleEn: "Lohri",
+        id: `sankashti-${p.dateIso}`,
+        badgeColorClass: "bg-amber-700",
+        titleHi: isSakat
+          ? "सकट चौथ (तिलकुट चतुर्थी)"
+          : isKarwa
+          ? "करवा चौथ / संकष्टी चतुर्थी"
+          : `${p.hinduMaasHi} संकष्टी चतुर्थी`,
+        titleEn: isSakat
+          ? "Sakat Chauth (Tilkut Chaturthi)"
+          : isKarwa
+          ? "Karwa Chauth / Sankashti Chaturthi"
+          : `${p.hinduMaas} Sankashti Chaturthi`,
+        category: isSakat || isKarwa ? "important" : "chaturthi",
+      });
+    }
+    if (p.tithiIndex === 3 && p.hinduMaas !== "Bhadrapada") {
+      pushUnique({
+        ...common,
+        id: `vinayak-${p.dateIso}`,
+        badgeColorClass: "bg-orange-500",
+        titleHi: `${p.hinduMaasHi} विनायक चतुर्थी`,
+        titleEn: `${p.hinduMaas} Vinayak Chaturthi`,
+        category: "chaturthi",
+      });
+    }
+
+    // Shravan Somwar (All Mondays in Shravana Month)
+    if (p.hinduMaas === "Shravana" && jsDay === 1) {
+      pushUnique({
+        ...common,
+        id: `shravan-somwar-${p.dateIso}`,
+        badgeColorClass: "bg-indigo-700",
+        titleHi: "श्रावण सोमवार व्रत (कैलाश महादेव विशेष)",
+        titleEn: "Shravan Somwar Vrat (Kailash Mahadev Special)",
         category: "important",
       });
     }
+
+    // 100% Astronomically Derived Major Annual Hindu Parvs across every year
+    const prevP = getAgraDailyPanchang(new Date(d.getTime() - 86400000), null, cityKey);
+    if (prevP.sunSidLon < 270 && p.sunSidLon >= 270) {
+      pushUnique({
+        ...common,
+        id: `makar-${p.dateIso}`,
+        badgeColorClass: "bg-orange-500",
+        titleHi: "मकर संक्रान्ति (उत्तरायण / खिचड़ी)",
+        titleEn: "Makar Sankranti (Uttarayan)",
+        category: "important",
+      });
+      const prevParts = prevP.dateIso.split("-");
+      const prevM = Math.max(0, Number(prevParts[1]) - 1);
+      const prevDay = new Date(Date.UTC(Number(prevParts[0]), prevM, Number(prevParts[2]))).getUTCDay();
+      pushUnique({
+        ...common,
+        dateIso: prevP.dateIso,
+        dayNum: prevParts[2],
+        monthShortHi: MONTH_SHORT_HI[prevM],
+        monthShortEn: MONTH_SHORT_EN[prevM],
+        monthYearHeaderHi: `${MONTH_FULL_HI[prevM]} ${prevParts[0]}`,
+        monthYearHeaderEn: `${MONTH_FULL_EN[prevM]} ${prevParts[0]}`,
+        vaarShortHi: VAAR_SHORT_HI[prevDay],
+        vaarShortEn: VAAR_SHORT_EN[prevDay],
+        id: `lohri-${prevP.dateIso}`,
+        badgeColorClass: "bg-rose-600",
+        titleHi: "लोहड़ी पर्व",
+        titleEn: "Lohri Festival",
+        category: "important",
+      });
+    }
+
+    if (p.hinduMaas === "Magha" && p.tithiIndex === 4) {
+      pushUnique({ ...common, id: `vasant-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "बसन्त पञ्चमी (सरस्वती पूजा)", titleEn: "Basant Panchami", category: "important" });
+    }
     if (p.hinduMaas === "Phalguna" && p.parv.isPurnima) {
-      list.push({ ...common, id: `holi-${p.dateIso}`, badgeColorClass: "bg-pink-600", titleHi: "होलिका दहन / पूर्णिमा", titleEn: "Holika Dahan", category: "important" });
+      pushUnique({ ...common, id: `holi-${p.dateIso}`, badgeColorClass: "bg-pink-600", titleHi: "होलिका दहन", titleEn: "Holika Dahan", category: "important" });
+    }
+    if (p.hinduMaas === "Chaitra" && p.tithiIndex === 15) {
+      pushUnique({ ...common, id: `dhulandi-${p.dateIso}`, badgeColorClass: "bg-fuchsia-600", titleHi: "होली / धुलेंडी (रंगोत्सव)", titleEn: "Holi (Rangotsav)", category: "important" });
+    }
+    if (p.hinduMaas === "Chaitra" && p.tithiIndex === 22) {
+      pushUnique({ ...common, id: `sheetala-${p.dateIso}`, badgeColorClass: "bg-teal-600", titleHi: "शीतला अष्टमी (बसौड़ा)", titleEn: "Sheetala Ashtami", category: "important" });
     }
     if (p.hinduMaas === "Chaitra" && p.tithiIndex === 0) {
-      list.push({ ...common, id: `navratri-chaitra-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "चैत्र नवरात्रि / हिंदू नववर्ष", titleEn: "Chaitra Navratri", category: "important" });
+      pushUnique({ ...common, id: `navratri-chaitra-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "चैत्र नवरात्रि / हिंदू नववर्ष (गुड़ी पड़वा)", titleEn: "Chaitra Navratri / Hindu New Year", category: "important" });
     }
     if (p.hinduMaas === "Chaitra" && p.tithiIndex === 8) {
-      list.push({ ...common, id: `ramnavami-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "श्री राम नवमी", titleEn: "Ram Navami", category: "important" });
+      pushUnique({ ...common, id: `ramnavami-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "श्री राम नवमी", titleEn: "Shri Ram Navami", category: "important" });
     }
     if (p.hinduMaas === "Chaitra" && p.parv.isPurnima) {
-      list.push({ ...common, id: `hanumanjayanti-${p.dateIso}`, badgeColorClass: "bg-orange-600", titleHi: "श्री हनुमान जयंती", titleEn: "Hanuman Jayanti", category: "important" });
+      pushUnique({ ...common, id: `hanumanjayanti-${p.dateIso}`, badgeColorClass: "bg-orange-600", titleHi: "श्री हनुमान जयंती", titleEn: "Hanuman Jayanti", category: "important" });
     }
     if (p.hinduMaas === "Vaishakha" && p.tithiIndex === 2) {
-      list.push({ ...common, id: `akshaya-${p.dateIso}`, badgeColorClass: "bg-amber-500", titleHi: "अक्षय तृतीया", titleEn: "Akshaya Tritiya", category: "important" });
+      pushUnique({ ...common, id: `akshaya-${p.dateIso}`, badgeColorClass: "bg-amber-500", titleHi: "अक्षय तृतीया / भगवान परशुराम जयंती", titleEn: "Akshaya Tritiya / Parashuram Jayanti", category: "important" });
     }
-    if (p.hinduMaas === "Magha" && p.tithiIndex === 4) {
-      list.push({ ...common, id: `vasant-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "बसन्त पञ्चमी", titleEn: "Basant Panchami", category: "important" });
+    if (p.hinduMaas === "Jyeshtha" && p.tithiIndex === 9) {
+      pushUnique({ ...common, id: `gangadussehra-${p.dateIso}`, badgeColorClass: "bg-cyan-700", titleHi: "गंगा दशहरा", titleEn: "Ganga Dussehra", category: "important" });
     }
-    if (p.parv.isAmavasya && p.hinduMaas === "Magha") {
-      list.push({ ...common, id: `mauni-${p.dateIso}`, badgeColorClass: "bg-teal-600", titleHi: "मौनी अमावस्या", titleEn: "Mauni Amavasya", category: "important" });
+    if (p.hinduMaas === "Shravana" && p.tithiIndex === 2) {
+      pushUnique({ ...common, id: `hariyaliteej-${p.dateIso}`, badgeColorClass: "bg-emerald-600", titleHi: "हरियाली तीज", titleEn: "Hariyali Teej", category: "important" });
+    }
+    if (p.hinduMaas === "Shravana" && p.tithiIndex === 4) {
+      pushUnique({ ...common, id: `nagpanchami-${p.dateIso}`, badgeColorClass: "bg-teal-700", titleHi: "नाग पञ्चमी", titleEn: "Nag Panchami", category: "important" });
     }
     if (p.hinduMaas === "Shravana" && p.parv.isPurnima) {
-      list.push({ ...common, id: `rakhi-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "रक्षाबन्धन पर्व", titleEn: "Raksha Bandhan", category: "important" });
+      pushUnique({ ...common, id: `rakhi-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "रक्षाबन्धन पर्व", titleEn: "Raksha Bandhan", category: "important" });
+    }
+    if (p.hinduMaas === "Bhadrapada" && p.tithiIndex === 17) {
+      pushUnique({ ...common, id: `kajariteej-${p.dateIso}`, badgeColorClass: "bg-emerald-700", titleHi: "कजरी तीज", titleEn: "Kajari Teej", category: "important" });
     }
     if (p.hinduMaas === "Bhadrapada" && p.tithiIndex === 22) {
-      list.push({ ...common, id: `janmashtami-${p.dateIso}`, badgeColorClass: "bg-indigo-600", titleHi: "श्री कृष्ण जन्माष्टमी", titleEn: "Janmashtami", category: "important" });
+      pushUnique({ ...common, id: `janmashtami-${p.dateIso}`, badgeColorClass: "bg-indigo-600", titleHi: "श्री कृष्ण जन्माष्टमी", titleEn: "Krishna Janmashtami", category: "important" });
+    }
+    if (p.hinduMaas === "Bhadrapada" && p.tithiIndex === 2) {
+      pushUnique({ ...common, id: `hartalikateej-${p.dateIso}`, badgeColorClass: "bg-emerald-600", titleHi: "हरतालिका तीज व्रत", titleEn: "Hartalika Teej", category: "important" });
     }
     if (p.hinduMaas === "Bhadrapada" && p.tithiIndex === 3) {
-      list.push({ ...common, id: `ganeshchaturthi-${p.dateIso}`, badgeColorClass: "bg-orange-600", titleHi: "गणेश चतुर्थी", titleEn: "Ganesh Chaturthi", category: "important" });
+      pushUnique({ ...common, id: `ganeshchaturthi-${p.dateIso}`, badgeColorClass: "bg-orange-600", titleHi: "श्री गणेश चतुर्थी", titleEn: "Ganesh Chaturthi", category: "important" });
+    }
+    if (p.hinduMaas === "Bhadrapada" && p.tithiIndex === 13) {
+      pushUnique({ ...common, id: `anantchaturdashi-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "अनन्त चतुर्दशी (गणेश विसर्जन)", titleEn: "Anant Chaturdashi", category: "important" });
     }
     if (p.hinduMaas === "Ashwin" && p.tithiIndex === 0) {
-      list.push({ ...common, id: `sharadiya-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "शारदीय नवरात्रि प्रारंभ", titleEn: "Sharadiya Navratri", category: "important" });
+      pushUnique({ ...common, id: `sharadiya-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "शारदीय नवरात्रि प्रारंभ", titleEn: "Sharadiya Navratri", category: "important" });
+    }
+    if (p.hinduMaas === "Ashwin" && p.tithiIndex === 7) {
+      pushUnique({ ...common, id: `durgaashtami-${p.dateIso}`, badgeColorClass: "bg-rose-700", titleHi: "दुर्गा महाष्टमी", titleEn: "Durga Maha Ashtami", category: "important" });
+    }
+    if (p.hinduMaas === "Ashwin" && p.tithiIndex === 8) {
+      pushUnique({ ...common, id: `mahanavami-${p.dateIso}`, badgeColorClass: "bg-red-700", titleHi: "महानवमी पूजा", titleEn: "Maha Navami", category: "important" });
     }
     if (p.hinduMaas === "Ashwin" && p.tithiIndex === 9) {
-      list.push({ ...common, id: `dussehra-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "विजयादशमी (दशहरा)", titleEn: "Dussehra", category: "important" });
+      pushUnique({ ...common, id: `dussehra-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "विजयादशमी (दशहरा)", titleEn: "Vijaya Dashami (Dussehra)", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.tithiIndex === 27) {
+      pushUnique({ ...common, id: `dhanteras-${p.dateIso}`, badgeColorClass: "bg-amber-600", titleHi: "धनतेरस (धनत्रयोदशी)", titleEn: "Dhanteras", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.tithiIndex === 28) {
+      pushUnique({ ...common, id: `narakchaturdashi-${p.dateIso}`, badgeColorClass: "bg-orange-600", titleHi: "नरक चतुर्दशी (छोटी दीपावली)", titleEn: "Narak Chaturdashi (Chhoti Diwali)", category: "important" });
     }
     if (p.hinduMaas === "Kartika" && p.parv.isAmavasya) {
-      list.push({ ...common, id: `diwali-${p.dateIso}`, badgeColorClass: "bg-amber-500", titleHi: "दीपावली महापर्व", titleEn: "Diwali", category: "important" });
+      pushUnique({ ...common, id: `diwali-${p.dateIso}`, badgeColorClass: "bg-amber-500", titleHi: "दीपावली / महालक्ष्मी महापर्व", titleEn: "Diwali / Lakshmi Puja", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.tithiIndex === 0) {
+      pushUnique({ ...common, id: `govardhan-${p.dateIso}`, badgeColorClass: "bg-emerald-700", titleHi: "गोवर्धन पूजा (अन्नकूट)", titleEn: "Govardhan Puja", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.tithiIndex === 1) {
+      pushUnique({ ...common, id: `bhaidooj-${p.dateIso}`, badgeColorClass: "bg-rose-600", titleHi: "भाई दूज (यम द्वितीया)", titleEn: "Bhai Dooj", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.tithiIndex === 5) {
+      pushUnique({ ...common, id: `chhath-${p.dateIso}`, badgeColorClass: "bg-orange-500", titleHi: "छठ महापर्व (सूर्य षष्ठी)", titleEn: "Chhath Puja", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.tithiIndex === 11) {
+      pushUnique({ ...common, id: `tulsivivah-${p.dateIso}`, badgeColorClass: "bg-teal-600", titleHi: "तुलसी विवाह", titleEn: "Tulsi Vivah", category: "important" });
+    }
+    if (p.hinduMaas === "Kartika" && p.parv.isPurnima) {
+      pushUnique({ ...common, id: `devdiwali-${p.dateIso}`, badgeColorClass: "bg-amber-500", titleHi: "देव दीपावली", titleEn: "Dev Diwali", category: "important" });
     }
   }
 

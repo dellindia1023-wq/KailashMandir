@@ -100,6 +100,13 @@ const PriestDashboard = lazy(() => import("./pages/priest/PriestDashboard"));
 const PriestNotices = lazy(() => import("./pages/priest/PriestNotices"));
 const PriestProfile = lazy(() => import("./pages/priest/PriestProfile"));
 
+// Lazy-loaded dealer pages
+const DealerLayout = lazy(() => import("./components/layouts/DealerLayout"));
+const DealerDashboard = lazy(() => import("./pages/dealer/DealerDashboard"));
+const DealerOrders = lazy(() => import("./pages/dealer/DealerOrders"));
+const DealerCatalog = lazy(() => import("./pages/dealer/DealerCatalog"));
+const DealerProfile = lazy(() => import("./pages/dealer/DealerProfile"));
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -223,6 +230,17 @@ const routeDefinitions: RouteObject[] = [
       { path: "darshan-timings", element: <DarshanTimingsPage embedded /> },
       { path: "live-darshan", element: <LiveDarshanPage embedded /> },
       { path: "profile", element: <PriestProfile /> },
+    ],
+  },
+  {
+    path: "/dealer",
+    element: <DealerLayout />,
+    children: [
+      { index: true, element: <DealerDashboard /> },
+      { path: "orders", element: <DealerOrders /> },
+      { path: "catalog", element: <DealerCatalog /> },
+      { path: "notifications", element: <UserNotifications /> },
+      { path: "profile", element: <DealerProfile /> },
     ],
   },
   { path: "*", element: <NotFound /> },

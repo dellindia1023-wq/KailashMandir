@@ -38,6 +38,7 @@ export const en = {
     notices: "Notices",
     contact: "Contact",
     pujas: "Pujas",
+    onlinePuja: "Online Puja",
     adminDashboard: "Admin Dashboard",
   },
   hero: {

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
+import { QueryClientContext } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { syncProfileFromAuthUser } from "@/lib/devoteeProfile";
 
@@ -19,6 +20,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const syncedUserIdsRef = useRef<Set<string>>(new Set());
+  const queryClient = useContext(QueryClientContext);
 
   useEffect(() => {
     const syncAuthState = (nextSession: Session | null) => {
@@ -106,7 +108,36 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut({ scope: "global" });
+    } catch {
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch {
+        // Ignore network errors while ensuring local tokens are cleared
+      }
+    } finally {
+      try {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("sb-") || k.endsWith("-auth-token")) {
+            localStorage.removeItem(k);
+          }
+        });
+        Object.keys(sessionStorage).forEach((k) => {
+          if (k.startsWith("sb-") || k.endsWith("-auth-token")) {
+            sessionStorage.removeItem(k);
+          }
+        });
+      } catch {
+        // Safe in restricted storage contexts
+      }
+      syncedUserIdsRef.current.clear();
+      setSession(null);
+      setUser(null);
+      if (queryClient) {
+        queryClient.clear();
+      }
+    }
   };
 
   return (

@@ -123,9 +123,9 @@ const useStaggerReveal = (itemCount: number) => {
 };
 
 /* ─── Quick Nav Sections ─── */
-const sections = [
-  { title: "Online Puja", description: "Virtual Abhishek, Aarti & Pushp Seva", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10", borderColor: "border-amber-500/30" },
-  { title: "हिंदू पंचांग, त्योहार व राशिफल", description: "दैनिक आगरा पंचांग, मुहूर्त व 12 राशियाँ", icon: CalendarDays, href: "/panchang", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-500/15", borderColor: "border-amber-500/35" },
+const getExploreSections = (isHindi: boolean) => [
+  { title: isHindi ? "ऑनलाइन पूजा" : "Online Puja", description: isHindi ? "वर्चुअल अभिषेक, आरती व पुष्प सेवा" : "Virtual Abhishek, Aarti & Pushp Seva", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10", borderColor: "border-amber-500/30" },
+  { title: isHindi ? "हिंदू पंचांग, त्योहार व राशिफल" : "Agra Panchang, Festivals & Rashifal", description: isHindi ? "दैनिक आगरा पंचांग, मुहूर्त व 12 राशियाँ" : "Daily Agra Sunrise, Tithi, Ekadashi, Muhurat & 12 Rashis", icon: CalendarDays, href: "/panchang", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-500/15", borderColor: "border-amber-500/35" },
   { title: "Darshan Timings", description: "Daily aarti & darshan schedule", icon: Clock, href: "/darshan-timings", color: "text-primary", bg: "bg-primary/10", borderColor: "border-primary/20" },
   { title: "About Temple", description: "500+ years of heritage", icon: History, href: "/about", color: "text-saffron", bg: "bg-saffron/10", borderColor: "border-saffron/20" },
   { title: "Upcoming Events", description: "Festivals & celebrations", icon: CalendarDays, href: "/events", color: "text-maroon", bg: "bg-maroon/10", borderColor: "border-maroon/20" },
@@ -138,6 +138,7 @@ const sections = [
   { title: "Notice Board", description: "Latest announcements", icon: Megaphone, href: "/notice-board", color: "text-maroon", bg: "bg-maroon/10", borderColor: "border-maroon/20" },
   { title: "Contact Us", description: "Get in touch & directions", icon: Phone, href: "/contact", color: "text-primary", bg: "bg-primary/10", borderColor: "border-primary/20" },
 ];
+const sections = getExploreSections(false);
 
 const getIST = () => {
   const now = new Date();
@@ -199,7 +200,8 @@ const Index = () => {
   const [testimonials, setTestimonials] = useState<DevoteeTestimonial[]>([]);
   const [galleryImages, setGalleryImages] = useState<HomeGalleryPhoto[]>(HOME_GALLERY_FALLBACKS);
   const [events, setEvents] = useState<{ id: string; event_name: string; start_date: string; end_date: string | null; image_url: string | null; location: string | null }[]>([]);
-  const { t } = useLanguage();
+  const { t, isHindi } = useLanguage();
+  const exploreSections = getExploreSections(isHindi);
   const { data: blogs = [] } = useBlogs("published");
   const { data: aartiSchedule = [], isLoading: isAartiLoading } = useAartiTimings(true);
   const { data: featuredPujas = [], isLoading: isFeaturedPujasLoading } = useFeaturedPujas(4);
@@ -457,7 +459,7 @@ const Index = () => {
               </p>
             </div>
             <div ref={navStagger.ref} className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 md:gap-6">
-              {sections.map((section, i) => (
+              {exploreSections.map((section, i) => (
                 <Link key={section.title} to={section.href}>
                   <Card
                     className={`group h-full overflow-hidden transition-all duration-500 hover:shadow-xl hover:-translate-y-2 ${section.borderColor} cursor-pointer active:scale-95 animate-tilt-3d ${

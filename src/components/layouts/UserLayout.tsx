@@ -31,6 +31,10 @@ const UserLayout = () => {
     return <Navigate to="/priest" replace />;
   }
 
+  if (role === "dealer") {
+    return <Navigate to="/dealer" replace />;
+  }
+
   return (
     <SidebarProvider>
       <PrivateAreaSEO title="Devotee Dashboard" />

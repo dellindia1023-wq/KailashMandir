@@ -9,9 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Check, Crown, Loader2, Search, ShieldCheck, ShieldAlert, UserCheck, Users, X, Clock, Shield, Trash2, Eye, MapPin, Sparkles, Phone, Mail, Calendar } from "lucide-react";
+import { Check, Crown, Loader2, Search, ShieldCheck, ShieldAlert, UserCheck, Users, X, Clock, Shield, Trash2, Eye, MapPin, Sparkles, Phone, Mail, Calendar, Building2 } from "lucide-react";
 import { extractProfileRowDetails, type DevoteeProfile } from "@/lib/devoteeProfile";
 import { getSocialFollowCount } from "@/lib/socialFeed";
+import { fetchAllDealers, upsertDealerAsSuperAdmin } from "@/lib/inventoryPlatform";
 import { format } from "date-fns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -71,6 +72,30 @@ const AdminUsers = () => {
   const [deleteUser, setDeleteUser] = useState<UserProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Super Admin Dealer Onboarding Dialog
+  const [dealerDialog, setDealerDialog] = useState<{
+    open: boolean;
+    targetUser: UserProfile | null;
+    firmName: string;
+    phone: string;
+    city: string;
+    categories: string;
+    gstNumber: string;
+    upiId: string;
+    notes: string;
+  }>({
+    open: false,
+    targetUser: null,
+    firmName: "",
+    phone: "",
+    city: "Agra",
+    categories: "flowers, samagri, bhog",
+    gstNumber: "",
+    upiId: "",
+    notes: "",
+  });
+  const [savingDealer, setSavingDealer] = useState(false);
+
   useEffect(() => {
     fetchUsers();
     fetchRoleRequests();
@@ -86,14 +111,20 @@ const AdminUsers = () => {
 
       if (profilesError) throw profilesError;
 
-      const { data: roles, error: rolesError } = await supabase
-        .from("user_roles")
-        .select("user_id, role");
+      const [rolesRes, dealerList] = await Promise.all([
+        supabase.from("user_roles").select("user_id, role"),
+        fetchAllDealers().catch(() => []),
+      ]);
 
-      if (rolesError) throw rolesError;
+      if (rolesRes.error) throw rolesRes.error;
 
       const roleMap = new Map<string, string>();
-      roles?.forEach((r) => roleMap.set(r.user_id, r.role));
+      rolesRes.data?.forEach((r) => roleMap.set(r.user_id, r.role));
+      dealerList.forEach((d) => {
+        if (d.is_active && !roleMap.has(d.user_id)) {
+          roleMap.set(d.user_id, "dealer");
+        }
+      });
 
       const userList: UserProfile[] = (profiles || []).map((p: any) => {
         const extracted = extractProfileRowDetails(p);
@@ -171,6 +202,26 @@ const AdminUsers = () => {
       return;
     }
 
+    // Super Admin ONLY: promote/onboard user as Temple Dealer
+    if (newRole === "dealer") {
+      if (!isSuperAdmin) {
+        toast.error("Only Super Admin can assign the Temple Dealer role.");
+        return;
+      }
+      setDealerDialog({
+        open: true,
+        targetUser: currentUser || null,
+        firmName: currentUser?.full_name ? `${currentUser.full_name} Enterprises` : "",
+        phone: currentUser?.phone || "",
+        city: currentUser?.city || "Agra",
+        categories: "flowers, samagri, bhog",
+        gstNumber: "",
+        upiId: "",
+        notes: "",
+      });
+      return;
+    }
+
     // Regular admins cannot create other admins — must use request system
     if (!isSuperAdmin && (newRole === "admin" || currentRole === "admin")) {
       setRoleDialog({ open: true, userId, newRole });
@@ -179,12 +230,56 @@ const AdminUsers = () => {
 
     // Super Admin can directly change roles (except super_admin restrictions above)
     if (isSuperAdmin) {
-      await directRoleChange(userId, currentRole || "user", newRole);
+      if (currentRole === "dealer") {
+        await upsertDealerAsSuperAdmin({
+          user_id: userId,
+          firm_name: currentUser?.full_name || "Dealer",
+          is_active: false,
+          superAdminId: user?.id || null,
+        }).catch(() => null);
+      }
+      await directRoleChange(userId, currentRole === "dealer" ? "user" : currentRole || "user", newRole);
       return;
     }
 
     // Non-admin role changes by regular admins
     await directRoleChange(userId, currentRole || "user", newRole);
+  };
+
+  const handleConfirmDealerOnboarding = async () => {
+    if (!isSuperAdmin || !dealerDialog.targetUser) return;
+    if (!dealerDialog.firmName.trim()) {
+      toast.error("Firm / Supplier name is required");
+      return;
+    }
+    setSavingDealer(true);
+    try {
+      const cats = dealerDialog.categories
+        .split(",")
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean);
+      await upsertDealerAsSuperAdmin({
+        user_id: dealerDialog.targetUser.user_id,
+        firm_name: dealerDialog.firmName.trim(),
+        contact_name: dealerDialog.targetUser.full_name || null,
+        phone: dealerDialog.phone.trim() || dealerDialog.targetUser.phone || null,
+        email: dealerDialog.targetUser.email || null,
+        city: dealerDialog.city.trim() || "Agra",
+        gst_number: dealerDialog.gstNumber.trim() || null,
+        upi_id: dealerDialog.upiId.trim() || null,
+        categories: cats.length ? cats : ["samagri"],
+        notes: dealerDialog.notes.trim() || null,
+        is_active: true,
+        superAdminId: user?.id || null,
+      });
+      toast.success(`${dealerDialog.firmName} promoted to Temple Dealer! They can sign in via normal Devotee login to open Dealer Dashboard.`);
+      setDealerDialog((p) => ({ ...p, open: false }));
+      void fetchUsers();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to onboard dealer");
+    } finally {
+      setSavingDealer(false);
+    }
   };
 
   const directRoleChange = async (userId: string, currentRole: string, newRole: string) => {
@@ -341,6 +436,8 @@ const AdminUsers = () => {
         return <Badge className="bg-primary/10 text-primary"><Shield className="h-3 w-3 mr-1" />Admin</Badge>;
       case "priest":
         return <Badge className="bg-secondary/10 text-secondary"><UserCheck className="h-3 w-3 mr-1" />Priest</Badge>;
+      case "dealer":
+        return <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"><Building2 className="h-3 w-3 mr-1" />Dealer</Badge>;
       default:
         return <Badge variant="secondary"><Users className="h-3 w-3 mr-1" />User</Badge>;
     }
@@ -365,6 +462,7 @@ const AdminUsers = () => {
     ? [
         { value: "user", label: "User" },
         { value: "priest", label: "Priest" },
+        { value: "dealer", label: "Dealer (Temple Supplier)" },
         { value: "admin", label: "Admin" },
       ]
     : [
@@ -760,6 +858,89 @@ const AdminUsers = () => {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Super Admin Only Dealer Promotion / Onboarding Dialog */}
+      <Dialog open={dealerDialog.open} onOpenChange={(o) => !o && setDealerDialog((p) => ({ ...p, open: false }))}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-heading flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-emerald-600" />
+              Promote Devotee to Temple Dealer
+            </DialogTitle>
+            <DialogDescription>
+              Super Admin approval grants {dealerDialog.targetUser?.full_name || "this user"} access to the Supplier / Dealer Dashboard when signing in.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-medium">Firm / Supplier Name *</label>
+              <Input
+                value={dealerDialog.firmName}
+                onChange={(e) => setDealerDialog((p) => ({ ...p, firmName: e.target.value }))}
+                placeholder="e.g., Shri Banke Bihari Samagri Bhandar"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium">Phone / WhatsApp</label>
+                <Input
+                  value={dealerDialog.phone}
+                  onChange={(e) => setDealerDialog((p) => ({ ...p, phone: e.target.value }))}
+                  placeholder="+91..."
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">City</label>
+                <Input
+                  value={dealerDialog.city}
+                  onChange={(e) => setDealerDialog((p) => ({ ...p, city: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium">Supply Categories (comma-separated)</label>
+              <Input
+                value={dealerDialog.categories}
+                onChange={(e) => setDealerDialog((p) => ({ ...p, categories: e.target.value }))}
+                placeholder="flowers, samagri, oils, utensils, cloth"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium">GSTIN (Optional)</label>
+                <Input
+                  value={dealerDialog.gstNumber}
+                  onChange={(e) => setDealerDialog((p) => ({ ...p, gstNumber: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Settlement UPI ID (Optional)</label>
+                <Input
+                  value={dealerDialog.upiId}
+                  onChange={(e) => setDealerDialog((p) => ({ ...p, upiId: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium">Super Admin Notes</label>
+              <Textarea
+                rows={2}
+                value={dealerDialog.notes}
+                onChange={(e) => setDealerDialog((p) => ({ ...p, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDealerDialog((p) => ({ ...p, open: false }))}>
+              Cancel
+            </Button>
+            <Button onClick={handleConfirmDealerOnboarding} disabled={savingDealer}>
+              {savingDealer && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Approve &amp; Activate Dealer
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
