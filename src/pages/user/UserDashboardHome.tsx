@@ -84,6 +84,13 @@ const QUICK_SERVICES = [
     accent: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
   },
   {
+    title: "दैनिक आगरा पंचांग एवं मुहूर्त",
+    subtitle: "Tithi, Rahu Kaal & Rashifal",
+    to: "/panchang",
+    icon: CalendarDays,
+    accent: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  },
+  {
     title: "Temple Events",
     subtitle: "Festivals & mahotsav",
     to: "/dashboard/events",

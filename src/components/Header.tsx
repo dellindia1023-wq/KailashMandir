@@ -164,8 +164,8 @@ const Header = () => {
             icon: Sparkles,
           },
           {
-            title: "Agra Panchang & Tithi Calendar",
-            desc: "Live Sikandra Agra Sunrise, Ekadashi, Muhurat & Festivals",
+            title: "दैनिक आगरा पंचांग एवं मुहूर्त",
+            desc: "Live Sikandra Agra Sunrise, Tithi, Ekadashi, Muhurat & Rashifal",
             href: "/panchang",
             icon: Calendar,
           },
@@ -187,6 +187,7 @@ const Header = () => {
     { name: t("nav.pujas"), href: "/pujas", isRoute: true },
     { name: t("nav.donate"), href: "/donate", isRoute: true },
     { name: "Online Puja", href: "/online-puja", isRoute: true },
+    { name: "पंचांग", href: "/panchang", isRoute: true },
     { name: t("nav.contact"), href: "/contact", isRoute: true },
   ];
 

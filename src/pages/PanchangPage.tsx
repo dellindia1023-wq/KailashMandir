@@ -26,6 +26,11 @@ import {
   type PanchangOverride,
   type UpcomingFestivalEntry,
 } from "@/lib/panchang";
+import {
+  fetchDailyRashifalForSign,
+  RASHI_LIST,
+  type DailyRashifalData,
+} from "@/lib/rashifal";
 import { shareContentOrCard } from "@/lib/shareUtils";
 
 type FestivalFilter = "all" | "important" | "ekadashi" | "purnima" | "pradosh";
@@ -66,6 +71,9 @@ export const PanchangPage = () => {
   const [festivalFilter, setFestivalFilter] = useState<FestivalFilter>("important");
   const [activeGuidanceKey, setActiveGuidanceKey] = useState<string | null>(null);
   const [dbOverrides, setDbOverrides] = useState<Record<string, PanchangOverride>>({});
+  const [expandedRashiSlug, setExpandedRashiSlug] = useState<string | null>("aries");
+  const [rashifalBySign, setRashifalBySign] = useState<Record<string, DailyRashifalData>>({});
+  const [loadingRashiSlug, setLoadingRashiSlug] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchAllPanchangOverrides().then(setDbOverrides);
@@ -80,6 +88,21 @@ export const PanchangPage = () => {
     () => getAgraDailyPanchang(selectedDateObj, dbOverrides[selectedDateIso] || null, cityKey),
     [cityKey, dbOverrides, selectedDateIso, selectedDateObj]
   );
+
+  useEffect(() => {
+    if (!expandedRashiSlug) return;
+    let active = true;
+    setLoadingRashiSlug(expandedRashiSlug);
+    void fetchDailyRashifalForSign(expandedRashiSlug, panchang).then((data) => {
+      if (!active) return;
+      setRashifalBySign((prev) => ({ ...prev, [data.slug]: data }));
+      setLoadingRashiSlug(null);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedRashiSlug, panchang.dateIso]);
 
   const monthGrid = useMemo(
     () => getMonthlyPanchangGrid(calYear, calMonth, cityKey, dbOverrides),
@@ -162,6 +185,11 @@ export const PanchangPage = () => {
       window.setTimeout(() => {
         document.getElementById("panchang-upcoming-festivals")?.scrollIntoView({ behavior: "smooth" });
       }, 120);
+    } else if (key === "rashifal") {
+      setDetailedView(false);
+      window.setTimeout(() => {
+        document.getElementById("panchang-daily-rashifal")?.scrollIntoView({ behavior: "smooth" });
+      }, 120);
     } else {
       setDetailedView(true);
       setActiveGuidanceKey(key);
@@ -172,12 +200,29 @@ export const PanchangPage = () => {
   };
 
   return (
-    <div className="min-h-dvh bg-background text-foreground pb-24 md:pb-12">
+    <div className="min-h-dvh bg-background text-foreground pb-28 md:pb-16 overflow-x-hidden">
       <SEOHead
-        title="Agra Daily Panchang, Ekadashi, Rahu Kaal & Tithi Calendar | Kailash Mahadev Mandir"
-        description="Automated Hindu Panchang & Tithi Calendar calculated for Sikandra, Agra (27.2152° N, 77.9502° E): Sunrise, Sunset, Moonrise, Abhijit Muhurat, Rahu Kaal, Nakshatra, Yoga & Festivals."
+        title="Agra Daily Panchang, Rashifal, Ekadashi & Tithi Calendar (दैनिक पंचांग व राशिफल) | Kailash Mahadev Mandir"
+        description="100% genuine astronomical Hindu Panchang & 2025-2030 Tithi Calendar for Sikandra, Agra (27.2152° N, 77.9502° E): Tithi, Shukla/Krishna Paksha, Purnimanta Maas, Sunrise, Sunset, Moonrise, Abhijit Muhurat, Rahu Kaal, Ekadashi & Daily Rashifal."
+        keywords={[
+          "Agra Panchang",
+          "दैनिक आगरा पंचांग",
+          "Aaj Ka Panchang Agra",
+          "Aaj Ka Rashifal Hindi",
+          "Ekadashi Calendar 2026 2027 Agra",
+          "Kailash Mahadev Mandir Panchang",
+        ]}
         canonical="/panchang"
-        breadcrumbLabel="Agra Panchang"
+        breadcrumbLabel="Agra Panchang & Rashifal"
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          name: "Agra Daily Hindu Panchang, Tithi Calendar & Daily Rashifal",
+          url: "https://kailashmahadev.in/panchang",
+          inLanguage: ["hi-IN", "en-IN"],
+          description:
+            "Genuine astronomical Panchang for Sikandra, Agra with live sunrise/sunset, Tithi, Paksha, Ekadashi, Rahu Kaal, and 12-Rashi Daily Horoscope.",
+        }}
       />
       <Header />
 
@@ -378,14 +423,11 @@ export const PanchangPage = () => {
                     }}
                     className="h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-foreground cursor-pointer"
                   >
-                    {Array.from({ length: 7 }).map((_, idx) => {
-                      const y = initialToday.yearNumber - 1 + idx;
-                      return (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      );
-                    })}
+                    {[2025, 2026, 2027, 2028, 2029, 2030, 2031].map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
                   </select>
                   <input
                     type="date"
@@ -549,6 +591,110 @@ export const PanchangPage = () => {
                   </div>
                 ))}
               </div>
+            </section>
+
+            {/* 5. LIVE 12-RASHI DAILY RASHIFAL (दैनिक राशिफल — मेष से मीन) */}
+            <section id="panchang-daily-rashifal" className="px-4 pt-3 pb-4 space-y-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-foreground">आज का दैनिक राशिफल (12 राशियाँ)</h2>
+                <p className="text-xs font-semibold text-primary">
+                  किसी भी राशि पर टैप कर आज का स्वास्थ्य, करियर/धन, पारिवारिक भविष्य व शुभ समय देखें
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {RASHI_LIST.map((r) => {
+                  const isOpen = expandedRashiSlug === r.slug;
+                  return (
+                    <button
+                      key={r.slug}
+                      type="button"
+                      onClick={() => setExpandedRashiSlug(isOpen ? null : r.slug)}
+                      className={`rounded-2xl border px-2 py-2.5 flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                        isOpen
+                          ? "bg-primary text-primary-foreground border-primary shadow-md scale-[1.02]"
+                          : "bg-card text-foreground border-border hover:border-primary/50"
+                      }`}
+                    >
+                      <span className="text-xl leading-none">{r.symbol}</span>
+                      <span className="text-xs font-bold leading-tight">{r.hiName}</span>
+                      <span className={`text-[10px] ${isOpen ? "text-amber-100" : "text-muted-foreground"}`}>
+                        {r.enName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {expandedRashiSlug && (() => {
+                const activeMeta = RASHI_LIST.find((r) => r.slug === expandedRashiSlug) || RASHI_LIST[0];
+                const rData = rashifalBySign[expandedRashiSlug];
+                const isLoading = loadingRashiSlug === expandedRashiSlug && !rData;
+                return (
+                  <div className="rounded-2xl bg-card border-2 border-primary/30 p-4 shadow-md space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-10 h-10 rounded-full bg-primary/15 border border-primary/35 flex items-center justify-center text-xl">
+                          {activeMeta.symbol}
+                        </span>
+                        <div>
+                          <h3 className="text-sm sm:text-base font-extrabold text-foreground">
+                            {activeMeta.hiName} राशिफल ({activeMeta.enName})
+                          </h3>
+                          <p className="text-[11px] text-muted-foreground">
+                            {panchang.dateLabel} · स्वामी: {activeMeta.lord} · तत्व: {activeMeta.element}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-bold shrink-0">
+                        {rData?.source === "live-api" ? "Live Daily Horoscope" : "वैदिक गोचर"}
+                      </span>
+                    </div>
+
+                    {isLoading ? (
+                      <p className="text-xs text-muted-foreground py-3 text-center">
+                        आज का राशिफल लोड हो रहा है...
+                      </p>
+                    ) : rData ? (
+                      <div className="space-y-2.5 text-xs sm:text-sm">
+                        <p className="text-foreground leading-relaxed font-medium">{rData.overviewHi}</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="rounded-xl bg-muted/60 border border-border/70 p-2.5">
+                            <p className="font-bold text-foreground mb-0.5">🌿 स्वास्थ्य</p>
+                            <p className="text-xs text-muted-foreground leading-snug">{rData.healthHi}</p>
+                          </div>
+                          <div className="rounded-xl bg-muted/60 border border-border/70 p-2.5">
+                            <p className="font-bold text-foreground mb-0.5">💼 करियर व धन</p>
+                            <p className="text-xs text-muted-foreground leading-snug">{rData.careerWealthHi}</p>
+                          </div>
+                          <div className="rounded-xl bg-muted/60 border border-border/70 p-2.5">
+                            <p className="font-bold text-foreground mb-0.5">🏡 पारिवारिक जीवन</p>
+                            <p className="text-xs text-muted-foreground leading-snug">{rData.familyHi}</p>
+                          </div>
+                        </div>
+
+                        {rData.englishForecast && (
+                          <p className="text-xs text-muted-foreground italic border-l-2 border-primary/50 pl-2.5">
+                            {rData.englishForecast}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                          <span className="rounded-full bg-primary/10 border border-primary/25 px-3 py-1 font-bold text-foreground">
+                            🎨 शुभ रंग: {rData.luckyColorHi}
+                          </span>
+                          <span className="rounded-full bg-primary/10 border border-primary/25 px-3 py-1 font-bold text-foreground">
+                            🔢 शुभ अंक: {rData.luckyNumber}
+                          </span>
+                          <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 font-bold text-emerald-700 dark:text-emerald-300">
+                            ⏰ शुभ समय: {rData.luckyTimeHi}
+                          </span>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()}
             </section>
           </div>
         ) : (

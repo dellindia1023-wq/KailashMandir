@@ -33,6 +33,8 @@ export interface TempleDeity {
   shrine_mode: ShrineMode;
   vigraha_count?: number | null;
   vigraha_targets?: VigrahaTarget[] | null;
+  vigrah_title?: string | null;
+  vigrah_subtitle?: string | null;
   left_target_x: number;
   left_target_y: number;
   right_target_x: number;
@@ -228,11 +230,60 @@ async function writeSanctumCampaignStore<T>(
   }
 }
 
+const DEFAULT_VIGRAH_BANNER_BY_SLUG: Record<string, { title: string; subtitle: string }> = {
+  "kailash-mahadev": {
+    title: "॥ श्री कैलाश महादेव — दिव्य श्रृंगार दर्शन ॥",
+    subtitle: "कर्पूरगौरं करुणावतारं संसारसारं भुजगेन्द्रहारम्",
+  },
+  "maa-laxmi": {
+    title: "॥ श्री महालक्ष्मी एवं माता पार्वती दर्शन ॥",
+    subtitle: "या देवी सर्वभूतेषु लक्ष्मीरूपेण संस्थिता नमस्तस्यै नमस्तस्यै नमो नमः",
+  },
+  "ganesh-ji": {
+    title: "॥ श्री विघ्नहर्ता गणेश जी — दिव्य दर्शन ॥",
+    subtitle: "वक्रतुण्ड महाकाय सूर्यकोटि समप्रभ निर्विघ्नं कुरु मे देव",
+  },
+  "hanuman-ji": {
+    title: "॥ श्री संकट मोचन हनुमान जी दर्शन ॥",
+    subtitle: "मनोजवं मारुततुल्यवेगं जितेन्द्रियं बुद्धिमतां वरिष्ठम्",
+  },
+  "shri-ram-darbar": {
+    title: "॥ श्री राम दरबार — पावन गर्भगृह दर्शन ॥",
+    subtitle: "रामाय रामभद्राय रामचन्द्राय वेधसे रघुनाथाय नाथाय सीतायाः पतये नमः",
+  },
+};
+
+export function resolveVigrahTitleMeta(deity?: TempleDeity | null): {
+  title: string;
+  subtitle: string;
+} {
+  const slug = deity?.slug || "kailash-mahadev";
+  const preset = DEFAULT_VIGRAH_BANNER_BY_SLUG[slug];
+  const customTitle = deity?.vigrah_title?.trim();
+  const customSub = deity?.vigrah_subtitle?.trim();
+  const title =
+    customTitle ||
+    preset?.title ||
+    `॥ ${deity?.hindi_name || deity?.name || "श्री कैलाश महादेव"} — दिव्य दर्शन ॥`;
+  const subtitle =
+    customSub ||
+    preset?.subtitle ||
+    deity?.mantra_title ||
+    deity?.subtitle ||
+    "हर हर महादेव · श्री कैलाश महादेव मंदिर, आगरा";
+  return { title, subtitle };
+}
+
 const SANCTUM_DEITIES_VIGRAHA_META_SLUG = "__sanctum_deities_vigraha_meta__";
 
 type VigrahaMetaMap = Record<
   string,
-  { vigraha_count?: number | null; vigraha_targets?: VigrahaTarget[] | null }
+  {
+    vigraha_count?: number | null;
+    vigraha_targets?: VigrahaTarget[] | null;
+    vigrah_title?: string | null;
+    vigrah_subtitle?: string | null;
+  }
 >;
 
 function sanitizeVigrahaTargets(
@@ -284,6 +335,8 @@ function mergeDeityVigrahaMeta(
         Array.isArray(d.vigraha_targets) && d.vigraha_targets.length > 0
           ? d.vigraha_targets
           : meta.vigraha_targets ?? null,
+      vigrah_title: d.vigrah_title?.trim() || meta.vigrah_title || null,
+      vigrah_subtitle: d.vigrah_subtitle?.trim() || meta.vigrah_subtitle || null,
     };
   });
 }
@@ -473,9 +526,11 @@ export async function upsertTempleDeity(
     ...baseRow,
     vigraha_count: resolvedCount,
     vigraha_targets: cleanTargets,
+    vigrah_title: payload.vigrah_title?.trim() || null,
+    vigrah_subtitle: payload.vigrah_subtitle?.trim() || null,
   };
 
-  // Always mirror multi-Vigraha targets in campaigns CMS store so Supabase works with/without SQL column migration
+  // Always mirror multi-Vigraha targets & Vigrah title in campaigns CMS store so Supabase works with/without SQL column migration
   try {
     const existingMeta =
       (await readSanctumCampaignStore<VigrahaMetaMap>(SANCTUM_DEITIES_VIGRAHA_META_SLUG)) || {};
@@ -487,6 +542,8 @@ export async function upsertTempleDeity(
         [cleanSlug]: {
           vigraha_count: resolvedCount,
           vigraha_targets: cleanTargets,
+          vigrah_title: extendedRow.vigrah_title,
+          vigrah_subtitle: extendedRow.vigrah_subtitle,
         },
       }
     );
@@ -519,7 +576,7 @@ export async function upsertTempleDeity(
   } else {
     primaryError = firstAttempt.error;
     const msg = String(primaryError?.message || "").toLowerCase();
-    if (msg.includes("vigraha_") || msg.includes("column")) {
+    if (msg.includes("vigraha_") || msg.includes("vigrah_") || msg.includes("column")) {
       const retryBase = await persistToTable(baseRow);
       if (!retryBase.error && retryBase.data) {
         dbSavedData = retryBase.data;
@@ -535,6 +592,8 @@ export async function upsertTempleDeity(
       ...(dbSavedData as TempleDeity),
       vigraha_count: resolvedCount,
       vigraha_targets: cleanTargets,
+      vigrah_title: extendedRow.vigrah_title,
+      vigrah_subtitle: extendedRow.vigrah_subtitle,
     };
     const existingCached = readSwrCache<TempleDeity[]>(DEITIES_SWR_KEY) || [];
     const existsIdx = existingCached.findIndex(
@@ -562,6 +621,8 @@ export async function upsertTempleDeity(
     ...baseRow,
     vigraha_count: resolvedCount,
     vigraha_targets: cleanTargets,
+    vigrah_title: extendedRow.vigrah_title,
+    vigrah_subtitle: extendedRow.vigrah_subtitle,
   };
   const idx = existingList.findIndex((d) => d.id === saved.id || d.slug === saved.slug);
   const nextList =

@@ -747,10 +747,12 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     expect(vSanctumSrc).toContain("startVedicStep(activeStepIndex)");
 
     expect(realisticCanvasSrc).toContain("scaleX(-1)");
-    // Guard against Temporal Dead Zone (TDZ) ReferenceError in renderFrame
+    // Guard against Temporal Dead Zone (TDZ) ReferenceError & negative dt -> NaN curAlpha gradient crash
     expect(realisticCanvasSrc.indexOf("const deityScale = Math.min(w, h);")).toBeLessThan(
       realisticCanvasSrc.indexOf("const targetPoints = rawTargets.map(")
     );
+    expect(realisticCanvasSrc).toContain("Math.max(0.01, Math.min(48, now - lastTime))");
+    expect(realisticCanvasSrc).toContain("const lifeRatio = Math.max(0, Math.min(1, p.life / Math.max(1, p.maxLife)))");
 
     const {
       getUpcomingFestivals,
@@ -762,6 +764,81 @@ describe("Phase 2 Spiritual-Tech Platform Guarantees", () => {
     const panchangPageSrc = readFileSync(path.join(root, "src/pages/PanchangPage.tsx"), "utf8");
     expect(panchangPageSrc).toContain('aria-label="Select Year"');
     expect(panchangPageSrc).toContain('aria-label="Jump to Specific Date"');
+  });
+
+  it("wires 12-Rashi Rashifal API, zero /panchang floating overlaps, CMS Vigrah Title banner, centered non-blur Deepak & site-wide /panchang links", async () => {
+    const root = process.cwd();
+    const { RASHI_LIST, fetchDailyRashifalForSign } = await import("@/lib/rashifal");
+    const { resolveVigrahTitleMeta } = await import("@/lib/sanctumDeities");
+
+    // 1. Multi-year (2025-2030+) Agra Panchang calculation consistency
+    const dec25_2026 = getAgraDailyPanchang(new Date("2026-12-25T06:00:00+05:30"));
+    expect(dec25_2026.cityLabel).toBe("Agra");
+    expect(dec25_2026.hinduMaasHi).toBe("पौष");
+    expect(dec25_2026.pakshaHi).toBe("कृष्ण पक्ष");
+    expect(dec25_2026.tithiHiOnly).toBe("द्वितीया");
+
+    const y2030 = getAgraDailyPanchang(new Date("2030-05-15T06:00:00+05:30"));
+    expect(y2030.yearNumber).toBe(2030);
+    expect(y2030.sunrise).toMatch(/AM/);
+
+    // 2. 12-Rashi Rashifal engine & /api/rashifal proxy
+    expect(RASHI_LIST).toHaveLength(12);
+    const sampleRashi = await fetchDailyRashifalForSign("aries", dec25_2026);
+    expect(sampleRashi.hiName).toBe("मेष");
+    expect(sampleRashi.luckyColorHi).toBeTruthy();
+    expect(sampleRashi.luckyTimeHi).toBe(dec25_2026.abhijitMuhurat);
+
+    const communityApiSrc = readFileSync(path.join(root, "api/community.ts"), "utf8");
+    expect(communityApiSrc).toContain("horoscope-app-api.vercel.app");
+
+    // 3. Zero floating widget overlaps on /panchang
+    const floatContactSrc = readFileSync(path.join(root, "src/components/FloatingContactButtons.tsx"), "utf8");
+    const floatLangSrc = readFileSync(path.join(root, "src/components/FloatingLanguageButton.tsx"), "utf8");
+    expect(floatContactSrc).toContain('"/panchang"');
+    expect(floatLangSrc).toContain('"/panchang"');
+
+    const panchangPageSrc = readFileSync(path.join(root, "src/pages/PanchangPage.tsx"), "utf8");
+    expect(panchangPageSrc).toContain("pb-28");
+    expect(panchangPageSrc).toContain("panchang-daily-rashifal");
+
+    // 4. Dynamic CMS Vigrah Title & top Panchang ribbon placement
+    const defaultMeta = resolveVigrahTitleMeta(DEFAULT_TEMPLE_DEITIES[0]);
+    expect(defaultMeta.title).toContain("श्री कैलाश महादेव");
+    const customMeta = resolveVigrahTitleMeta({
+      ...DEFAULT_TEMPLE_DEITIES[0],
+      vigrah_title: "॥ विशेष श्रावण दर्शन ॥",
+      vigrah_subtitle: "हर हर महादेव",
+    });
+    expect(customMeta.title).toBe("॥ विशेष श्रावण दर्शन ॥");
+
+    const vSanctumSrc = readFileSync(path.join(root, "src/components/darshan/VirtualSanctumDarshan.tsx"), "utf8");
+    expect(vSanctumSrc).toContain("resolveVigrahTitleMeta(activeDeity)");
+    expect(vSanctumSrc.indexOf("panchang.ribbonLineHi")).toBeLessThan(
+      vSanctumSrc.indexOf("✨ 14-चरण वैदिक अभिषेक")
+    );
+
+    const adminSanctumSrc = readFileSync(path.join(root, "src/components/admin/AdminSanctumManager.tsx"), "utf8");
+    expect(adminSanctumSrc).toContain("Vigrah Title");
+
+    // 5. Center-aligned w-14 h-14 Akhand Deepak & zero blurry grey/white smoke over deities
+    const canvasSrc = readFileSync(path.join(root, "src/components/darshan/RealisticPujaCanvas.tsx"), "utf8");
+    expect(canvasSrc).not.toContain('kind: "smoke"');
+    expect(canvasSrc).toContain("w-14 h-14 sm:w-16 sm:h-16");
+    expect(canvasSrc).toContain("left-1/2 -translate-x-1/2");
+
+    // 6. Site-wide /panchang links across Header, Footer, Explore, & Services
+    const headerSrc = readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
+    const footerSrc = readFileSync(path.join(root, "src/components/Footer.tsx"), "utf8");
+    const indexSrc = readFileSync(path.join(root, "src/pages/Index.tsx"), "utf8");
+    const mobileHomeSrc = readFileSync(path.join(root, "src/components/MobileHomeCards.tsx"), "utf8");
+    const userDashSrc = readFileSync(path.join(root, "src/pages/user/UserDashboardHome.tsx"), "utf8");
+
+    expect(headerSrc).toContain('href: "/panchang"');
+    expect(footerSrc).toContain('href: "/panchang"');
+    expect(indexSrc).toContain('href: "/panchang"');
+    expect(mobileHomeSrc).toContain('href: "/panchang"');
+    expect(userDashSrc).toContain('to: "/panchang"');
   });
 });
 

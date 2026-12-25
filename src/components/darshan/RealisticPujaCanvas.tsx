@@ -754,7 +754,7 @@ export const RealisticPujaCanvas = ({
     };
 
     const renderFrame = (now: number) => {
-      const dt = Math.min(48, now - lastTime) / 16.67;
+      const dt = Math.max(0.01, Math.min(48, now - lastTime)) / 16.67;
       lastTime = now;
 
       const w = canvas.clientWidth || 360;
@@ -1069,26 +1069,7 @@ export const RealisticPujaCanvas = ({
         }
       }
 
-      // Sacred Dhoop & Kapoor Rising Incense Smoke Plumes
-      if (allowAmbient && dhoopRef.current && Math.random() < 0.42) {
-        pushParticle({
-          x: w * 0.5 + (Math.random() - 0.5) * 46,
-          y: h * 0.82,
-          vx: (Math.random() - 0.5) * 0.4,
-          vy: -0.95 - Math.random() * 0.8,
-          size: 8 + Math.random() * 12,
-          alpha: 0.42,
-          life: 0,
-          maxLife: 85,
-          kind: "smoke",
-          angle: Math.random() * Math.PI * 2,
-          spin: 0.015,
-          swayOffset: Math.random() * Math.PI * 2,
-          tilt: 0,
-        });
-      }
-
-      // 4. UPDATE & RENDER ALL PARTICLES WITH DROP SHADOWS & TRANSPARENT PNGs
+      // 4. UPDATE & RENDER ALL PARTICLES WITH DROP SHADOWS & TRANSPARENT PNGs (Zero blurry smoke over deities)
       const activeParticles: DropParticle[] = [];
       for (const p of particlesRef.current) {
         p.life += dt;
@@ -1115,8 +1096,11 @@ export const RealisticPujaCanvas = ({
           p.angle += p.spin * dt;
         }
 
-        const fadeOut = 1 - Math.pow(p.life / p.maxLife, 1.8);
-        const curAlpha = Math.max(0, Math.min(1, p.alpha * fadeOut));
+        const lifeRatio = Math.max(0, Math.min(1, p.life / Math.max(1, p.maxLife)));
+        const fadeOut = 1 - Math.pow(lifeRatio, 1.8);
+        const curAlpha = Number.isFinite(fadeOut)
+          ? Math.max(0, Math.min(1, p.alpha * fadeOut))
+          : 0;
 
         if (p.kind === "rose" && assetsRef.current.rosePetal) {
           const img = assetsRef.current.rosePetal;
@@ -1276,28 +1260,7 @@ export const RealisticPujaCanvas = ({
         ripplesRef.current = nextRipples;
       }
 
-      // 6. AKHAND DIYA & ROTATING MAHA AARTI THALI
-      if (allowAmbient && (showDiya || isAarti)) {
-        const diyaX = w * 0.5;
-        const diyaY = h * 0.88;
-        const glow = ctx.createRadialGradient(diyaX, diyaY - 8, 2, diyaX, diyaY - 8, 36);
-        glow.addColorStop(0, "rgba(251, 191, 36, 0.52)");
-        glow.addColorStop(1, "rgba(251, 146, 60, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(diyaX, diyaY - 8, 36, 0, Math.PI * 2);
-        ctx.fill();
-
-        const flicker = 1 + Math.sin(t * 9) * 0.14;
-        ctx.fillStyle = "#f97316";
-        ctx.beginPath();
-        ctx.ellipse(diyaX, diyaY - 12, 4.5, 9 * flicker, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fef08a";
-        ctx.beginPath();
-        ctx.ellipse(diyaX, diyaY - 10, 2.5, 5.2 * flicker, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // 6. ROTATING MAHA AARTI THALI (Canvas diya flame removed so Akhand Deepak stays crisp without duplicate blur)
 
       if (allowAmbient && isAarti && !suppressAartiThaliRef.current) {
         const centerX = w * 0.5;
@@ -1395,42 +1358,45 @@ export const RealisticPujaCanvas = ({
         </div>
       )}
 
-      {/* Photo-Realistic Moveable Altar Display (Deepak & Prasad angled inward toward the Deities & draggable!) */}
+      {/* Center-Aligned Crisp Akhand Deepak (w-14 h-14 = 56px, zero blurry smoke, draggable!) */}
       {showAltarDhoop && dhoopAssetUrl && (
-        <motion.div
-          drag
-          dragConstraints={dragConstraintsRef}
-          dragMomentum={false}
-          dragElastic={0.08}
-          whileDrag={{ scale: 1.08 }}
-          aria-label={dhoopLabel || "Moveable Sacred Diya"}
-          className="pointer-events-auto touch-none cursor-grab active:cursor-grabbing absolute bottom-[13%] left-[12%] sm:left-[18%] z-30 flex flex-col items-center"
-        >
-          <div className="relative flex items-center justify-center">
-            {/* Warm directional Jyoti aura projecting upward & inward toward the Sanctum Vigrahas */}
-            <div className="pointer-events-none absolute -top-4 left-2 w-16 h-16 rounded-full bg-[radial-gradient(circle,rgba(253,224,71,0.82)_0%,rgba(249,115,22,0.36)_55%,transparent_78%)] blur-md animate-pulse" />
-            <div
-              style={{
-                transform: dhoopAssetUrl.includes("diya-icon") && !dhoopAssetUrl.includes("ghee-diya")
-                  ? "perspective(380px) rotateX(20deg) scaleX(-1) rotate(-14deg)"
-                  : "perspective(380px) rotateX(22deg) rotate(12deg)",
-              }}
-              className="relative"
-            >
-              <SanctumAssetImage
-                src={dhoopAssetUrl}
-                fallbackKind="diya"
-                alt=""
-                className="relative w-14 h-14 sm:w-18 sm:h-18 object-contain drop-shadow-[0_10px_20px_rgba(249,115,22,0.78)]"
-              />
+        <div className="pointer-events-none absolute bottom-[96px] sm:bottom-[104px] left-1/2 -translate-x-1/2 z-30 flex justify-center">
+          <motion.div
+            drag
+            dragConstraints={dragConstraintsRef}
+            dragMomentum={false}
+            dragElastic={0.08}
+            whileDrag={{ scale: 1.08 }}
+            aria-label={dhoopLabel || "Moveable Sacred Diya"}
+            className="pointer-events-auto touch-none cursor-grab active:cursor-grabbing flex flex-col items-center"
+          >
+            <div className="relative flex items-center justify-center">
+              {/* Localized subtle golden halo strictly around the diya (zero smoke blur over deity) */}
+              <div className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(253,224,71,0.58)_0%,rgba(249,115,22,0.22)_58%,transparent_76%)] blur-sm animate-pulse" />
+              <div
+                style={{
+                  transform:
+                    dhoopAssetUrl.includes("diya-icon") && !dhoopAssetUrl.includes("ghee-diya")
+                      ? "perspective(380px) rotateX(18deg) scaleX(-1) rotate(-10deg)"
+                      : "perspective(380px) rotateX(18deg) rotate(8deg)",
+                }}
+                className="relative"
+              >
+                <SanctumAssetImage
+                  src={dhoopAssetUrl}
+                  fallbackKind="diya"
+                  alt=""
+                  className="relative w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-[0_8px_16px_rgba(249,115,22,0.65)]"
+                />
+              </div>
             </div>
-          </div>
-          {dhoopLabel && (
-            <span className="mt-0.5 rounded-full bg-black/75 border border-amber-300/60 px-2 py-0.5 text-[9.5px] font-semibold text-amber-100 whitespace-nowrap shadow">
-              {dhoopLabel} ✥
-            </span>
-          )}
-        </motion.div>
+            {dhoopLabel && (
+              <span className="mt-0.5 rounded-full bg-black/75 border border-amber-300/60 px-2.5 py-0.5 text-[10px] font-semibold text-amber-100 whitespace-nowrap shadow">
+                {dhoopLabel} ✥
+              </span>
+            )}
+          </motion.div>
+        </div>
       )}
 
       {showBhogThali && (

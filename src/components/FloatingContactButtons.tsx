@@ -5,7 +5,7 @@ import { getTempleWhatsAppChannelUrl } from "@/lib/shareUtils";
 
 const whatsappLink = `https://wa.me/918859692841?text=${encodeURIComponent("🙏 नमस्कार! मैं Kailash Mahadev Temple Agra से संपर्क करना चाहता हूँ।")}`;
 
-const HIDDEN_ROUTES = ["/online-puja", "/abhishek", "/dashboard/online-puja"];
+const HIDDEN_ROUTES = ["/online-puja", "/abhishek", "/dashboard/online-puja", "/panchang"];
 
 const FloatingContactButtonsView = () => (
   <div className="fixed bottom-20 right-4 z-[60] flex flex-col gap-2 sm:bottom-6">

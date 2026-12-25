@@ -2,7 +2,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { Globe } from "lucide-react";
 import { useInRouterContext, useLocation } from "react-router-dom";
 
-const HIDDEN_ROUTES = ["/online-puja", "/abhishek", "/dashboard/online-puja"];
+const HIDDEN_ROUTES = ["/online-puja", "/abhishek", "/dashboard/online-puja", "/panchang"];
 
 const FloatingLanguageButtonView = () => {
   const { language, setLanguage } = useLanguage();

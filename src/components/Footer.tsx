@@ -48,6 +48,7 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
   const quickLinks = [
     { name: t("nav.home"), href: "/" },
     { name: t("nav.darshan"), href: "/darshan-timings" },
+    { name: "पंचांग", href: "/panchang" },
     { name: t("nav.events"), href: "/events" },
     { name: t("nav.gallery"), href: "/gallery" },
     { name: t("nav.donate"), href: "/donate" },
@@ -57,6 +58,7 @@ const Footer = forwardRef<HTMLElement>((_, ref) => {
 
   const services = [
     { label: "Online Puja & Abhishek", href: "/online-puja" },
+    { label: "दैनिक आगरा पंचांग एवं मुहूर्त", href: "/panchang" },
     { label: t("footer.services.pujaBooking"), href: "/pujas" },
     { label: t("footer.services.onlineDonation"), href: "/donate" },
     { label: t("footer.services.liveDarshan"), href: "/live-darshan" },

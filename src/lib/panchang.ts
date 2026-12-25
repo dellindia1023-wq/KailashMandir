@@ -589,7 +589,7 @@ export function getMonthlyPanchangGrid(
     out.push({
       day: d,
       dateIso,
-      weekday: new Date(year, monthIndex, d).getDay(),
+      weekday: new Date(Date.UTC(year, monthIndex, d)).getUTCDay(),
       panchang: p,
     });
   }

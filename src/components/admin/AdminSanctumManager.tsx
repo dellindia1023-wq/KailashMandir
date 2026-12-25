@@ -95,6 +95,8 @@ export const AdminSanctumManager = () => {
   const [hindiName, setHindiName] = useState("");
   const [slug, setSlug] = useState("");
   const [subtitle, setSubtitle] = useState("");
+  const [vigrahTitle, setVigrahTitle] = useState("");
+  const [vigrahSubtitle, setVigrahSubtitle] = useState("");
   const [iconEmoji, setIconEmoji] = useState("🕉️");
   const [shrineMode, setShrineMode] = useState<ShrineMode>("darshan_puja");
   const [abhishekImageUrl, setAbhishekImageUrl] = useState("");
@@ -236,6 +238,8 @@ export const AdminSanctumManager = () => {
     setHindiName("");
     setSlug("");
     setSubtitle("");
+    setVigrahTitle("");
+    setVigrahSubtitle("");
     setIconEmoji("🕉️");
     setShrineMode("darshan_puja");
     setAbhishekImageUrl("");
@@ -263,6 +267,8 @@ export const AdminSanctumManager = () => {
     setHindiName(deity.hindi_name || "");
     setSlug(deity.slug);
     setSubtitle(deity.subtitle || "");
+    setVigrahTitle(deity.vigrah_title || "");
+    setVigrahSubtitle(deity.vigrah_subtitle || "");
     setIconEmoji(deity.icon_emoji || "🕉️");
     setShrineMode(deity.shrine_mode || "darshan_puja");
     setAbhishekImageUrl(deity.abhishek_image_url || "");
@@ -377,6 +383,8 @@ export const AdminSanctumManager = () => {
         slug: cleanSlug,
         hindi_name: hindiName.trim() || null,
         subtitle: subtitle.trim() || null,
+        vigrah_title: vigrahTitle.trim() || null,
+        vigrah_subtitle: vigrahSubtitle.trim() || null,
         icon_emoji: iconEmoji.trim() || "🕉️",
         shrine_mode: shrineMode,
         abhishek_image_url: abhishekImageUrl.trim() || null,
@@ -974,6 +982,25 @@ export const AdminSanctumManager = () => {
                   onChange={(e) => setSubtitle(e.target.value)}
                   placeholder="e.g. Swagatam · Aaj Ka Divya Shringar Darshan"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Vigrah Title (विग्रह शीर्षक — Upper Sanctum Banner)</Label>
+                  <Input
+                    value={vigrahTitle}
+                    onChange={(e) => setVigrahTitle(e.target.value)}
+                    placeholder="e.g. ॥ श्री कैलाश महादेव — दिव्य श्रृंगार दर्शन ॥"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Vigrah Sanskrit Shloka / Subtitle</Label>
+                  <Input
+                    value={vigrahSubtitle}
+                    onChange={(e) => setVigrahSubtitle(e.target.value)}
+                    placeholder="e.g. कर्पूरगौरं करुणावतारं संसारसारं भुजगेन्द्रहारम्"
+                  />
+                </div>
               </div>
 
               {/* Photo Uploaders */}

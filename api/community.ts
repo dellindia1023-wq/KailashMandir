@@ -279,10 +279,47 @@ async function handleWhatsAppVerifyOtp(req: any, res: any) {
   });
 }
 
+async function handleRashifal(req: any, res: any) {
+  const sign = String(req.query?.sign || "aries")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+  const day = String(req.query?.day || "TODAY")
+    .trim()
+    .toUpperCase();
+  const allowed = new Set([
+    "aries", "taurus", "gemini", "cancer", "leo", "virgo",
+    "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
+  ]);
+  const safeSign = allowed.has(sign) ? sign : "aries";
+  try {
+    const upstream = await fetch(
+      `https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?sign=${safeSign}&day=${encodeURIComponent(day)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (upstream.ok) {
+      const payload = await upstream.json();
+      res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=7200");
+      return res.status(200).json({
+        ok: true,
+        sign: safeSign,
+        horoscope_data: payload?.data?.horoscope_data || payload?.horoscope_data || "",
+        date: payload?.data?.date || "",
+      });
+    }
+  } catch {
+    // Graceful fallback handled cleanly below
+  }
+  return res.status(200).json({ ok: false, sign: safeSign, horoscope_data: "" });
+}
+
 export default async function handler(req: any, res: any) {
   const action = String(req.query?.action || "");
   const url = String(req.url || "");
 
+  if (action === "rashifal" || url.includes("rashifal")) {
+    return handleRashifal(req, res);
+  }
   if (action === "whatsapp-send" || url.includes("send-otp")) {
     return handleWhatsAppSendOtp(req, res);
   }

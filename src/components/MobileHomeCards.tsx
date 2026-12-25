@@ -29,6 +29,7 @@ const quickActions = [
 
 const moreCards = [
   { title: "Online Puja", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10" },
+  { title: "हिंदू पंचांग व राशिफल", icon: CalendarDays, href: "/panchang", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-500/15" },
   { title: "Blogs", icon: BookMarked, href: "/blogs", color: "text-primary", bg: "bg-primary/10" },
   { title: "Knowledge Hub", icon: BookOpen, href: "/knowledge", color: "text-gold", bg: "bg-gold/10" },
   { title: "Events", icon: CalendarDays, href: "/events", color: "text-maroon", bg: "bg-maroon/10" },

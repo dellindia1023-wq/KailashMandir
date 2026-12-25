@@ -71,6 +71,7 @@ import {
   DEFAULT_TEMPLE_DEITIES,
   fetchSanctumSettings,
   fetchTempleDeities,
+  resolveVigrahTitleMeta,
   type TempleDeity,
   type TempleSanctumSettings,
 } from "@/lib/sanctumDeities";
@@ -1580,6 +1581,34 @@ export const VirtualSanctumDarshan = ({
         {/* ═══ MODE A: COMPACT SRI MANDIR SANCTUM FLOATING CONTROLS ═══ */}
         {ritualMode === "darshan" && (
           <>
+            {/* Top Upper Sanctum Crest: Dynamic CMS Vigrah Title Banner + Relocated Panchang Ribbon */}
+            {(() => {
+              const bannerMeta = resolveVigrahTitleMeta(activeDeity);
+              return (
+                <div className="pointer-events-none absolute top-[62px] sm:top-[78px] inset-x-0 z-30 flex flex-col items-center gap-1 px-8 sm:px-16">
+                  <div className="max-w-[96%] sm:max-w-lg rounded-2xl bg-gradient-to-b from-[#3d0e13]/90 via-[#2a080c]/85 to-[#1f0508]/80 border border-amber-300/50 px-3.5 py-1.5 text-center shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md">
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span className="text-[10px] text-amber-300 shrink-0">❖</span>
+                      <h2 className="text-xs sm:text-sm font-extrabold text-amber-100 leading-tight tracking-wide truncate drop-shadow">
+                        {bannerMeta.title}
+                      </h2>
+                      <span className="text-[10px] text-amber-300 shrink-0">❖</span>
+                    </div>
+                    <p className="text-[9.5px] sm:text-[10.5px] font-medium text-amber-200/85 truncate mt-0.5">
+                      {bannerMeta.subtitle}
+                    </p>
+                  </div>
+
+                  {/* Relocated Live Agra Panchang Ribbon Sitting Cleanly Under Vigrah Title */}
+                  <div className="rounded-full bg-gradient-to-r from-[#8E6F20]/95 via-[#B58928]/95 to-[#8E6F20]/95 border border-amber-200/65 px-3.5 py-0.5 shadow-md max-w-[92%]">
+                    <p className="text-[10px] sm:text-[10.5px] font-bold text-amber-50 truncate text-center">
+                      {panchang.ribbonLineHi}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Left Floating 44px Circular Glowing Action Dock (आरती, फूल, शंख, पंचांग) */}
             <div className="absolute left-2.5 bottom-24 z-30 flex flex-col gap-2.5">
               <button
@@ -1712,7 +1741,7 @@ export const VirtualSanctumDarshan = ({
               )}
             </div>
 
-            {/* Bottom-Center Stack: Strict Mahadev-Only 14-Step Toggle + Panchang Ribbon + Shubh Mantra Mini-Player */}
+            {/* Bottom-Center Stack: Strict Mahadev-Only 14-Step Toggle + Shubh Mantra Mini-Player */}
             <div className="absolute bottom-3 inset-x-0 z-30 flex flex-col items-center gap-1.5 px-3 pointer-events-none">
               {/* STRICT 14-STEP SEPARATION: Shown ONLY on Baba Kailash Mahadev */}
               {isMahadevDeity && (
@@ -1726,13 +1755,6 @@ export const VirtualSanctumDarshan = ({
                   ✨ 14-चरण वैदिक अभिषेक
                 </button>
               )}
-
-              {/* Compact Golden Panchang Ribbon */}
-              <div className="rounded-full bg-gradient-to-r from-[#8E6F20]/95 via-[#B58928]/95 to-[#8E6F20]/95 border border-amber-200/60 px-3.5 py-0.5 shadow-md max-w-[92%]">
-                <p className="text-[10.5px] font-bold text-amber-50 truncate text-center">
-                  {panchang.ribbonLineHi}
-                </p>
-              </div>
 
               {/* Compact Cream/Gold "आज का शुभ मंत्र" Mini-Player Pill (h-9 px-4 text-xs) */}
               <div className="pointer-events-auto h-9 px-3.5 rounded-full bg-gradient-to-r from-[#FDF8EE] to-[#F7E8C8] text-stone-900 border border-amber-300 shadow-lg flex items-center gap-2.5 max-w-[92%]">

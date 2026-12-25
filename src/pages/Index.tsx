@@ -125,6 +125,7 @@ const useStaggerReveal = (itemCount: number) => {
 /* ─── Quick Nav Sections ─── */
 const sections = [
   { title: "Online Puja", description: "Virtual Abhishek, Aarti & Pushp Seva", icon: Sparkles, href: "/online-puja", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10", borderColor: "border-amber-500/30" },
+  { title: "हिंदू पंचांग, त्योहार व राशिफल", description: "दैनिक आगरा पंचांग, मुहूर्त व 12 राशियाँ", icon: CalendarDays, href: "/panchang", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-500/15", borderColor: "border-amber-500/35" },
   { title: "Darshan Timings", description: "Daily aarti & darshan schedule", icon: Clock, href: "/darshan-timings", color: "text-primary", bg: "bg-primary/10", borderColor: "border-primary/20" },
   { title: "About Temple", description: "500+ years of heritage", icon: History, href: "/about", color: "text-saffron", bg: "bg-saffron/10", borderColor: "border-saffron/20" },
   { title: "Upcoming Events", description: "Festivals & celebrations", icon: CalendarDays, href: "/events", color: "text-maroon", bg: "bg-maroon/10", borderColor: "border-maroon/20" },
